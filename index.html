@@ -78,6 +78,34 @@ ol li{margin:8px 0}
 .steps .more:hover{background:#f5a623;color:#0b0b10}
 .steps svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media (max-width:420px){#rHome span{display:none}.steps{gap:8px}.steps button{padding:0 12px}}
+.deeper{margin:14px 0 0}
+.deeper>button{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 18px;border-radius:999px;border:1px solid #f5a623;background:transparent;color:#f5a623;font:inherit;font-size:15px;font-weight:700;cursor:pointer;touch-action:manipulation}
+.deeper>button:hover{background:#f5a623;color:#0b0b10}
+.deeper>button[aria-expanded="true"]{background:#f5a623;color:#0b0b10}
+.deeper>button svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s ease-out}
+.deeper>button[aria-expanded="true"] svg{transform:rotate(180deg)}
+@media (prefers-reduced-motion:reduce){.deeper>button svg{transition:none}}
+.ladder{margin:12px 0 0;padding:14px 0 0;border-top:1px solid #26262e;min-width:0}
+.ladder[hidden],.rung[hidden]{display:none}
+.ladder .seg{margin-bottom:10px}
+.rung p{margin:8px 0;color:#d8d5cc}
+.rung .big{color:#f2f0ea;font-size:17px}
+.rung .big b{color:#f5a623;font-variant-numeric:tabular-nums}
+.ltab{width:100%;max-width:520px;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
+.ltab th{color:#9a97a3;font-weight:600;font-size:13px;text-align:right;padding:6px 10px;border-bottom:1px solid #34343e}
+.ltab td{text-align:right;padding:5px 10px;border-bottom:1px solid #1d1d25;color:#d8d5cc}
+.ltab th:first-child,.ltab td:first-child{text-align:left}
+.ltab tr.now td{color:#0b0b10;background:#f5a623;font-weight:700}
+.ltab td.x{color:#f5a623}
+.ltab tr.now td.x{color:#0b0b10}
+.rtools{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.rtools button{display:inline-flex;align-items:center;gap:6px;min-width:44px;height:44px;padding:0 16px;border-radius:999px;border:1px solid #34343e;background:#1a1a22;color:#f2f0ea;font:inherit;font-size:15px;cursor:pointer;touch-action:manipulation}
+.rtools button:hover{border-color:#f5a623;color:#f5a623}
+.rtools .more{border-color:#f5a623;color:#f5a623;font-weight:700}
+.rtools .more:hover{background:#f5a623;color:#0b0b10}
+.rtools button:disabled{opacity:.4;cursor:default;border-color:#34343e;color:#f2f0ea;background:#1a1a22}
+.rtools svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:420px){.ltab th,.ltab td{padding:5px 6px}}
 </style>  <link rel="canonical" href="https://openmath.dawnstudio.app/">
 </head><body>
 <header><a class="brand" href="https://dawnstudio.app/">DAWN STUDIO</a><nav><a href="https://dawnstudio.app/">Dawn Studio</a> &nbsp;·&nbsp; <button class="lang" id="langBtn" type="button">繁中</button></nav></header>
@@ -132,10 +160,35 @@ ol li{margin:8px 0}
 <div class="knob"><span data-en="Bend" data-zh="彎度">Bend</span><input type="range" id="tAngle" min="0" max="90" step="1" value="25" aria-label="Bend: degrees each new branch turns"><output id="tAngleOut" for="tAngle">25°</output></div>
 <div class="knob"><span data-en="Shrink" data-zh="縮細">Shrink</span><input type="range" id="tRatio" min="0.45" max="0.8" step="0.01" value="0.7" aria-label="Shrink: each new branch's length compared with its parent"><output id="tRatioOut" for="tRatio">0.70×</output></div>
 </div>
+<div class="deeper">
+<button type="button" id="dBtn" aria-expanded="false" aria-controls="ladder" data-cta="depth-ladder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><span data-en="Go deeper" data-zh="再深入啲">Go deeper</span></button>
+<div class="ladder" id="ladder" hidden>
+<div class="seg" role="group" aria-label="Depth ladder rung">
+<button type="button" id="rung1Btn" aria-pressed="true" data-en="1 · How many?" data-zh="1 · 有幾多？">1 · How many?</button>
+<button type="button" id="rung2Btn" aria-pressed="false" data-en="2 · How rough?" data-zh="2 · 有幾粗糙？">2 · How rough?</button>
+</div>
+<div class="rung" id="rung1">
+<p data-en="Count before you guess. Move the step slider: a new row grows for every step." data-zh="未估住先數。郁吓個步數滑桿：每多一步，就多一行。">Count before you guess. Move the step slider: a new row grows for every step.</p>
+<table class="ltab" id="lCount"><thead><tr><th data-en="Step" data-zh="步">Step</th><th id="lPiecesH" data-en="Triangles" data-zh="三角形">Triangles</th><th data-en="Change" data-zh="變化">Change</th><th id="lSizeH" data-en="Each side" data-zh="每條邊">Each side</th></tr></thead><tbody id="lCountBody"></tbody></table>
+<p class="big" id="lPattern" data-en="" data-zh=""></p>
+</div>
+<div class="rung" id="rung2" hidden>
+<p data-en="Halve the ruler, count again. Cover the shape with boxes and count the ones it touches. The boxes are drawn on the toy above." data-zh="將把尺切一半，再數一次。用格仔鋪滿個形狀，數吓佢掂到幾多格。啲格仔就畫喺上面嘅玩具度。">Halve the ruler, count again. Cover the shape with boxes and count the ones it touches. The boxes are drawn on the toy above.</p>
+<div class="rtools">
+<button type="button" id="lBigger" aria-label="Bigger boxes"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+<button type="button" id="lHalve" class="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg><span id="lHalveLbl" data-en="Halve the ruler" data-zh="把尺切半">Halve the ruler</span></button>
+</div>
+<table class="ltab" id="lBox"><thead><tr><th data-en="Ruler" data-zh="尺">Ruler</th><th data-en="Boxes touched" data-zh="掂到嘅格">Boxes touched</th><th data-en="Change" data-zh="變化">Change</th></tr></thead><tbody id="lBoxBody"></tbody></table>
+<p class="big" id="lDim" data-en="" data-zh=""></p>
+<p id="lDimNote" data-en="" data-zh=""></p>
+<p data-en="A line is 1, a sheet is 2. These shapes are in between: rougher than a line, thinner than a sheet." data-zh="一條線係 1，一塊平面係 2。呢啲形狀喺中間：比線粗糙，比平面幼。">A line is 1, a sheet is 2. These shapes are in between: rougher than a line, thinner than a sheet.</p>
+</div>
+</div>
+</div>
 <p class="hint"><span id="rRule" data-en="Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing." data-zh="每個三角形都挖走中間嗰塊，然後重複。每一步四塊留三塊：三角形越嚟越多，黃色就越嚟越少，少到近乎冇。">Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing.</span> <span id="rZoom" data-en="Zoom into any corner: it holds a smaller copy of the whole." data-zh="Zoom 入任何一個角：入面都有個細啲嘅成個形狀。">Zoom into any corner: it holds a smaller copy of the whole.</span></p>
 </section>
 <p class="sub" data-en="So simple that anyone can understand it — a 3-year-old can learn math and love it. Wonder first; the formula arrives as the seed, never as a gate." data-zh="簡單到任何人都明 — 3 歲小朋友都學得識數學，仲會鍾意佢。先好奇、先生趣；公式係種子，唔係閘門。">So simple that anyone can understand it — a 3-year-old can learn math and love it. Wonder first; the formula arrives as the seed, never as a gate.</p>
-<span class="status" id="status" data-en="Status: Four exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), the Sierpinski triangle + Koch snowflake, and nature's fractals: a branching tree you can bend into broccoli, lightning or a river delta, and Barnsley's fern (one rule, repeated, step by step). Next: the depth ladder — each toy's maths, one rung deeper." data-zh="狀態：四件展品已上線 — Mandelbrot 探索器、Julia 集合（長撳任何一點）、Sierpinski 三角形同 Koch 雪花，同埋大自然嘅分形：一棵可以彎成西蘭花、閃電或者河口三角洲嘅分叉樹，同 Barnsley 蕨（一條規則，一步一步重複）。下一步：深度階梯 — 每件玩具背後嘅數學，一級一級深入。">Status: Four exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), the Sierpinski triangle + Koch snowflake, and nature's fractals: a branching tree you can bend into broccoli, lightning or a river delta, and Barnsley's fern (one rule, repeated, step by step). Next: the depth ladder — each toy's maths, one rung deeper.</span>
+<span class="status" id="status" data-en="Status: Four exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), the Sierpinski triangle + Koch snowflake, and nature's fractals: a branching tree you can bend into broccoli, lightning or a river delta, and Barnsley's fern (one rule, repeated, step by step). New: the depth ladder's first rungs on every one-rule toy — tap Go deeper for How many? (a table that grows with each step, the pattern before the formula) and How rough? (halve the ruler, count the boxes: the fractal dimension, live on the shape). Next: the Mandelbrot explorer's ladder — follow z hop, step by step." data-zh="狀態：四件展品已上線 — Mandelbrot 探索器、Julia 集合（長撳任何一點）、Sierpinski 三角形同 Koch 雪花，同埋大自然嘅分形：一棵可以彎成西蘭花、閃電或者河口三角洲嘅分叉樹，同 Barnsley 蕨（一條規則，一步一步重複）。新：深度階梯頭兩級已上線，每件「一條規則」玩具都有 — 撳「再深入啲」：有幾多？（每多一步就多一行嘅表，先見規律，後見公式）同有幾粗糙？（將把尺切半，數格仔：分形維數，即場畫喺形狀上）。下一步：Mandelbrot 探索器嘅階梯 — 一步一步跟住 z 跳。">Status: Four exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), the Sierpinski triangle + Koch snowflake, and nature's fractals: a branching tree you can bend into broccoli, lightning or a river delta, and Barnsley's fern (one rule, repeated, step by step). New: the depth ladder's first rungs on every one-rule toy — tap Go deeper for How many? (a table that grows with each step, the pattern before the formula) and How rough? (halve the ruler, count the boxes: the fractal dimension, live on the shape). Next: the Mandelbrot explorer's ladder — follow z hop, step by step.</span>
 
 <h2 data-en="What it is" data-zh="呢個係乜">What it is</h2>
 <p data-en="OpenMath is discovery-first and literally infinite. Its flagship exhibit is a real interactive Mandelbrot explorer: the whole set on open, tap or drag to zoom forever — every zoom is a new world that was always inside one formula, z → z² + c, again and again. Every concept enters as a toy you can touch — Mandelbrot, Julia sets, Sierpinski, Koch snowflake, nature's fractals — and the depth ladder carries each learner, ages 3 to 90, as far as they want. Its founding shape is Dawn's own: Qin Shi Huang standardised the script and the axle width — one standardised seed, then let it branch infinitely. Math was never hard; it was taught backwards." data-zh="OpenMath 係探索先行，而且真係無限。旗艦展品係一個真正互動嘅 Mandelbrot 探索器：一開就係成個集合，撳住拖住無限 zoom — 每一次 zoom 都係一個新世界，一直都喺一條公式入邊：z → z² + c，不斷重複。每個概念都先以一件摸得到嘅玩具入場 — Mandelbrot、Julia 集合、Sierpinski、Koch 雪花、大自然嘅分形 — 深度階梯帶住 3 歲到 90 歲嘅學習者行到佢想去嘅地方。佢嘅創派形狀就係 Dawn 本身：秦始皇書同文、車同軌 — 一粒標準化嘅種子，然後無限分叉。數學從來唔難，只係教錯咗次序。">OpenMath is discovery-first and literally infinite. Its flagship exhibit is a real interactive Mandelbrot explorer: the whole set on open, tap or drag to zoom forever — every zoom is a new world that was always inside one formula, z → z² + c, again and again. Every concept enters as a toy you can touch — Mandelbrot, Julia sets, Sierpinski, Koch snowflake, nature's fractals — and the depth ladder carries each learner, ages 3 to 90, as far as they want. Its founding shape is Dawn's own: Qin Shi Huang standardised the script and the axle width — one standardised seed, then let it branch infinitely. Math was never hard; it was taught backwards.</p>
@@ -162,6 +215,26 @@ $('zIn').addEventListener('click',ex.zoomIn);$('zOut').addEventListener('click',
 <script>
 (function(){var R=window.OpenMathRule,$=function(i){return document.getElementById(i)},cv=$('rule'),sl=$('rSlider'),st=$('rStep'),ct=$('rCount'),ml=$('rMoreLbl'),ru=$('rRule'),rz=$('rZoom'),tc=$('tctl'),ta=$('tAngle'),tr=$('tRatio'),tao=$('tAngleOut'),tro=$('tRatioOut');
 var SB={s:$('shapeS'),k:$('shapeK'),t:$('shapeT'),b:$('shapeB')},PR=[].slice.call(tc.querySelectorAll('[data-a]'));
+var dB=$('dBtn'),LD=$('ladder'),R1=$('rung1'),R2=$('rung2'),R1B=$('rung1Btn'),R2B=$('rung2Btn'),lcb=$('lCountBody'),lbb=$('lBoxBody'),lph=$('lPiecesH'),lsh=$('lSizeH'),lpt=$('lPattern'),ldm=$('lDim'),ldn=$('lDimNote'),lhv=$('lHalve'),lhl=$('lHalveLbl'),lbg=$('lBigger');
+var SUP='⁰¹²³⁴⁵⁶⁷⁸⁹';function sup(k){return String(k).split('').map(function(c){return SUP[+c];}).join('');}
+var LAD={s:[['Triangles','三角形'],['Each side','每條邊'],['See it? Every step ×3. So step n has 3ⁿ triangles, each side 1/2ⁿ as long as the first.','睇到未？每一步 ×3。所以第 n 步有 3ⁿ 個三角形，每條邊得第一個嘅 1/2ⁿ 咁長。']],
+k:[['Edges','邊'],['Each edge','每條邊'],['See it? Every step ×4. So step n has 3·4ⁿ edges, each 1/3ⁿ as long as the first.','睇到未？每一步 ×4。所以第 n 步有 3·4ⁿ 條邊，每條得第一條嘅 1/3ⁿ 咁長。']],
+t:[['Branches','枝'],['Newest twig','最新嘅枝'],['See it? Every step adds twice as many new twigs as the last: 1 + 2 + 4 + … = 2ⁿ⁺¹ − 1 branches, the newest rⁿ as long as the trunk.','睇到未？每一步新枝多一倍：1 + 2 + 4 + … = 2ⁿ⁺¹ − 1 條枝，最新嗰啲得樹幹嘅 rⁿ 咁長。']],
+b:[['Dots','點'],['Each dot','每粒點'],['See it? Every step ×4. So step n has 10·4ⁿ dots, and every one lands on the same fern.','睇到未？每一步 ×4。所以第 n 步有 10·4ⁿ 粒點，每一粒都落喺同一棵蕨上面。']]};
+var DIMN={s:['The true Sierpinski triangle: log 3 / log 2 = 1.585.','真正嘅 Sierpinski 三角形：log 3 / log 2 = 1.585。'],k:['The true Koch curve: log 4 / log 3 = 1.262.','真正嘅 Koch 曲線：log 4 / log 3 = 1.262。'],
+t:['A tree has no single answer: bend it or shrink it and watch the number move.','樹冇一個固定答案：改吓彎度或者縮細，睇吓個數點郁。'],b:['Barnsley\'s fern is about 1.7 to 1.8.','Barnsley 蕨大約係 1.7 至 1.8。']};
+function frac(x){if(x==null)return['a dot','一粒點'];var d=Math.round(1/x);return d===1&&Math.abs(x-1)<1e-12?['1','1']:Math.abs(1/d-x)<1e-12?['1/'+d.toLocaleString('en'),'1/'+d.toLocaleString('en')]:[x.toFixed(x<0.01?4:2),x.toFixed(x<0.01?4:2)];}
+function tr2(cells){return '<tr'+(cells[0]?' class="now"':'')+'>'+cells.slice(1).map(function(c,i){return '<td'+(i===2?' class="x"':'')+'>'+c+'</td>';}).join('')+'</tr>';}
+function ladder(v){var d=v.d;dB.setAttribute('aria-expanded',String(!!d));LD.hidden=!d;if(!d)return;var zh=!!window.__zh;
+R1.hidden=d!==1;R2.hidden=d!==2;R1B.setAttribute('aria-pressed',String(d===1));R2B.setAttribute('aria-pressed',String(d===2));var L=LAD[v.f];
+if(d===1){put(lph,L[0][0],L[0][1]);put(lsh,L[1][0],L[1][1]);var rows=R.ladderRows(v.f,v.n,v.r),h='';
+rows.forEach(function(w){var ch=w.n===0?'':v.f==='t'?'+'+(w.pieces-rows[w.n-1].pieces).toLocaleString('en'):'×'+w.times,sz=frac(w.size);h+=tr2([w.n===v.n,w.n,w.pieces.toLocaleString('en'),ch,zh?sz[1]:sz[0]]);});
+lcb.innerHTML=h;put(lpt,L[2][0],L[2][1]);}
+else{var bc=R.boxCount(v.f,v.n,v.a,v.r),k=rx.ruler(),h2='';for(var i=1;i<=k;i++)h2+=tr2([i===k,'1/'+Math.pow(2,i),bc.N[i].toLocaleString('en'),i>1?'×'+(bc.N[i]/bc.N[i-1]).toFixed(2):'']);lbb.innerHTML=h2;
+var D=bc.dim.toFixed(2),X=Math.pow(2,bc.dim).toFixed(2);
+put(ldm,'Each halving multiplies the boxes by about '+X+' = 2^'+D+'. Roughness ≈ '+D+'.','每切半一次，格數大約 ×'+X+' = 2^'+D+'。粗糙度 ≈ '+D+'。');
+ldm.innerHTML=(zh?'每切半一次，格數大約 ×'+X+' = 2<sup>'+D+'</sup>。粗糙度 ≈ <b>'+D+'</b>。':'Each halving multiplies the boxes by about '+X+' = 2<sup>'+D+'</sup>. Roughness ≈ <b>'+D+'</b>.');
+put(ldn,DIMN[v.f][0],DIMN[v.f][1]);var top=k>=R.BOX.K;ldn.hidden=!top;if(!top){var left=R.BOX.K-k;put(ldm,'Keep halving: '+left+' more.'+' Watch the Change column settle on one number.','繼續切半：仲有 '+left+' 次。睇住「變化」嗰欄慢慢定喺一個數。');}put(lhl,top?'Start over':'Halve the ruler',top?'由頭嚟過':'把尺切半');lbg.disabled=k<=1;}}
 function put(el,en,zh){el.dataset.en=en;el.dataset.zh=zh;el.textContent=window.__zh?zh:en;}
 var RULE={s:['Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing.','每個三角形都挖走中間嗰塊，然後重複。每一步四塊留三塊：三角形越嚟越多，黃色就越嚟越少，少到近乎冇。'],
 k:['Swap the middle third of every edge for a bump. Repeat. The edge grows 4/3 longer every step, forever, yet the snowflake never covers more than 8/5 of the first triangle.','每條邊中間嗰三分一換成一個尖角，然後重複。每一步條邊長 4/3 倍，永遠咁長落去，但雪花永遠唔會大過第一個三角形嘅 8/5。'],
@@ -170,7 +243,7 @@ b:['Four rules and one dot: pick a rule at random — mostly “shrink a little 
 var ZOOM={s:['Zoom into any corner: it holds a smaller copy of the whole.','Zoom 入任何一個角：入面都有個細啲嘅成個形狀。'],k:['Zoom into any corner: it holds a smaller copy of the whole.','Zoom 入任何一個角：入面都有個細啲嘅成個形狀。'],
 t:['Zoom into any twig: it is the whole tree again, only smaller.','Zoom 入任何一條枝：佢又係成棵樹，只係細啲。'],b:['Zoom into any leaf: it is a whole fern, only smaller.','Zoom 入任何一塊葉：佢就係一棵細啲嘅蕨。']};
 var NAME={s:['Sierpinski triangle','triangles','個三角形'],k:['Koch snowflake','edges','條邊'],t:['Branching tree','branches','條枝'],b:['Barnsley fern','dots','粒點']};
-var rx=R.mount({canvas:cv,stage:$('rstage'),onView:function(v){var nm=NAME[v.f],c=R.count(v.f,v.n).toLocaleString('en'),max=R.SHAPES[v.f].maxN,zm=v.z===1?'':' · '+(v.z<10?v.z.toFixed(1).replace(/\.0$/,''):Math.round(v.z).toLocaleString('en'))+'×';
+var rx=null;rx=R.mount({canvas:cv,stage:$('rstage'),onView:function(v){var nm=NAME[v.f],c=R.count(v.f,v.n).toLocaleString('en'),max=R.SHAPES[v.f].maxN,zm=v.z===1?'':' · '+(v.z<10?v.z.toFixed(1).replace(/\.0$/,''):Math.round(v.z).toLocaleString('en'))+'×';
 put(st,'Step '+v.n,'第 '+v.n+' 步');put(ct,c+' '+nm[1]+zm,c+' '+nm[2]+zm);
 sl.max=max;sl.value=v.n;sl.setAttribute('aria-valuetext','Step '+v.n+' of '+max);
 put(ml,v.n>=max?'Start again':'One more step',v.n>=max?'由頭嚟過':'再嚟一步');put(ru,RULE[v.f][0],RULE[v.f][1]);put(rz,ZOOM[v.f][0],ZOOM[v.f][1]);
@@ -178,14 +251,18 @@ for(var f in SB)SB[f].setAttribute('aria-pressed',String(f===v.f));
 tc.hidden=v.f!=='t';ta.value=v.a;tr.value=v.r;tao.textContent=v.a+'°';tro.textContent=v.r.toFixed(2)+'×';
 ta.setAttribute('aria-valuetext',v.a+' degrees');tr.setAttribute('aria-valuetext',v.r.toFixed(2)+' times as long');
 PR.forEach(function(b){b.setAttribute('aria-pressed',String(+b.dataset.a===v.a&&+b.dataset.r===v.r));});
-cv.setAttribute('aria-label',nm[0]+', step '+v.n+', '+c+' '+nm[1]+(v.f==='t'?', bend '+v.a+' degrees, shrink '+v.r.toFixed(2):'')+'. Drag to move, pinch or scroll to zoom, tap to zoom in. Keyboard: arrow keys move, plus and minus zoom, 0 shows the whole shape, N adds a step, B goes back a step.');}});
+cv.setAttribute('aria-label',nm[0]+', step '+v.n+', '+c+' '+nm[1]+(v.f==='t'?', bend '+v.a+' degrees, shrink '+v.r.toFixed(2):'')+'. Drag to move, pinch or scroll to zoom, tap to zoom in. Keyboard: arrow keys move, plus and minus zoom, 0 shows the whole shape, N adds a step, B goes back a step.');if(rx)ladder(v);}});
+ladder(rx.view());
 $('rIn').addEventListener('click',rx.zoomIn);$('rOut').addEventListener('click',rx.zoomOut);$('rHome').addEventListener('click',rx.home);
 $('rMore').addEventListener('click',rx.more);$('rLess').addEventListener('click',rx.less);
 sl.addEventListener('input',function(){rx.setStep(+sl.value);});
 SB.s.addEventListener('click',function(){rx.setShape('s');});SB.k.addEventListener('click',function(){rx.setShape('k');});
 SB.t.addEventListener('click',function(){rx.setShape('t');});SB.b.addEventListener('click',function(){rx.setShape('b');});
 ta.addEventListener('input',function(){rx.setTree(+ta.value,+tr.value);});tr.addEventListener('input',function(){rx.setTree(+ta.value,+tr.value);});
-PR.forEach(function(b){b.addEventListener('click',function(){rx.setTree(+b.dataset.a,+b.dataset.r);});});})();
+PR.forEach(function(b){b.addEventListener('click',function(){rx.setTree(+b.dataset.a,+b.dataset.r);});});
+dB.addEventListener('click',function(){rx.setLadder(rx.view().d?0:1);});R1B.addEventListener('click',function(){rx.setLadder(1);});R2B.addEventListener('click',function(){rx.setLadder(2);});
+lhv.addEventListener('click',function(){var k=rx.ruler();rx.ruler(k>=R.BOX.K?1:k+1);});lbg.addEventListener('click',function(){rx.ruler(rx.ruler()-1);});
+document.getElementById('langBtn').addEventListener('click',function(){setTimeout(function(){ladder(rx.view());},0);});})();
 </script>
 <script>
 let zh=false;const b=document.getElementById('langBtn');

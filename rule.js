@@ -16,8 +16,11 @@
  * View maths (no stretch, zoom keeps the finger point still), gestures and the shared-URL pattern
  * come from mandel.js (window.OpenMathMandel): one copy for every exhibit.
  * URL keys owned here: f (s | k | t | b), n (step), ta, tr (tree angle in degrees, shrink ratio;
- * written only for the tree, only when not the default), fx, fy, fz (view). Other exhibits' keys
- * are left alone.
+ * written only for the tree, only when not the default), fx, fy, fz (view), d (the depth ladder:
+ * absent = closed, 1 = "how many", 2 = "how rough"). Other exhibits' keys are left alone.
+ * The depth ladder: ladderRows (rung 1: step -> pieces, size of each piece) and boxCount (rung 2:
+ * halve the ruler, count the boxes the shape touches; the slope of log boxes vs log 1/ruler is the
+ * box-counting dimension).
  * Plain script, no build, no dependencies. Exposes window.OpenMathRule and module.exports for tests.
  */
 (function (root) {
@@ -36,14 +39,15 @@
     t: { maxN: 12, home: { x: 0, y: 0, z: 1 } },
     b: { maxN: 7, home: { x: 0, y: 0, z: 1 } }
   };
-  var DEFAULT = { f: 's', n: 3 };
+  var DEFAULT = { f: 's', n: 3, d: 0 };
   // Tree knobs: a = degrees each child turns away from its parent, r = child length / parent length.
   var TREE = { a: 25, r: 0.7, minA: 0, maxA: 90, minR: 0.45, maxR: 0.8 };
   var FIT = 2.3;  // tree and fern: the limit shape's longer side, in view units, at home
   var SPAN = 2.7;  // units across / down at z = 1: the whole shape plus a margin, at any width
   var MIN_ZOOM = 0.5, MAX_ZOOM = 1000;
   var LIMIT = 1.6;
-  var KEYS = ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz'];
+  var KEYS = ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'];
+  function ladderD(d) { return d === 1 || d === 2 ? d : 0; }
 
   function treeA(a) { a = Math.round(a); return isFinite(a) ? clamp(a, TREE.minA, TREE.maxA) : TREE.a; }
   function treeR(r) { r = Math.round(r * 100) / 100; return isFinite(r) ? clamp(r, TREE.minR, TREE.maxR) : TREE.r; }
@@ -53,6 +57,7 @@
     return {
       f: f,
       n: clamp(Math.round(v.n) || 0, 0, SHAPES[f].maxN),
+      d: ladderD(v.d),
       a: v.a == null ? TREE.a : treeA(v.a),
       r: v.r == null ? TREE.r : treeR(v.r),
       x: clamp(v.x, -LIMIT, LIMIT),
@@ -63,7 +68,7 @@
 
   // The same view with some fields changed: shape, step and tree knobs ride along unless changed.
   function withView(v, change) {
-    var out = { f: v.f, n: v.n, a: v.a, r: v.r, x: v.x, y: v.y, z: v.z };
+    var out = { f: v.f, n: v.n, d: v.d, a: v.a, r: v.r, x: v.x, y: v.y, z: v.z };
     for (var k in change) if (Object.prototype.hasOwnProperty.call(change, k)) out[k] = change[k];
     return normalize(out);
   }
@@ -75,7 +80,7 @@
 
   function homeOf(v) {
     var f = v && SHAPES.hasOwnProperty(v.f) ? v.f : 's', h = SHAPES[f].home;
-    return normalize({ f: f, n: v && v.n != null ? v.n : DEFAULT.n, a: v && v.a, r: v && v.r, x: h.x, y: h.y, z: h.z });
+    return normalize({ f: f, n: v && v.n != null ? v.n : DEFAULT.n, d: v && v.d, a: v && v.a, r: v && v.r, x: h.x, y: h.y, z: h.z });
   }
 
   function isHome(v) {
@@ -242,12 +247,13 @@
     var q = M.parseQuery(search);
     var f = SHAPES.hasOwnProperty(q.f) ? q.f : DEFAULT.f;
     var n = /^\d{1,2}$/.test(q.n || '') ? Number(q.n) : DEFAULT.n;
+    var d = q.d === '1' ? 1 : q.d === '2' ? 2 : 0;
     var a = /^\d{1,2}$/.test(q.ta || '') ? Number(q.ta) : TREE.a;
     var r = num(q.tr);
     if (!isFinite(r)) r = TREE.r;
     var x = num(q.fx), y = num(q.fy), z = num(q.fz);
-    if (!(isFinite(x) && isFinite(y) && isFinite(z) && z > 0)) return homeOf({ f: f, n: n, a: a, r: r });
-    return normalize({ f: f, n: n, a: a, r: r, x: x, y: y, z: z });
+    if (!(isFinite(x) && isFinite(y) && isFinite(z) && z > 0)) return homeOf({ f: f, n: n, d: d, a: a, r: r });
+    return normalize({ f: f, n: n, d: d, a: a, r: r, x: x, y: y, z: z });
   }
 
   function serializeState(v) {
@@ -259,8 +265,104 @@
     if (!isHome(v)) {
       q.push('fx=' + Number(v.x.toPrecision(digits)), 'fy=' + Number(v.y.toPrecision(digits)), 'fz=' + Number(v.z.toPrecision(4)));
     }
+    if (v.d) q.push('d=' + v.d);
     return q.length ? '?' + q.join('&') : '';
   }
+
+
+  // --- the depth ladder ------------------------------------------------------------------
+  // Rung 1, "how many": one row per step 0..n. pieces = count(f, k); times = pieces / last row's;
+  // size = how long each newest piece is, as a share of the first one (side 1/2^k of a Sierpinski
+  // triangle, 1/3^k of a Koch edge, r^k of the newest twig; a fern dot has no size: null).
+  function pieceSize(f, k, r) {
+    if (f === 's') return Math.pow(2, -k);
+    if (f === 'k') return Math.pow(3, -k);
+    if (f === 't') return Math.pow(r == null ? TREE.r : r, k);
+    return null;
+  }
+  function ladderRows(f, n, r) {
+    var rows = [];
+    for (var k = 0; k <= n; k++) {
+      var c = count(f, k);
+      rows.push({ n: k, pieces: c, times: k ? c / count(f, k - 1) : null, size: pieceSize(f, k, r) });
+    }
+    return rows;
+  }
+
+  // Rung 2, "how rough": lay a grid of square boxes over the shape (BOX.L units across, centred on
+  // the view's origin, so it covers every shape at home), count the boxes the shape touches, halve
+  // the ruler, count again. Ruler k = BOX.L / 2^k. If each halving multiplies the boxes by 2^D, the
+  // shape is D-dimensional: a line gives x2 (D = 1), a filled sheet x4 (D = 2). D is the slope of
+  // log(boxes) against log(2^k), fitted over k = BOX.FROM..BOX.K (the biggest boxes see only the
+  // outline, not the roughness). Sierpinski and the snowflake's filled triangles are sampled inside;
+  // the Koch curve, tree branches and fern dots are sampled along what is drawn, finer than the
+  // smallest box, so no touched box is missed.
+  var BOX = { L: 2.4, K: 8, FROM: 2 };
+  function boxPoints(f, n, a, r) {
+    var sp = BOX.L / Math.pow(2, BOX.K) / 2, out = [], i, m, s;
+    function line(x0, y0, x1, y1) {
+      m = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / sp));
+      for (s = 0; s <= m; s++) out.push(x0 + (x1 - x0) * s / m, y0 + (y1 - y0) * s / m);
+    }
+    if (f === 's') {
+      var tris = sierpinski(n);
+      for (i = 0; i < tris.length; i++) {
+        var t = tris[i];
+        m = Math.max(1, Math.ceil(Math.hypot(t[2] - t[0], t[3] - t[1]) / sp));
+        for (var p = 0; p <= m; p++) for (var q = 0; q <= m - p; q++) {
+          var u = p / m, w = q / m, o = 1 - u - w;
+          out.push(o * t[0] + u * t[2] + w * t[4], o * t[1] + u * t[3] + w * t[5]);
+        }
+      }
+    } else if (f === 'k') {
+      var pts = koch(n), np = pts.length / 2;
+      for (i = 0; i < np; i++) { var j = (i + 1) % np; line(pts[2 * i], pts[2 * i + 1], pts[2 * j], pts[2 * j + 1]); }
+    } else if (f === 't') {
+      a = a == null ? TREE.a : a; r = r == null ? TREE.r : r;
+      var fit = treeFit(a, r), lv = tree(n, a, r);
+      for (var k = 0; k < lv.length; k++) for (i = 0; i < lv[k].length; i += 4) {
+        var g = lv[k];
+        line((g[i] - fit.cx) * fit.s, (g[i + 1] - fit.cy) * fit.s, (g[i + 2] - fit.cx) * fit.s, (g[i + 3] - fit.cy) * fit.s);
+      }
+    } else {
+      var F = FERN_FIT, d = fern(n);
+      for (i = 0; i < d.length; i += 2) out.push((d[i] - F.cx) * F.s, (d[i + 1] - F.cy) * F.s);
+    }
+    return out;
+  }
+  // Least-squares slope of log N[k] against k log 2, k = from..to.
+  function slope(N, from, to) {
+    var sx = 0, sy = 0, sxx = 0, sxy = 0, m = 0;
+    for (var k = from; k <= to; k++) {
+      var x = k * Math.LN2, y = Math.log(N[k]);
+      sx += x; sy += y; sxx += x * x; sxy += x * y; m++;
+    }
+    return (m * sxy - sx * sy) / (m * sxx - sx * sx);
+  }
+  var boxCache = {}, boxKeys = [];
+  // { N: boxes touched for ruler k = 0..K, cells: per k, the touched boxes as [col, row, ...]
+  // (col, row from the bottom-left corner -L/2, -L/2), dim: the fitted box-counting dimension }.
+  function boxCount(f, n, a, r) {
+    var key = [f, n, a, r].join();
+    if (boxCache[key]) return boxCache[key];
+    var pts = boxPoints(f, n, a, r), half = BOX.L / 2, N = [], cells = [];
+    for (var k = 0; k <= BOX.K; k++) {
+      var c = Math.pow(2, k), seen = new Set(), list = [];
+      for (var i = 0; i < pts.length; i += 2) {
+        var gx = clamp(Math.floor((pts[i] + half) / BOX.L * c), 0, c - 1);
+        var gy = clamp(Math.floor((pts[i + 1] + half) / BOX.L * c), 0, c - 1);
+        var id = gx * 65536 + gy;
+        if (!seen.has(id)) { seen.add(id); list.push(gx, gy); }
+      }
+      N.push(seen.size); cells.push(list);
+    }
+    var out = { N: N, cells: cells, dim: slope(N, BOX.FROM, BOX.K) };
+    boxKeys.push(key); boxCache[key] = out;
+    if (boxKeys.length > 12) delete boxCache[boxKeys.shift()];
+    return out;
+  }
+  // The exact answers the estimates are checked against.
+  var EXACT_DIM = { s: Math.log(3) / Math.log(2), k: Math.log(4) / Math.log(3) };
 
   var api = {
     START: START, START_AREA: START_AREA, SHAPES: SHAPES, DEFAULT: DEFAULT, KEYS: KEYS, TREE: TREE,
@@ -269,7 +371,8 @@
     normalize: normalize, withView: withView, homeOf: homeOf, isHome: isHome,
     sierpinski: sierpinski, koch: koch, tree: tree, treeLength: treeLength, treeFit: treeFit, fern: fern, bbox: bbox,
     triArea: triArea, polyArea: polyArea, perimeter: perimeter, count: count,
-    parseState: parseState, serializeState: serializeState
+    parseState: parseState, serializeState: serializeState,
+    ladderRows: ladderRows, pieceSize: pieceSize, BOX: BOX, boxCount: boxCount, slope: slope, EXACT_DIM: EXACT_DIM
   };
 
   // --- Browser: vector renderer on a canvas -----------------------------------------
@@ -279,6 +382,7 @@
     var view = parseState(location.search);
     var W = 0, H = 0, dpr = 1, raf = 0, urlTimer = 0;
     var cache = {};
+    var ruler = 1;  // rung 2: which ruler (box side BOX.L / 2^ruler) the overlay shows
     var AMBER = '#f5a623', NIGHT = '#0b0b10', NEW = '#ffd27a';
 
     function shape(f, n) {
@@ -365,6 +469,20 @@
           ctx.fillStyle = AMBER; ctx.fill();
         }
       }
+      // Rung 2 open: the boxes this ruler needs to cover the shape, drawn on the shape itself.
+      if (view.d === 2) {
+        ctx.setTransform(s, 0, 0, -s, dpr * (W / 2) - view.x * s, dpr * (H / 2) + view.y * s);
+        var bc = boxCount(view.f, view.n, view.a, view.r), cl = bc.cells[ruler], c = Math.pow(2, ruler), b = BOX.L / c, h0 = -BOX.L / 2;
+        ctx.beginPath();
+        for (var q = 0; q < cl.length; q += 2) ctx.rect(h0 + cl[q] * b, h0 + cl[q + 1] * b, b, b);
+        ctx.fillStyle = 'rgba(245,166,35,.2)'; ctx.fill();
+        if (b / u >= 5) { ctx.strokeStyle = 'rgba(245,166,35,.75)'; ctx.lineWidth = 1 * u; ctx.stroke(); }
+        if (b / u >= 7) {  // the empty grid too, while its lines are far enough apart to read
+          ctx.beginPath();
+          for (var g = 0; g <= c; g++) { ctx.moveTo(h0 + g * b, h0); ctx.lineTo(h0 + g * b, -h0); ctx.moveTo(h0, h0 + g * b); ctx.lineTo(-h0, h0 + g * b); }
+          ctx.strokeStyle = 'rgba(242,240,234,.14)'; ctx.lineWidth = 1 * u; ctx.stroke();
+        }
+      }
       stage.classList.add('ready');
       stage.setAttribute('aria-busy', 'false');
     }
@@ -419,6 +537,8 @@
       setStep: function (n) { set(withView(view, { n: n }), true); },
       setShape: function (f) { if (f !== view.f) set(homeOf(withView(view, { f: f })), true, true); },
       setTree: function (a, r) { set(withView(view, { a: a, r: r }), true); },
+      setLadder: function (d) { set(withView(view, { d: d }), true, true); },
+      ruler: function (k) { if (k != null) { ruler = clamp(k, 1, BOX.K); onView(view); cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); } return ruler; },
       view: function () { return view; }
     };
   }

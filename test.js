@@ -1,5 +1,5 @@
 // OpenMath tests — `node test.js`. Fails (exit 1) if the explorer's seams break:
-// the math (Mandelbrot + Julia + Sierpinski + Koch + tree + fern), the no-stretch view, zoom anchoring, URL = state, and the page wiring + STATUS truth.
+// the math (Mandelbrot + Julia + Sierpinski + Koch + tree + fern + the depth ladder's counts and box-counting), the no-stretch view, zoom anchoring, URL = state, and the page wiring + STATUS truth.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -338,6 +338,55 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   }
 }
 
+// --- the depth ladder (rung 1: how many; rung 2: how rough) ------------------------
+{
+  // Rung 1: the count table is R.count, row for row, for every shape and every step.
+  for (const f of ['s', 'k', 't', 'b']) {
+    for (let n = 0; n <= R.SHAPES[f].maxN; n++) {
+      const rows = R.ladderRows(f, n, R.TREE.r);
+      ok(rows.length === n + 1 && rows.every((w, k) => w.n === k && w.pieces === R.count(f, k)), `ladder rung 1: ${f} step ${n} table = R.count(${f}, 0..${n})`);
+    }
+    const rows = R.ladderRows(f, R.SHAPES[f].maxN, 0.6);
+    if (f === 's') ok(rows.every((w, k) => (!k || w.times === 3) && near(w.size, Math.pow(2, -k), 1e-15)), 'rung 1 Sierpinski: x3 each step, each side 1/2^n');
+    if (f === 'k') ok(rows.every((w, k) => (!k || w.times === 4) && near(w.size, Math.pow(3, -k), 1e-15)), 'rung 1 Koch: x4 each step, each edge 1/3^n');
+    if (f === 't') ok(rows.every((w, k) => (!k || w.pieces - rows[k - 1].pieces === Math.pow(2, k)) && near(w.size, Math.pow(0.6, k), 1e-12)), 'rung 1 tree: step k adds 2^k twigs, each r^k long');
+    if (f === 'b') ok(rows.every((w, k) => (!k || w.times === 4) && w.size === null), 'rung 1 fern: x4 dots each step, a dot has no size');
+  }
+  // Rung 2: halve the ruler, count the boxes. Lands on the known dimensions.
+  const S = R.boxCount('s', 8), K = R.boxCount('k', 7), B = R.boxCount('b', 7);
+  ok(Math.abs(S.dim - Math.log(3) / Math.log(2)) <= 0.05, `rung 2: Sierpinski step 8 box-counting ${S.dim.toFixed(3)} is within 0.05 of log3/log2 = 1.585`);
+  ok(Math.abs(K.dim - Math.log(4) / Math.log(3)) <= 0.05, `rung 2: Koch step 7 box-counting ${K.dim.toFixed(3)} is within 0.05 of log4/log3 = 1.262`);
+  ok(B.dim >= 1.7 && B.dim <= 1.8, `rung 2: fern step 7 box-counting ${B.dim.toFixed(3)} is 1.7-1.8`);
+  ok(near(R.EXACT_DIM.s, 1.585, 5e-4) && near(R.EXACT_DIM.k, 1.262, 5e-4), 'rung 2 quotes the exact answers to 3 places');
+  for (const [name, bc] of [['Sierpinski', S], ['Koch', K], ['fern', B]]) {
+    ok(bc.N.length === R.BOX.K + 1 && bc.N[0] === 1 && bc.N.every((x, k) => !k || (x >= bc.N[k - 1] && x <= 4 * bc.N[k - 1])), `rung 2 ${name}: halving the ruler never loses boxes, at most x4`);
+    ok(bc.cells.every((c, k) => c.length === 2 * bc.N[k]), `rung 2 ${name}: the boxes drawn are the boxes counted`);
+  }
+  // A sheet is 2: the filled start triangle (Sierpinski step 0) is near 2; a line is 1: the bare start triangle's edge.
+  ok(R.boxCount('s', 0).dim > 1.75, 'rung 2: a filled triangle (step 0) counts near 2, a sheet');
+  ok(Math.abs(R.boxCount('k', 0).dim - 1) < 0.1, 'rung 2: a plain triangle edge (Koch step 0) counts near 1, a line');
+  // The tree's roughness depends on bend + shrink: shrink more -> smoother.
+  const tl = R.boxCount('t', 12, 14, 0.62).dim, tt = R.boxCount('t', 12, 38, 0.77).dim;
+  ok(tl > 1 && tt < 2 && tl < tt, `rung 2: tree roughness moves with the knobs (lightning ${tl.toFixed(2)} < broccoli ${tt.toFixed(2)})`);
+  ok(R.boxCount('s', 8) === S, 'rung 2 results are cached (stepping the ruler does not recount)');
+
+  // URL: the ladder owns one key, d = 1 | 2; closed writes nothing.
+  ok(R.KEYS.includes('d') && !M.KEYS.includes('d'), 'the ladder key d belongs to the rule exhibit only');
+  ok(R.parseState('').d === 0 && R.serializeState(R.homeOf(R.DEFAULT)) === '', 'ladder closed by default, writes nothing');
+  ok(R.parseState('?d=1').d === 1 && R.serializeState(R.parseState('?d=1')) === '?d=1', 'rung 1 URL round-trips: ?d=1');
+  ok(R.serializeState(R.parseState('?f=k&n=7&d=2')) === '?f=k&n=7&d=2', 'rung 2 URL round-trips beside shape + step: ?f=k&n=7&d=2');
+  for (const bad of ['?d=3', '?d=0', '?d=x', '?d=', '?d=1.5', '?d=-1']) ok(R.parseState(bad).d === 0 && R.serializeState(R.parseState(bad)).indexOf('d=') < 0, 'bad ladder key closes the ladder: ' + bad);
+  const lv = R.normalize({ f: 't', n: 9, d: 2, a: 40, r: 0.66, x: 0.2, y: -0.1, z: 3 });
+  const lurl = M.mergeSearch('?x=-0.75&y=0.1&z=16&j=1&cx=-0.4&cy=0.6', R.KEYS, R.serializeState(lv));
+  const lm = M.parseState(lurl), lr = R.parseState(lurl);
+  ok(lm.j === 1 && lm.cx === -0.4 && lm.z === 16 && lr.d === 2 && lr.f === 't' && lr.n === 9 && lr.a === 40 && near(lr.z, 3, 1e-9), 'ladder key round-trips beside Mandelbrot/Julia + rule state: ' + lurl);
+  const lback = M.mergeSearch(lurl, M.KEYS, M.serializeState({ x: -1, y: 0, z: 2 }));
+  ok(R.parseState(lback).d === 2 && M.parseState(lback).z === 2, 'moving the Mandelbrot view keeps the ladder open: ' + lback);
+  const closed = M.mergeSearch(lurl, R.KEYS, R.serializeState(R.withView(lr, { d: 0 })));
+  ok(closed.indexOf('d=') < 0 && M.parseState(closed).cx === -0.4, 'closing the ladder removes only d: ' + closed);
+  ok(R.zoomAt(lv, 5, 5, 2, 390, 488).d === 2 && R.withView(lv, { f: 's', n: 4 }).d === 2 && R.homeOf(lv).d === 2, 'zoom, shape and step changes keep the ladder rung');
+}
+
 // --- page wiring + public STATUS truth ----------------------------------------------
 {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
@@ -367,6 +416,14 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(html.includes('id="aim"') && html.includes('id="juliaNote"'), 'page has the centre cross and the Julia explainer');
   ok(/-webkit-touch-callout:none/.test(html), 'long-press does not open the browser callout');
   ok(/<meta property="og:image" content="https:\/\/openmath\.dawnstudio\.app\/og\.png">/.test(html) && fs.existsSync(path.join(__dirname, 'og.png')), 'link media card present (og:image exists)');
+  // The depth ladder: a child's tap opens it, it sits below the toy, its controls are 44px.
+  for (const id of ['dBtn', 'ladder', 'rung1', 'rung2', 'rung1Btn', 'rung2Btn', 'lCountBody', 'lBoxBody', 'lHalve', 'lBigger', 'lDim', 'lPattern']) ok(html.includes(`id="${id}"`), 'page has #' + id);
+  ok(/id="dBtn" aria-expanded="false" aria-controls="ladder"/.test(html) && /<div class="ladder" id="ladder" hidden>/.test(html), 'ladder starts closed; Go deeper says so (aria-expanded)');
+  ok(html.indexOf('id="rstage"') < html.indexOf('id="dBtn"'), 'the ladder sits below the toy, never over it');
+  ok(/rx\.setLadder\(/.test(html) && /rx\.ruler\(/.test(html) && /R\.ladderRows\(/.test(html) && /R\.boxCount\(/.test(html), 'Go deeper, the rung pills and Halve the ruler are wired to rule.js');
+  ok(/\.deeper>button\{[^}]*height:44px/.test(html) && /\.rtools button\{[^}]*height:44px/.test(html), 'ladder controls are 44px touch targets');
+  ok(/data-cta="depth-ladder"/.test(html), 'opening the ladder is counted by the shared Dawn Analytics cta_click');
+  ok(st && /depth ladder/i.test(st[1]) && /How many\?/.test(st[1]) && /How rough\?/.test(st[1]) && /深度階梯/.test(st[2]) && /有幾多/.test(st[2]) && /有幾粗糙/.test(st[2]) && !/Next: the depth ladder/.test(st[1]), 'STATUS (EN + 繁中) names the shipped ladder rungs (How many? + How rough?), not as next');
   // Every bilingual element carries both languages.
   const pairs = html.match(/data-en="[^"]*"/g).length, zhs = html.match(/data-zh="[^"]*"/g).length;
   ok(pairs === zhs, 'every data-en has a data-zh');
