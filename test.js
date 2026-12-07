@@ -1,5 +1,5 @@
 // OpenMath tests — `node test.js`. Fails (exit 1) if the explorer's seams break:
-// the math (Mandelbrot + Julia + Sierpinski + Koch + tree + fern + the depth ladder's counts and box-counting), the no-stretch view, zoom anchoring, URL = state, and the page wiring + STATUS truth.
+// the math (Mandelbrot + Julia + Sierpinski + Koch + tree + fern + the depth ladders: counts, box-counting, the z orbit and squaring's spin), the no-stretch view, zoom anchoring, URL = state, and the page wiring + STATUS truth.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -387,6 +387,60 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(R.zoomAt(lv, 5, 5, 2, 390, 488).d === 2 && R.withView(lv, { f: 's', n: 4 }).d === 2 && R.homeOf(lv).d === 2, 'zoom, shape and step changes keep the ladder rung');
 }
 
+// --- the explorer's depth ladder (rung 1: follow z hop; rung 2: why squaring spins) ------
+{
+  // The orbit is brute-force z -> z^2 + c, hop by hop.
+  for (const [zx, zy, cx, cy] of [[0, 0, -0.75, 0.1], [0, 0, 0.3, 0.5], [0.2, -0.4, -0.8, 0.156], [0, 0, -0.1226, 0.7449]]) {
+    const o = M.orbit(zx, zy, cx, cy, 40);
+    let x = zx, y = zy, same = o.pts[0][0] === zx && o.pts[0][1] === zy;
+    for (let k = 1; k < o.pts.length; k++) { const t = x * x - y * y + cx; y = 2 * x * y + cy; x = t; if (!near(o.pts[k][0], x, 1e-12) || !near(o.pts[k][1], y, 1e-12)) same = false; }
+    ok(same, `orbit matches brute force z -> z² + c hop by hop (z0 = ${zx}+${zy}i, c = ${cx}+${cy}i)`);
+    const last = o.pts[o.pts.length - 1];
+    ok(o.escaped < 0 ? o.pts.length === 41 : (o.escaped === o.pts.length - 1 && Math.hypot(last[0], last[1]) > 2 && o.pts.slice(0, -1).every((p) => Math.hypot(p[0], p[1]) <= 2)), 'orbit stops at the first hop past |z| = 2, or after n hops');
+  }
+  // Escapes past |z| = 2 exactly when escape() says c is outside (sample grid, Mandelbrot and Julia).
+  let agreeM = true, agreeJ = true;
+  for (let x = -2.1; x <= 0.6; x += 0.05) for (let y = -1.2; y <= 1.2; y += 0.05) {
+    // escape() waits for |z| > 16, a few hops after |z| > 2: so escape(N) out => orbit(N) out => escape(N + 5) out.
+    const om = M.orbit(0, 0, x, y, 400).escaped >= 0;
+    if ((M.escape(x, y, 400) > 0 && !om) || (om && !(M.escape(x, y, 405) > 0))) { agreeM = false; console.error('  orbit/escape disagree at', x.toFixed(2), y.toFixed(2)); }
+    const oj = M.orbit(x + 0.7, y, -0.8, 0.156, 400).escaped >= 0;
+    if ((M.escapeJulia(x + 0.7, y, -0.8, 0.156, 400) > 0 && !oj) || (oj && !(M.escapeJulia(x + 0.7, y, -0.8, 0.156, 405) > 0))) { agreeJ = false; console.error('  julia orbit/escape disagree at', x.toFixed(2), y.toFixed(2)); }
+  }
+  ok(agreeM, 'orbit escapes (|z| > 2) exactly where escape() says c is outside');
+  ok(agreeJ, 'Julia orbit (z0 = pixel, c fixed) escapes exactly where escapeJulia() says');
+  // In-set points never pass |z| = 2 within maxIter, and settle into their loop.
+  for (const [cx, cy, p] of [[0, 0, 1], [-1, 0, 2], [-0.1226, 0.7449, 3]]) {
+    const o = M.orbit(0, 0, cx, cy, M.maxIterFor(1e12));
+    ok(o.escaped === -1 && o.pts.every((q) => Math.hypot(q[0], q[1]) <= 2), `c = ${cx}+${cy}i never passes |z| = 2 within maxIter`);
+    ok(M.orbitLoop(0, 0, cx, cy) === p, `c = ${cx}+${cy}i settles into a loop of ${p}`);
+  }
+  ok(M.orbitLoop(0, 0, 0.5, 0.5) === 0, 'an escaping orbit has no loop');
+  ok(M.orbit(3, 0, 0, 0, 10).escaped === 0 && M.orbit(3, 0, 0, 0, 10).pts.length === 1, 'a start already past |z| = 2 has escaped at hop 0');
+  // Squaring spins: arg(z²) = 2·arg(z), |z²| = |z|².
+  let spinOk = true;
+  for (let a = 0; a < 360; a += 7.3) for (const r of [0.3, 1, 1.7]) {
+    const x = r * Math.cos(a * Math.PI / 180), y = r * Math.sin(a * Math.PI / 180), s = M.spin(x, y);
+    const wrap = ((2 * s.a - s.a2) % 360 + 360) % 360;
+    if (!near(s.r, r, 1e-12) || !near(s.r2, r * r, 1e-12) || !(near(wrap, 0, 1e-9) || near(wrap, 360, 1e-9)) || !near(s.sx, x * x - y * y, 1e-12) || !near(s.sy, 2 * x * y, 1e-12) || s.a < 0 || s.a >= 360) spinOk = false;
+  }
+  ok(spinOk, 'spin: arg(z²) = 2·arg(z) (mod 360°) and |z²| = |z|², z² = (x² − y², 2xy)');
+  // URL: md=1|2 round-trips beside the rule state and the Julia state; it never collides with d.
+  ok(M.KEYS.includes('md') && !M.KEYS.includes('d') && !R.KEYS.includes('md'), 'explorer owns md, rule owns d: no shared key');
+  for (const md of [1, 2]) {
+    const jv = M.normalize({ x: 0.1, y: 0.2, z: 3, j: 1, cx: -0.8, cy: 0.156 });
+    const url = M.mergeSearch('?f=k&n=5&d=2&ta=40', M.KEYS, M.ownQuery(jv, md));
+    const q = M.parseQuery(url), back = M.parseState(url);
+    ok(M.parseLadder(url) === md && q.f === 'k' && q.n === '5' && q.d === '2' && q.ta === '40' && back.j === 1 && back.cx === -0.8 && near(back.x, 0.1, 1e-12), `md=${md} round-trips beside the rule state and the Julia state: ${url}`);
+    ok(R.parseState(url).d === 2 && R.parseState(url).f === 'k', 'the rule ladder (d) survives the explorer writing md');
+    const url2 = M.mergeSearch(url, R.KEYS, '?f=s&n=3');
+    ok(M.parseLadder(url2) === md && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md and Julia');
+    ok(M.ownQuery(M.HOME, md) === '?md=' + md && M.parseState('?md=' + md).z === M.HOME.z, 'md alone at the whole set: ?md=' + md);
+  }
+  ok(M.ownQuery(M.HOME, 0) === '' && M.mergeSearch('?md=2&f=k', M.KEYS, M.ownQuery(M.HOME, 0)) === '?f=k', 'closing the ladder drops md and keeps the rest');
+  for (const bad of ['?md=3', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
+}
+
 // --- page wiring + public STATUS truth ----------------------------------------------
 {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
@@ -424,6 +478,14 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/\.deeper>button\{[^}]*height:44px/.test(html) && /\.rtools button\{[^}]*height:44px/.test(html), 'ladder controls are 44px touch targets');
   ok(/data-cta="depth-ladder"/.test(html), 'opening the ladder is counted by the shared Dawn Analytics cta_click');
   ok(st && /depth ladder/i.test(st[1]) && /How many\?/.test(st[1]) && /How rough\?/.test(st[1]) && /深度階梯/.test(st[2]) && /有幾多/.test(st[2]) && /有幾粗糙/.test(st[2]) && !/Next: the depth ladder/.test(st[1]), 'STATUS (EN + 繁中) names the shipped ladder rungs (How many? + How rough?), not as next');
+  // The explorer's ladder: same pattern, below the explorer, its own ids, wired to mandel.js.
+  for (const id of ['orbit', 'mdBtn', 'mLadder', 'mRung1', 'mRung2', 'mRung1Btn', 'mRung2Btn', 'mHopBody', 'mHopMore', 'mHopLess', 'mHopAll', 'mVerdict', 'mSpinBody', 'mSpinSay', 'mSpinMore', 'mSpinLess']) ok(html.includes(`id="${id}"`), 'page has #' + id);
+  ok(/id="mdBtn" aria-expanded="false" aria-controls="mLadder"/.test(html) && /<div class="ladder" id="mLadder" hidden>/.test(html), 'explorer ladder starts closed; its Go deeper says so');
+  ok(html.indexOf('id="stage"') < html.indexOf('id="mdBtn"') && html.indexOf('id="mdBtn"') < html.indexOf('id="ruleTitle"'), 'explorer ladder sits below the explorer, never over it, above the rule exhibit');
+  ok(/<canvas id="orbit" class="over" aria-hidden="true">/.test(html) && /\.stage canvas\.over\{[^}]*pointer-events:none/.test(html), 'orbit overlay never takes the finger (gestures still reach the explorer)');
+  ok(/over:\$\('orbit'\)/.test(html) && /ex\.setLadder\(/.test(html) && /ex\.hop\(/.test(html) && /onLadder:/.test(html), 'Go deeper, rung pills and One more hop are wired to mandel.js');
+  ok(/data-cta="mandel-ladder"/.test(html), 'opening the explorer ladder is counted by the shared Dawn Analytics cta_click');
+  ok(st && /Follow z hop/.test(st[1]) && /Why squaring spins/.test(st[1]) && /跟住 z 跳/.test(st[2]) && /點解平方會轉/.test(st[2]) && !/Next: the Mandelbrot explorer's ladder/.test(st[1]) && !/下一步：Mandelbrot 探索器嘅階梯/.test(st[2]), 'STATUS (EN + 繁中) names the shipped explorer rungs (Follow z hop + Why squaring spins), not as next');
   // Every bilingual element carries both languages.
   const pairs = html.match(/data-en="[^"]*"/g).length, zhs = html.match(/data-zh="[^"]*"/g).length;
   ok(pairs === zhs, 'every data-en has a data-zh');
@@ -475,6 +537,18 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     s.down(1, 100, 150); advance(120); s.up(1);
     ok(s.sets.length === 1 && s.sets[0].settle === true && near(s.view.z, M.HOME.z * 2, 1e-9), 'tap zooms in 2x, settled');
     ok(keepsPoint(M.HOME, s.view, 100, 150), 'tap zoom keeps the tapped point (canvas offset removed)');
+  }
+  // o.tap takes a quick tap when it says so (the open ladder picks a point); otherwise the tap zooms.
+  {
+    const s = rig((st) => ({ tap: (x, y) => { st.presses.push([x, y]); return true; } }));
+    s.down(1, 100, 150); advance(120); s.up(1);
+    ok(s.sets.length === 0 && s.presses.length === 1 && s.presses[0][0] === 100 && s.presses[0][1] === 150 && sameView(s.view, M.HOME), 'o.tap handling a tap gets canvas-local x, y and blocks the 2x zoom');
+    const s2 = rig((st) => ({ tap: () => false }));
+    s2.down(1, 100, 150); advance(120); s2.up(1);
+    ok(s2.sets.length === 1 && near(s2.view.z, M.HOME.z * 2, 1e-9), 'o.tap declining a tap leaves the 2x zoom');
+    const s3 = rig((st) => ({ tap: () => { st.presses.push(1); return true; } }));
+    s3.down(1, 100, 150); s3.move(1, 160, 200); advance(50); s3.up(1);
+    ok(s3.presses.length === 0, 'a drag never reaches o.tap');
   }
   // Finger wobble under 6px is still a tap; the wobble does not pan.
   {

@@ -138,6 +138,52 @@
     return i + 1 - Math.log(Math.log(Math.sqrt(x2 + y2))) / Math.LN2;
   }
 
+  // --- The explorer's depth ladder --------------------------------------------------------
+  // Rung 1 (follow z hop): the orbit z0, z1 = z0² + c, z2 = z1² + c, ... one hop at a time.
+  // Mandelbrot: z0 = 0, c = the picked point. Julia: z0 = the picked point, c = the view's c.
+  // Stops at n hops, or at the first hop with |z| > 2 (from there it flies off forever).
+  // { pts: [[x, y], ...] (n + 1 points, fewer if it escaped), escaped: hop index of the first |z| > 2, or -1 }
+  var ORBIT_R2 = 4;
+  function orbit(zx, zy, cx, cy, n) {
+    var pts = [[zx, zy]], x = zx, y = zy, escaped = x * x + y * y > ORBIT_R2 ? 0 : -1;
+    for (var k = 1; k <= n && escaped < 0; k++) {
+      var t = x * x - y * y + cx;
+      y = 2 * x * y + cy; x = t;
+      pts.push([x, y]);
+      if (x * x + y * y > ORBIT_R2) escaped = k;
+    }
+    return { pts: pts, escaped: escaped };
+  }
+
+  // Where a bounded orbit ends up: after many hops, does it repeat every p hops? p (1..64), or 0
+  // when it escapes or has not settled (points on the edge can wander for thousands of hops).
+  function orbitLoop(zx, zy, cx, cy) {
+    var o = orbit(zx, zy, cx, cy, 6000);
+    if (o.escaped >= 0) return 0;
+    var pts = o.pts, last = pts[pts.length - 1];
+    for (var p = 1; p <= 64; p++) {
+      var a = pts[pts.length - 1 - p];
+      if (Math.abs(a[0] - last[0]) < 1e-9 && Math.abs(a[1] - last[1]) < 1e-9) return p;
+    }
+    return 0;
+  }
+
+  // Rung 2 (why squaring spins): z = r at angle a; z² = r² at angle 2a. Angles in degrees, 0 ≤ a < 360.
+  function deg(x, y) { var d = Math.atan2(y, x) * 180 / Math.PI; return d < 0 ? d + 360 : d; }
+  function spin(x, y) {
+    var sx = x * x - y * y, sy = 2 * x * y;
+    return { r: Math.hypot(x, y), a: deg(x, y), sx: sx, sy: sy, r2: Math.hypot(sx, sy), a2: deg(sx, sy) };
+  }
+
+  // The ladder's URL key: md=1 | 2 (rung open), absent when closed. Not d (rule.js owns d).
+  function parseLadder(search) { var md = parseQuery(search).md; return md === '1' ? 1 : md === '2' ? 2 : 0; }
+  // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung.
+  function ownQuery(view, md) {
+    var q = !view.j && isHome(view) ? '' : serializeState(view);
+    if (md === 1 || md === 2) q = (q ? q + '&' : '?') + 'md=' + md;
+    return q;
+  }
+
   // One sampler for the renderer: the view's mode picks the formula's free variable.
   function sample(view, re, im, maxIter) {
     return view.j ? escapeJulia(re, im, view.cx, view.cy, maxIter) : escape(re, im, maxIter);
@@ -204,7 +250,7 @@
     return all.length ? '?' + all.join('&') : '';
   }
 
-  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy'];
+  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md'];
 
   function parseState(search) {
     var q = parseQuery(search);
@@ -244,13 +290,15 @@
     maxIterFor: maxIterFor, escape: escape, escapeJulia: escapeJulia, sample: sample, colour: colour,
     parseState: parseState, serializeState: serializeState, isHome: isHome,
     viewMaths: viewMaths, clamp: clamp, num: num, parseQuery: parseQuery, mergeSearch: mergeSearch, KEYS: KEYS,
-    bindGestures: bindGestures
+    bindGestures: bindGestures,
+    orbit: orbit, orbitLoop: orbitLoop, spin: spin, parseLadder: parseLadder, ownQuery: ownQuery
   };
 
   // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
   // One finger drags, two fingers pinch, a quick tap zooms in 2x where you tapped, wheel zooms
   // at the cursor, arrows / + / - / 0 work from the keyboard. o: { view(), dims() -> [W, H],
-  // set(view, settle), zoomAt, pan, home(view), longPress(x, y) -> handled?, key(k) -> handled? }.
+  // set(view, settle), zoomAt, pan, home(view), longPress(x, y) -> handled?, key(k) -> handled?,
+  // tap(x, y) -> handled? (optional: take a quick tap instead of the 2x zoom) }.
   function bindGestures(canvas, o) {
     var pts = {}, gesture = null, settleTimer = 0, pressTimer = 0;
     var LONG_PRESS = 500;
@@ -308,7 +356,8 @@
       if (gesture && gesture.done) {
         // the long press already acted
       } else if (gesture && !gesture.moved && !gesture.pinch && Date.now() - gesture.start < 350 && !list().length) {
-        o.set(o.zoomAt(o.view(), p.x, p.y, 2, W(), H()), true);
+        // o.tap(x, y) -> handled? lets an exhibit take the tap (the open ladder picks a point instead of zooming).
+        if (!(o.tap && o.tap(p.x, p.y))) o.set(o.zoomAt(o.view(), p.x, p.y, 2, W(), H()), true);
       } else if (!list().length) {
         o.set(o.view(), true);
       } else if (list().length === 1 && gesture) {
@@ -342,6 +391,9 @@
     });
   }
 
+  var SUB = '₀₁₂₃₄₅₆₇₈₉';
+  function subs(n) { return String(n).split('').map(function (d) { return SUB[+d]; }).join(''); }
+
   // --- Browser: canvas explorer ---------------------------------------------------
   function mount(opts) {
     var canvas = opts.canvas, stage = opts.stage, onView = opts.onView || function () {};
@@ -352,14 +404,89 @@
     var view = parseState(location.search);
     var W = 0, H = 0, dpr = 1;
     var job = 0, raf = 0, urlTimer = 0;
+    // The depth ladder: md = open rung (0 closed), pick = the picked point (complex), k = hops shown.
+    var over = opts.over, octx = over ? over.getContext('2d') : null, onLadder = opts.onLadder || function () {};
+    var md = parseLadder(location.search), pick = null, k = 1, MAX_HOPS = 300;
+    function centre() { return { re: view.x, im: view.y }; }
+    function startK() { return md === 2 && view.j ? 0 : 1; }  // rung 2 spins the picked z itself
+    function ladderState() {
+      if (!pick) pick = centre();
+      var j = !!view.j, z0 = j ? [pick.re, pick.im] : [0, 0], c = j ? [view.cx, view.cy] : [pick.re, pick.im];
+      var full = orbit(z0[0], z0[1], c[0], c[1], MAX_HOPS + 1);
+      var maxK = full.escaped >= 0 ? full.escaped : MAX_HOPS;
+      k = clamp(k, md === 2 ? 0 : 1, maxK);
+      var pts = full.pts.slice(0, k + 1), z = pts[k], next = [z[0] * z[0] - z[1] * z[1] + c[0], 2 * z[0] * z[1] + c[1]];
+      if (!pick.loop) pick.loop = { v: orbitLoop(z0[0], z0[1], c[0], c[1]) };
+      return { md: md, k: k, maxK: maxK, j: j, z0: z0, c: c, pts: pts, escaped: full.escaped, loop: pick.loop.v,
+        spin: spin(z[0], z[1]), next: next };
+    }
+    function arrow(x0, y0, x1, y1, col, dash) {
+      var a = Math.atan2(y1 - y0, x1 - x0), L = Math.hypot(x1 - x0, y1 - y0), hd = Math.min(10 * dpr, L / 3);
+      octx.strokeStyle = col; octx.fillStyle = col; octx.lineWidth = 2 * dpr; octx.setLineDash(dash ? [5 * dpr, 4 * dpr] : []);
+      octx.beginPath(); octx.moveTo(x0, y0); octx.lineTo(x1, y1); octx.stroke(); octx.setLineDash([]);
+      if (L < 2) return;
+      octx.beginPath(); octx.moveTo(x1, y1);
+      octx.lineTo(x1 - hd * Math.cos(a - 0.45), y1 - hd * Math.sin(a - 0.45));
+      octx.lineTo(x1 - hd * Math.cos(a + 0.45), y1 - hd * Math.sin(a + 0.45)); octx.closePath(); octx.fill();
+    }
+    function label(t, x, y, col) {
+      octx.font = '600 ' + 13 * dpr + 'px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
+      octx.lineWidth = 3 * dpr; octx.strokeStyle = 'rgba(11,11,16,.85)'; octx.strokeText(t, x, y);
+      octx.fillStyle = col; octx.fillText(t, x, y);
+    }
+    // Drawn on a transparent canvas over the picture: the fractal never re-renders for it.
+    function drawOver() {
+      if (!octx) return;
+      octx.setTransform(1, 0, 0, 1, 0, 0);
+      octx.clearRect(0, 0, over.width, over.height);
+      if (!md) return;
+      var L = ladderState();
+      function px(re, im) { var p = complexToPx(view, re, im, W, H); return [p.px * dpr, p.py * dpr]; }
+      var o = px(0, 0), u = unitsPerPx(view, W, H) / dpr;
+      // The circle |z| = 2 (rung 1: past it, z flies off) or |z| = 1 (rung 2: inside it squaring shrinks).
+      octx.beginPath(); octx.arc(o[0], o[1], (md === 1 ? 2 : 1) / u, 0, 2 * Math.PI);
+      octx.setLineDash([4 * dpr, 5 * dpr]); octx.strokeStyle = 'rgba(242,240,234,.4)'; octx.lineWidth = 1 * dpr; octx.stroke(); octx.setLineDash([]);
+      var pk = px(pick.re, pick.im);
+      octx.beginPath(); octx.arc(pk[0], pk[1], 9 * dpr, 0, 2 * Math.PI); octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 2 * dpr; octx.stroke();
+      if (md === 1) {
+        var P = L.pts.map(function (q) { return px(q[0], q[1]); });
+        octx.beginPath();
+        P.forEach(function (q, i) { if (i) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+        octx.strokeStyle = 'rgba(242,240,234,.45)'; octx.lineWidth = 1.5 * dpr; octx.stroke();
+        P.forEach(function (q, i) {
+          var last = i === P.length - 1, out = i === L.escaped;
+          octx.beginPath(); octx.arc(q[0], q[1], (last ? 6 : 3.5) * dpr, 0, 2 * Math.PI);
+          if (out) { octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 2.5 * dpr; octx.stroke(); }
+          else { octx.fillStyle = last ? '#ffd27a' : '#f5a623'; octx.fill(); }
+        });
+        var e = P[P.length - 1];
+        label('z' + subs(L.k), e[0] + 10 * dpr, e[1] - 10 * dpr, '#ffd27a');
+      } else {
+        var z = px(L.pts[L.k][0], L.pts[L.k][1]), z2 = px(L.spin.sx, L.spin.sy), nx = px(L.next[0], L.next[1]), R = 26 * dpr;
+        // The two angles, measured from the positive real axis (screen y points down: angles turn the other way).
+        octx.beginPath(); octx.moveTo(o[0], o[1]); octx.lineTo(o[0] + 2.2 * R, o[1]);
+        octx.strokeStyle = 'rgba(242,240,234,.35)'; octx.lineWidth = 1 * dpr; octx.stroke();
+        octx.beginPath(); octx.arc(o[0], o[1], R, 0, -L.spin.a * Math.PI / 180, true); octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 2 * dpr; octx.stroke();
+        octx.beginPath(); octx.arc(o[0], o[1], 1.5 * R, 0, -L.spin.a2 * Math.PI / 180, true); octx.strokeStyle = '#f5a623'; octx.stroke();
+        arrow(o[0], o[1], z[0], z[1], '#f2f0ea');
+        arrow(o[0], o[1], z2[0], z2[1], '#f5a623');
+        arrow(z2[0], z2[1], nx[0], nx[1], '#ffd27a', true);
+        label('z', z[0] + 8 * dpr, z[1] - 8 * dpr, '#f2f0ea');
+        label('z²', z2[0] + 8 * dpr, z2[1] - 8 * dpr, '#f5a623');
+        label('z² + c', nx[0] + 8 * dpr, nx[1] + 16 * dpr, '#ffd27a');
+      }
+    }
+    function ladderChanged() { drawOver(); onLadder(md ? ladderState() : { md: 0 }); }
 
     function size() {
       var r = canvas.getBoundingClientRect();
       W = Math.max(1, r.width); H = Math.max(1, r.height);
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+      if (over) { over.width = canvas.width; over.height = canvas.height; }
       shotView = null;
       render();
+      drawOver();
     }
 
     // Instant feedback: redraw the last picture moved/scaled to the current view.
@@ -420,7 +547,7 @@
       raf = requestAnimationFrame(step);
     }
 
-    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, !v.j && isHome(v) ? '' : serializeState(v)) + location.hash; }
+    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md)) + location.hash; }
 
     // push: a mode switch (Mandelbrot <-> Julia) is a new history entry, so Back returns.
     function set(next, settle, push) {
@@ -429,6 +556,7 @@
       if (!view.j && next.j) lastMandel = view;
       view = next;
       onView(view);
+      if (switched && md) { pick = centre(); k = startK(); ladderChanged(); } else drawOver();
       if (settle) {
         render();
         clearTimeout(urlTimer);
@@ -456,7 +584,13 @@
       dims: function () { return [W, H]; },
       set: set, zoomAt: zoomAt, pan: pan, home: homeOf,
       longPress: function (x, y) { if (view.j) return false; toggleJulia(x, y); return true; },
-      key: function (k) { if (k === 'j' || k === 'J') { toggleJulia(); return true; } return false; }
+      // Ladder open: a tap picks the point to follow instead of zooming (buttons, pinch and wheel still zoom).
+      tap: function (x, y) { if (!md) return false; pickAt(pxToComplex(view, x, y, W, H)); return true; },
+      key: function (key) {
+        if (key === 'j' || key === 'J') { toggleJulia(); return true; }
+        if (md && (key === 'h' || key === 'H')) { hop(1); return true; }
+        return false;
+      }
     });
 
     if (window.ResizeObserver) new ResizeObserver(function () {
@@ -465,11 +599,35 @@
     }).observe(canvas);
     else window.addEventListener('resize', size);
 
-    window.addEventListener('popstate', function () { set(parseState(location.search), true); });
+    window.addEventListener('popstate', function () {
+      var m = parseLadder(location.search), changed = m !== md;
+      md = m;
+      set(parseState(location.search), true);
+      if (changed) { k = startK(); ladderChanged(); }
+    });
+
+    function pickAt(p) { pick = { re: p.re, im: p.im }; k = startK(); ladderChanged(); }
+    function hop(dk) { if (!md) return; var L = ladderState(); k = dk === Infinity ? L.maxK : clamp(L.k + dk, startK(), L.maxK); ladderChanged(); }
+    // Open / switch / close a rung: a new history entry, so Back closes it again.
+    function setLadder(m) {
+      m = m === 1 || m === 2 ? m : 0;
+      if (m === md) return;
+      if (!md) pick = centre();
+      md = m; k = startK();
+      clearTimeout(urlTimer);
+      history.pushState(null, '', urlFor(view));
+      ladderChanged();
+    }
 
     size();
     onView(view);
+    ladderChanged();
     return {
+      setLadder: setLadder,
+      hop: hop,
+      restart: function () { if (md) { k = startK(); ladderChanged(); } },
+      pickCentre: function () { if (md) pickAt(centre()); },
+      ladder: function () { return md ? ladderState() : { md: 0 }; },
       zoomIn: function () { set(zoomAt(view, W / 2, H / 2, 2, W, H), true); },
       zoomOut: function () { set(zoomAt(view, W / 2, H / 2, 0.5, W, H), true); },
       home: function () { set(homeOf(view), true); },
