@@ -1,9 +1,10 @@
 // OpenMath tests — `node test.js`. Fails (exit 1) if the explorer's seams break:
-// the math (Mandelbrot + Julia), the no-stretch view, zoom anchoring, URL = state, and the page wiring + STATUS truth.
+// the math (Mandelbrot + Julia + Sierpinski + Koch), the no-stretch view, zoom anchoring, URL = state, and the page wiring + STATUS truth.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const M = require('./mandel.js');
+const R = require('./rule.js');
 
 let failed = 0, passed = 0;
 function ok(cond, name) { if (cond) passed++; else { failed++; console.error('FAIL ' + name); } }
@@ -141,6 +142,93 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(M.serializeState({ x: -1, y: 0, z: 2 }).indexOf('j=') < 0, 'Mandelbrot URLs carry no Julia params');
 }
 
+// --- One URL, several exhibits: each owns its keys ---------------------------------
+{
+  const s = M.mergeSearch('?x=-1&y=0&z=4&f=k&n=5', ['x', 'y', 'z', 'j', 'cx', 'cy'], '?x=0.5&y=0.1&z=8');
+  const q = M.parseQuery(s);
+  ok(q.x === '0.5' && q.z === '8' && q.f === 'k' && q.n === '5', 'mergeSearch rewrites only the owner\'s keys: ' + s);
+  ok(M.mergeSearch('?x=1&y=0&z=2', M.KEYS, '') === '', 'mergeSearch with nothing left = clean URL');
+  const r = M.mergeSearch('?x=1&y=0&z=2&j=1&cx=0&cy=0', R.KEYS, '?f=k&n=2');
+  ok(/^\?f=k&n=2&/.test(r) && M.parseState(r).j === 1 && M.parseState(r).z === 2, 'rule URL keeps the Mandelbrot/Julia state beside it: ' + r);
+  ok(M.parseQuery('?a=%E0%A4%A&f=k').f === 'k', 'a malformed escape does not break the other params');
+}
+
+// --- One rule, repeated: Sierpinski + Koch ----------------------------------------
+{
+  const A0 = R.START_AREA;
+  ok(near(R.triArea(R.START), A0, 1e-12) && near(A0, Math.sqrt(3), 1e-12), 'start triangle: side 2, area sqrt(3)');
+  for (let n = 0; n <= R.SHAPES.s.maxN; n++) {
+    const t = R.sierpinski(n), area = t.reduce((a, x) => a + R.triArea(x), 0);
+    ok(t.length === Math.pow(3, n) && R.count('s', n) === t.length, `Sierpinski step ${n} has 3^${n} = ${Math.pow(3, n)} filled triangles`);
+    ok(near(area / A0, Math.pow(0.75, n), 1e-9), `Sierpinski step ${n} keeps (3/4)^${n} of the area`);
+    ok(t.every(x => near(R.triArea(x), A0 / Math.pow(4, n), 1e-12)), `Sierpinski step ${n}: every triangle is 1/4^${n} of the start`);
+  }
+  // Self-similarity: the bottom-left corner of step n is step n-1 shrunk by 1/2 toward that corner.
+  {
+    const s4 = R.sierpinski(4), s3 = R.sierpinski(3), ax = R.START[0], ay = R.START[1];
+    const half = s3.map(t => t.map((v, i) => (i % 2 ? ay : ax) + (v - (i % 2 ? ay : ax)) / 2).map(v => v.toFixed(9)).join());
+    const inCorner = new Set(s4.map(t => t.map(v => v.toFixed(9)).join()));
+    ok(half.every(k => inCorner.has(k)), 'Sierpinski: each corner of step n is step n-1 at half size (self-similar)');
+  }
+  // Holes really are holes: the centroid of the start triangle is empty from step 1 on.
+  const inTri = (t, x, y) => { const d = (ax, ay, bx, by) => (bx - ax) * (y - ay) - (by - ay) * (x - ax); const a = d(t[0], t[1], t[2], t[3]), b = d(t[2], t[3], t[4], t[5]), c = d(t[4], t[5], t[0], t[1]); return (a >= 0 && b >= 0 && c >= 0) || (a <= 0 && b <= 0 && c <= 0); };
+  ok(R.sierpinski(0).some(t => inTri(t, 0, 0)) && !R.sierpinski(1).some(t => inTri(t, 0, 0)) && !R.sierpinski(5).some(t => inTri(t, 0, 0)), 'Sierpinski: the middle is cut out from step 1');
+  const P0 = R.perimeter(R.START);
+  let prevA = 0, kochOk = true;
+  for (let n = 0; n <= R.SHAPES.k.maxN; n++) {
+    const p = R.koch(n), edges = p.length / 2, area = R.polyArea(p) / A0;
+    ok(edges === 3 * Math.pow(4, n) && R.count('k', n) === edges, `Koch step ${n} has 3*4^${n} = ${3 * Math.pow(4, n)} edges`);
+    ok(near(R.perimeter(p) / P0, Math.pow(4 / 3, n), 1e-9), `Koch step ${n} perimeter is (4/3)^${n} x start`);
+    ok(near(area, 8 / 5 - 3 / 5 * Math.pow(4 / 9, n), 1e-9), `Koch step ${n} area is 8/5 - 3/5*(4/9)^${n} of the start`);
+    if (!(area > prevA && area < 8 / 5)) kochOk = false;
+    prevA = area;
+  }
+  ok(kochOk && near(prevA, 8 / 5, 3e-3), 'Koch area grows every step and converges to 8/5 of the start triangle (never past it)');
+  ok(R.koch(3).every((v, i, a) => i % 2 || Math.hypot(a[i], a[i + 1]) <= 2 / Math.sqrt(3) + 1e-9), 'Koch bumps point outward and stay inside the circumcircle');
+  // Whole shape on open at any width, no stretch.
+  for (const [w, h] of [[296, 370], [320, 400], [375, 469], [390, 488], [768, 480], [1440, 900]]) {
+    for (const f of ['s', 'k']) {
+      const v = R.homeOf({ f, n: 3 }), tl = R.pxToPoint(v, 0, 0, w, h), br = R.pxToPoint(v, w, h, w, h);
+      const pts = f === 'k' ? R.koch(4) : R.START;
+      let fits = true;
+      for (let i = 0; i < pts.length; i += 2) if (!(pts[i] > tl.re && pts[i] < br.re && pts[i + 1] < tl.im && pts[i + 1] > br.im)) fits = false;
+      ok(fits, `whole ${f === 'k' ? 'Koch snowflake' : 'Sierpinski triangle'} fits at ${w}x${h}`);
+      ok(near((br.re - tl.re) / w, (tl.im - br.im) / h, 1e-12), `${f}: no stretch at ${w}x${h}`);
+    }
+  }
+  // Reused view maths: zoom anchors the finger point, pan follows the finger, mode + step kept.
+  {
+    const w = 390, h = 488, v0 = R.homeOf({ f: 'k', n: 4 });
+    const before = R.pxToPoint(v0, 80, 300, w, h), v1 = R.zoomAt(v0, 80, 300, 4, w, h), after = R.pxToPoint(v1, 80, 300, w, h);
+    ok(near(before.re, after.re, R.unitsPerPx(v1, w, h)) && near(before.im, after.im, R.unitsPerPx(v1, w, h)) && v1.f === 'k' && v1.n === 4, 'rule zoom keeps the point under the finger, shape and step');
+    const p = R.pan(v0, 30, -20, w, h), at = R.pointToPx(p, v0.x, v0.y, w, h);
+    ok(near(at.px, w / 2 + 30, 1e-9) && near(at.py, h / 2 - 20, 1e-9), 'rule pan moves the picture with the finger');
+    ok(R.zoomAt(v0, 0, 0, 1e9, w, h).z === R.MAX_ZOOM && R.zoomAt(v0, 0, 0, 1e-9, w, h).z === R.MIN_ZOOM, 'rule zoom is clamped');
+    ok(typeof M.viewMaths === 'function' && !/function unitsPerPx|function zoomAt|function pan\(/.test(fs.readFileSync(path.join(__dirname, 'rule.js'), 'utf8')), 'rule.js reuses mandel.js view maths (no forked copy)');
+  }
+  // URL = state for f, n, fx, fy, fz.
+  {
+    ok(R.serializeState(R.homeOf(R.DEFAULT)) === '', 'default rule view writes nothing to the URL');
+    const d = R.parseState('');
+    ok(d.f === 's' && d.n === R.DEFAULT.n && R.isHome(d), 'no query = Sierpinski, default step, whole shape');
+    const k5 = R.parseState('?f=k&n=5');
+    ok(k5.f === 'k' && k5.n === 5 && R.isHome(k5) && R.serializeState(k5) === '?f=k&n=5', 'Koch step 5 home URL round-trips: ?f=k&n=5');
+    for (const v of [{ f: 'k', n: 6, x: 0.523456789, y: -0.31, z: 812.5 }, { f: 's', n: 8, x: -0.9, y: -0.5, z: 64 }, { f: 's', n: 0, x: 0.1, y: 0.2, z: 1.5 }]) {
+      const back = R.parseState(R.serializeState(v)), u = R.unitsPerPx(v, 390, 488);
+      ok(back.f === v.f && back.n === v.n && near(back.x, v.x, u / 4) && near(back.y, v.y, u / 4) && near(back.z, v.z, v.z * 1e-3), `rule URL round-trips to the same pixels: ${v.f} step ${v.n} z=${v.z}`);
+    }
+    for (const bad of ['?f=x&n=2', '?f=k&n=abc', '?f=k&n=-1', '?f=k&n=2.5', '?f=k&n=<script>', '?f=s&n=3&fx=abc&fy=0&fz=2', '?f=s&n=3&fx=0&fy=0&fz=0']) {
+      const s = R.parseState(bad);
+      ok(['s', 'k'].includes(s.f) && Number.isInteger(s.n) && s.n >= 0 && s.n <= R.SHAPES[s.f].maxN && R.isHome(s), 'bad rule query falls back to a whole shape: ' + bad);
+    }
+    const big = R.parseState('?f=k&n=99&fx=50&fy=-50&fz=1e40');
+    ok(big.n === R.SHAPES.k.maxN && big.x <= 1.6 && big.y >= -1.6 && big.z === R.MAX_ZOOM, 'out-of-range rule query is clamped');
+    const both = '?x=-0.5&y=0.1&z=8&f=k&n=2&fx=0.2&fy=0&fz=3';
+    ok(M.parseState(both).z === 8 && R.parseState(both).z === 3 && R.parseState(both).f === 'k', 'Mandelbrot and rule state live side by side in one URL');
+    ok(R.serializeState({ f: 'k', n: 2, x: 0.3, y: 0, z: 3 }).split(/[?&]/).filter(Boolean).every(kv => R.KEYS.includes(kv.split('=')[0])), 'rule URLs only use the rule\'s own keys');
+  }
+}
+
 // --- page wiring + public STATUS truth ----------------------------------------------
 {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
@@ -154,6 +242,13 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const st = /<span class="status"[^>]*data-en="([^"]+)"[^>]*data-zh="([^"]+)"/.exec(html);
   ok(st && /Mandelbrot/.test(st[1]) && /Mandelbrot/.test(st[2]), 'STATUS (EN + 繁中) names the shipped exhibit');
   ok(st && /Julia/.test(st[1]) && /Julia/.test(st[2]) && !/Next: Julia/.test(st[1]) && !/下一步：Julia/.test(st[2]), 'STATUS (EN + 繁中) names Julia sets as shipped, not next');
+  ok(st && /Sierpinski/.test(st[1]) && /Sierpinski/.test(st[2]) && /Koch/.test(st[1]) && /Koch/.test(st[2]) && !/Next: Sierpinski/.test(st[1]) && !/下一步：Sierpinski/.test(st[2]), 'STATUS (EN + 繁中) names Sierpinski + Koch as shipped, not next');
+  ok(st && /Next: nature/.test(st[1]) && /下一步：大自然/.test(st[2]), 'STATUS (EN + 繁中) names the next step: nature\'s fractals');
+  ok(/<canvas id="rule"[^>]*tabindex="0"/.test(html), 'page has the keyboard-focusable rule canvas');
+  ok(/<script src="\/rule\.js"><\/script>/.test(html) && html.indexOf('src="/mandel.js"') < html.indexOf('src="/rule.js"') && html.indexOf('src="/rule.js"') < html.indexOf('R.mount('), 'rule.js loads after mandel.js and before it is mounted');
+  for (const id of ['rstage', 'shapeS', 'shapeK', 'rSlider', 'rMore', 'rLess', 'rIn', 'rOut', 'rHome', 'rStep', 'rCount', 'rRule']) ok(html.includes(`id="${id}"`), 'page has #' + id);
+  ok(/rx\.more\b/.test(html) && /rx\.setStep\(/.test(html) && /rx\.setShape\('k'\)/.test(html), 'step button, slider and shape toggle are wired');
+  ok(/\.seg button,\.steps button\{[^}]*height:44px/.test(html), 'rule controls are 44px touch targets');
   ok(html.includes('id="juliaBtn"') && /ex\.julia\b/.test(html), 'page has the "Julia here" button wired to the explorer');
   ok(html.includes('id="aim"') && html.includes('id="juliaNote"'), 'page has the centre cross and the Julia explainer');
   ok(/-webkit-touch-callout:none/.test(html), 'long-press does not open the browser callout');

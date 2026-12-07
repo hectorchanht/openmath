@@ -9,6 +9,8 @@
  * Julia mode (same formula, flipped): c is fixed, every pixel is the starting z. A view with
  * j=1 carries its c as cx, cy; the URL adds ?j=1&cx=&cy=. Long-press (or "Julia here") on the
  * Mandelbrot view opens the Julia set of that point. One renderer, one view maths, one URL for both.
+ * Shared with rule.js: viewMaths (no-stretch view, finger-anchored zoom), bindGestures, mergeSearch (one URL, each
+ * exhibit owns its keys).
  * Plain script, no build, no dependencies. Exposes window.OpenMathMandel and module.exports for tests.
  */
 (function (root) {
@@ -29,20 +31,41 @@
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
-  // Complex units per CSS pixel for a view on a w x h viewport. Same in x and y: no stretch.
-  function unitsPerPx(view, w, h) {
-    return Math.max(SPAN_X / w, SPAN_Y / h) / view.z;
+  // View maths for any picture on a plane: a view is { x, y, z } (centre + zoom). One unit is the
+  // same number of CSS pixels across and down (no stretch); zoom keeps the point under the finger.
+  // frame: { spanX, spanY } = units across / down at z = 1, { minZ, maxZ }, and
+  // moved(view, x, y, z) -> the view at a new position (keeps the view's own extras, clamps).
+  // The Mandelbrot/Julia explorer and the rule-repeated exhibit (rule.js) share this one copy.
+  function viewMaths(frame) {
+    function unitsPerPx(view, w, h) {
+      return Math.max(frame.spanX / w, frame.spanY / h) / view.z;
+    }
+    function pxToComplex(view, px, py, w, h) {
+      var u = unitsPerPx(view, w, h);
+      return { re: view.x + (px - w / 2) * u, im: view.y - (py - h / 2) * u };
+    }
+    function complexToPx(view, re, im, w, h) {
+      var u = unitsPerPx(view, w, h);
+      return { px: w / 2 + (re - view.x) / u, py: h / 2 - (im - view.y) / u };
+    }
+    // Zoom by factor while the point under (px, py) stays under (px, py).
+    function zoomAt(view, px, py, factor, w, h) {
+      var z = clamp(view.z * factor, frame.minZ, frame.maxZ);
+      var anchor = pxToComplex(view, px, py, w, h);
+      var u = unitsPerPx({ x: 0, y: 0, z: z }, w, h);
+      return frame.moved(view, anchor.re - (px - w / 2) * u, anchor.im + (py - h / 2) * u, z);
+    }
+    // Drag the picture by (dx, dy) CSS pixels.
+    function pan(view, dx, dy, w, h) {
+      var u = unitsPerPx(view, w, h);
+      return frame.moved(view, view.x - dx * u, view.y + dy * u, view.z);
+    }
+    return { unitsPerPx: unitsPerPx, pxToComplex: pxToComplex, complexToPx: complexToPx, zoomAt: zoomAt, pan: pan };
   }
 
-  function pxToComplex(view, px, py, w, h) {
-    var u = unitsPerPx(view, w, h);
-    return { re: view.x + (px - w / 2) * u, im: view.y - (py - h / 2) * u };
-  }
-
-  function complexToPx(view, re, im, w, h) {
-    var u = unitsPerPx(view, w, h);
-    return { px: w / 2 + (re - view.x) / u, py: h / 2 - (im - view.y) / u };
-  }
+  var VM = viewMaths({ spanX: SPAN_X, spanY: SPAN_Y, minZ: MIN_ZOOM, maxZ: MAX_ZOOM, moved: moved });
+  var unitsPerPx = VM.unitsPerPx, pxToComplex = VM.pxToComplex, complexToPx = VM.complexToPx;
+  var zoomAt = VM.zoomAt, pan = VM.pan;
 
   function normalize(view) {
     if (view.j) {
@@ -77,20 +100,6 @@
   function juliaAt(view, px, py, w, h) {
     var c = pxToComplex(view, px, py, w, h), d = cDigits(view.z);
     return homeOf({ j: 1, cx: Number(c.re.toPrecision(d)), cy: Number(c.im.toPrecision(d)) });
-  }
-
-  // Zoom by factor while the complex point under (px, py) stays under (px, py).
-  function zoomAt(view, px, py, factor, w, h) {
-    var z = clamp(view.z * factor, MIN_ZOOM, MAX_ZOOM);
-    var anchor = pxToComplex(view, px, py, w, h);
-    var u = unitsPerPx({ x: 0, y: 0, z: z }, w, h);
-    return moved(view, anchor.re - (px - w / 2) * u, anchor.im + (py - h / 2) * u, z);
-  }
-
-  // Drag the picture by (dx, dy) CSS pixels.
-  function pan(view, dx, dy, w, h) {
-    var u = unitsPerPx(view, w, h);
-    return moved(view, view.x - dx * u, view.y + dy * u, view.z);
   }
 
   // Deeper zooms need more steps before we can tell "inside" from "slow to escape".
@@ -167,14 +176,38 @@
     return Number(s);
   }
 
-  function parseState(search) {
-    var q = {};
+  function pairs(search) {
+    var out = [];
     String(search || '').replace(/^\?/, '').split('&').forEach(function (kv) {
       if (!kv) return;
       var i = kv.indexOf('=');
-      var k = decodeURIComponent(i < 0 ? kv : kv.slice(0, i));
-      q[k] = i < 0 ? '' : decodeURIComponent(kv.slice(i + 1));
+      try {
+        out.push([decodeURIComponent(i < 0 ? kv : kv.slice(0, i)), i < 0 ? '' : decodeURIComponent(kv.slice(i + 1))]);
+      } catch (e) { /* malformed escape: ignore that pair */ }
     });
+    return out;
+  }
+
+  function parseQuery(search) {
+    var q = {};
+    pairs(search).forEach(function (p) { q[p[0]] = p[1]; });
+    return q;
+  }
+
+  // Several exhibits share one URL: each owns its keys and rewrites only those.
+  // own is the exhibit's own query ('' or '?a=1&b=2'); other exhibits' pairs are kept as they are.
+  function mergeSearch(search, ownedKeys, own) {
+    var keep = pairs(search).filter(function (p) { return ownedKeys.indexOf(p[0]) < 0; })
+      .map(function (p) { return encodeURIComponent(p[0]) + '=' + encodeURIComponent(p[1]); });
+    var mine = String(own || '').replace(/^\?/, '');
+    var all = (mine ? [mine] : []).concat(keep);
+    return all.length ? '?' + all.join('&') : '';
+  }
+
+  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy'];
+
+  function parseState(search) {
+    var q = parseQuery(search);
     var x = num(q.x), y = num(q.y), z = num(q.z);
     var xyzOk = isFinite(x) && isFinite(y) && isFinite(z) && z > 0;
     if (q.j === '1') {
@@ -209,8 +242,105 @@
     unitsPerPx: unitsPerPx, pxToComplex: pxToComplex, complexToPx: complexToPx,
     zoomAt: zoomAt, pan: pan, normalize: normalize, homeOf: homeOf, juliaAt: juliaAt,
     maxIterFor: maxIterFor, escape: escape, escapeJulia: escapeJulia, sample: sample, colour: colour,
-    parseState: parseState, serializeState: serializeState, isHome: isHome
+    parseState: parseState, serializeState: serializeState, isHome: isHome,
+    viewMaths: viewMaths, clamp: clamp, num: num, parseQuery: parseQuery, mergeSearch: mergeSearch, KEYS: KEYS,
+    bindGestures: bindGestures
   };
+
+  // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
+  // One finger drags, two fingers pinch, a quick tap zooms in 2x where you tapped, wheel zooms
+  // at the cursor, arrows / + / - / 0 work from the keyboard. o: { view(), dims() -> [W, H],
+  // set(view, settle), zoomAt, pan, home(view), longPress(x, y) -> handled?, key(k) -> handled? }.
+  function bindGestures(canvas, o) {
+    var pts = {}, gesture = null, settleTimer = 0, pressTimer = 0;
+    var LONG_PRESS = 500;
+    function local(e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    function list() { return Object.keys(pts).map(function (k) { return pts[k]; }); }
+    function W() { return o.dims()[0]; }
+    function H() { return o.dims()[1]; }
+
+    canvas.addEventListener('pointerdown', function (e) {
+      canvas.setPointerCapture(e.pointerId);
+      pts[e.pointerId] = local(e);
+      var p = list();
+      gesture = { start: Date.now(), origin: pts[e.pointerId], moved: p.length > 1, pinch: p.length > 1 };
+      if (p.length === 2) gesture.dist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      clearTimeout(pressTimer);
+      if (p.length === 1 && o.longPress && e.button === 0) {
+        var g = gesture, at = pts[e.pointerId];
+        pressTimer = setTimeout(function () {
+          if (gesture !== g || g.moved || g.pinch) return;
+          if (!o.longPress(at.x, at.y)) return;
+          g.done = true;
+          if (navigator.vibrate) try { navigator.vibrate(12); } catch (err) {}
+        }, LONG_PRESS);
+      }
+    });
+    // Long press must not open the browser's image menu / callout.
+    canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    canvas.addEventListener('pointermove', function (e) {
+      if (!pts[e.pointerId] || !gesture) return;
+      var before = list(), prev = pts[e.pointerId], now = local(e), view = o.view();
+      pts[e.pointerId] = now;
+      if (before.length === 1) {
+        if (!gesture.moved) {
+          // A few pixels of finger wobble is still a tap.
+          if (Math.hypot(now.x - gesture.origin.x, now.y - gesture.origin.y) < 6) { pts[e.pointerId] = prev; return; }
+          gesture.moved = true; clearTimeout(pressTimer);
+        }
+        o.set(o.pan(view, now.x - prev.x, now.y - prev.y, W(), H()), false);
+      } else if (before.length === 2) {
+        var p = list();
+        var mid = { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 };
+        var oldMid = { x: mid.x - (now.x - prev.x) / 2, y: mid.y - (now.y - prev.y) / 2 };
+        var d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+        var v = o.pan(view, mid.x - oldMid.x, mid.y - oldMid.y, W(), H());
+        if (gesture.dist > 0) v = o.zoomAt(v, mid.x, mid.y, d / gesture.dist, W(), H());
+        gesture.dist = d;
+        o.set(v, false);
+      }
+    });
+    function up(e) {
+      if (!pts[e.pointerId]) return;
+      var p = pts[e.pointerId];
+      delete pts[e.pointerId];
+      clearTimeout(pressTimer);
+      if (gesture && gesture.done) {
+        // the long press already acted
+      } else if (gesture && !gesture.moved && !gesture.pinch && Date.now() - gesture.start < 350 && !list().length) {
+        o.set(o.zoomAt(o.view(), p.x, p.y, 2, W(), H()), true);
+      } else if (!list().length) {
+        o.set(o.view(), true);
+      } else if (list().length === 1 && gesture) {
+        gesture.dist = 0;
+      }
+      if (!list().length) gesture = null;
+    }
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+
+    canvas.addEventListener('wheel', function (e) {
+      e.preventDefault();
+      var p = local(e);
+      var f = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0018));
+      o.set(o.zoomAt(o.view(), p.x, p.y, f, W(), H()), false);
+      clearTimeout(settleTimer);
+      settleTimer = setTimeout(function () { o.set(o.view(), true); }, 160);
+    }, { passive: false });
+
+    canvas.addEventListener('keydown', function (e) {
+      var k = e.key, s = 40, v = null, view = o.view(), w = W(), h = H();
+      if (k === 'ArrowLeft') v = o.pan(view, s, 0, w, h);
+      else if (k === 'ArrowRight') v = o.pan(view, -s, 0, w, h);
+      else if (k === 'ArrowUp') v = o.pan(view, 0, s, w, h);
+      else if (k === 'ArrowDown') v = o.pan(view, 0, -s, w, h);
+      else if (k === '+' || k === '=') v = o.zoomAt(view, w / 2, h / 2, 2, w, h);
+      else if (k === '-' || k === '_') v = o.zoomAt(view, w / 2, h / 2, 0.5, w, h);
+      else if (k === '0' || k === 'Home') v = o.home(view);
+      else if (o.key && o.key(k)) { e.preventDefault(); return; }
+      if (v) { e.preventDefault(); o.set(v, true); }
+    });
+  }
 
   // --- Browser: canvas explorer ---------------------------------------------------
   function mount(opts) {
@@ -290,7 +420,7 @@
       raf = requestAnimationFrame(step);
     }
 
-    function urlFor(v) { return (!v.j && isHome(v) ? location.pathname : serializeState(v)) + location.hash; }
+    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, !v.j && isHome(v) ? '' : serializeState(v)) + location.hash; }
 
     // push: a mode switch (Mandelbrot <-> Julia) is a new history entry, so Back returns.
     function set(next, settle, push) {
@@ -321,93 +451,12 @@
       }
     }
 
-    // Pointers: one finger drags, two fingers pinch, a quick tap zooms in 2x where you tapped,
-    // a long press (held still) on the Mandelbrot view opens the Julia set of that point.
-    var pts = {}, gesture = null, settleTimer = 0, pressTimer = 0;
-    var LONG_PRESS = 500;
-    function local(e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
-    function list() { return Object.keys(pts).map(function (k) { return pts[k]; }); }
-
-    canvas.addEventListener('pointerdown', function (e) {
-      canvas.setPointerCapture(e.pointerId);
-      pts[e.pointerId] = local(e);
-      var p = list();
-      gesture = { start: Date.now(), origin: pts[e.pointerId], moved: p.length > 1, pinch: p.length > 1 };
-      if (p.length === 2) gesture.dist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
-      clearTimeout(pressTimer);
-      if (p.length === 1 && !view.j && e.button === 0) {
-        var g = gesture, at = pts[e.pointerId];
-        pressTimer = setTimeout(function () {
-          if (gesture !== g || g.moved || g.pinch) return;
-          g.done = true;
-          if (navigator.vibrate) try { navigator.vibrate(12); } catch (err) {}
-          toggleJulia(at.x, at.y);
-        }, LONG_PRESS);
-      }
-    });
-    // Long press must not open the browser's image menu / callout.
-    canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
-    canvas.addEventListener('pointermove', function (e) {
-      if (!pts[e.pointerId] || !gesture) return;
-      var before = list(), prev = pts[e.pointerId], now = local(e);
-      pts[e.pointerId] = now;
-      if (before.length === 1) {
-        if (!gesture.moved) {
-          // A few pixels of finger wobble is still a tap.
-          if (Math.hypot(now.x - gesture.origin.x, now.y - gesture.origin.y) < 6) { pts[e.pointerId] = prev; return; }
-          gesture.moved = true; clearTimeout(pressTimer);
-        }
-        set(pan(view, now.x - prev.x, now.y - prev.y, W, H), false);
-      } else if (before.length === 2) {
-        var p = list();
-        var mid = { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 };
-        var oldMid = { x: mid.x - (now.x - prev.x) / 2, y: mid.y - (now.y - prev.y) / 2 };
-        var d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
-        var v = pan(view, mid.x - oldMid.x, mid.y - oldMid.y, W, H);
-        if (gesture.dist > 0) v = zoomAt(v, mid.x, mid.y, d / gesture.dist, W, H);
-        gesture.dist = d;
-        set(v, false);
-      }
-    });
-    function up(e) {
-      if (!pts[e.pointerId]) return;
-      var p = pts[e.pointerId];
-      delete pts[e.pointerId];
-      clearTimeout(pressTimer);
-      if (gesture && gesture.done) {
-        // the long press already opened the Julia set
-      } else if (gesture && !gesture.moved && !gesture.pinch && Date.now() - gesture.start < 350 && !list().length) {
-        set(zoomAt(view, p.x, p.y, 2, W, H), true);
-      } else if (!list().length) {
-        set(view, true);
-      } else if (list().length === 1 && gesture) {
-        gesture.dist = 0;
-      }
-      if (!list().length) gesture = null;
-    }
-    canvas.addEventListener('pointerup', up);
-    canvas.addEventListener('pointercancel', up);
-
-    canvas.addEventListener('wheel', function (e) {
-      e.preventDefault();
-      var p = local(e);
-      var f = Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0018));
-      set(zoomAt(view, p.x, p.y, f, W, H), false);
-      clearTimeout(settleTimer);
-      settleTimer = setTimeout(function () { set(view, true); }, 160);
-    }, { passive: false });
-
-    canvas.addEventListener('keydown', function (e) {
-      var k = e.key, s = 40, v = null;
-      if (k === 'ArrowLeft') v = pan(view, s, 0, W, H);
-      else if (k === 'ArrowRight') v = pan(view, -s, 0, W, H);
-      else if (k === 'ArrowUp') v = pan(view, 0, s, W, H);
-      else if (k === 'ArrowDown') v = pan(view, 0, -s, W, H);
-      else if (k === '+' || k === '=') v = zoomAt(view, W / 2, H / 2, 2, W, H);
-      else if (k === '-' || k === '_') v = zoomAt(view, W / 2, H / 2, 0.5, W, H);
-      else if (k === '0' || k === 'Home') v = homeOf(view);
-      else if (k === 'j' || k === 'J') { e.preventDefault(); toggleJulia(); return; }
-      if (v) { e.preventDefault(); set(v, true); }
+    bindGestures(canvas, {
+      view: function () { return view; },
+      dims: function () { return [W, H]; },
+      set: set, zoomAt: zoomAt, pan: pan, home: homeOf,
+      longPress: function (x, y) { if (view.j) return false; toggleJulia(x, y); return true; },
+      key: function (k) { if (k === 'j' || k === 'J') { toggleJulia(); return true; } return false; }
     });
 
     if (window.ResizeObserver) new ResizeObserver(function () {

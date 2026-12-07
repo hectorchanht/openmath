@@ -60,6 +60,17 @@ ol li{margin:8px 0}
 .limit{position:absolute;left:10px;right:10px;top:46px;text-align:center;color:#f5a623;font-size:13px;pointer-events:none}
 .hint{color:#9a97a3;font-size:14px;margin:10px 0 0;max-width:none}
 .hint .f{color:#f5a623;font-weight:700;white-space:nowrap}
+.rule h2{margin-top:52px}
+.seg{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.seg button,.steps button{display:inline-flex;align-items:center;gap:6px;min-width:44px;height:44px;padding:0 16px;border-radius:999px;border:1px solid #34343e;background:#1a1a22;color:#f2f0ea;font:inherit;font-size:15px;cursor:pointer;justify-content:center;touch-action:manipulation}
+.seg button:hover,.steps button:hover{border-color:#f5a623;color:#f5a623}
+.seg button[aria-pressed="true"]{background:#f5a623;border-color:#f5a623;color:#0b0b10;font-weight:700}
+.steps{display:flex;align-items:center;gap:10px;margin:12px 0 0}
+.steps input{flex:1;min-width:0;height:44px;margin:0;accent-color:#f5a623;cursor:pointer}
+.steps .more{border-color:#f5a623;color:#f5a623;font-weight:700;white-space:nowrap}
+.steps .more:hover{background:#f5a623;color:#0b0b10}
+.steps svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:420px){#rHome span{display:none}.steps{gap:8px}.steps button{padding:0 12px}}
 </style>  <link rel="canonical" href="https://openmath.dawnstudio.app/">
 </head><body>
 <header><a class="brand" href="https://dawnstudio.app/">DAWN STUDIO</a><nav><a href="https://dawnstudio.app/">Dawn Studio</a> &nbsp;·&nbsp; <button class="lang" id="langBtn" type="button">繁中</button></nav></header>
@@ -82,8 +93,30 @@ ol li{margin:8px 0}
 <p class="hint"><span data-en="Drag to move · pinch or scroll to zoom · tap to dive in · long-press any point (or Julia here, at the cross) to hold that c still and see its Julia set. Every colour is one rule, repeated:" data-zh="拖動去移 · 雙指或者碌滑鼠去 zoom · 撳一下就潛入去 · 長撳任何一點（或者撳「呢點嘅 Julia」，對準十字）就固定嗰個 c，睇佢嘅 Julia 集合。每一種顏色都係同一條規則，不斷重複：">Drag to move · pinch or scroll to zoom · tap to dive in · long-press any point (or Julia here, at the cross) to hold that c still and see its Julia set. Every colour is one rule, repeated:</span> <span class="f">z → z² + c</span></p>
 <p class="hint" id="juliaNote" hidden><span data-en="Julia set: same rule, flipped — c stays fixed, and every pixel is a starting z. A c inside the Mandelbrot set gives one connected shape; outside, it shatters into dust." data-zh="Julia 集合：同一條規則，反轉嚟用 — c 固定唔郁，每一粒像素係起點 z。c 喺 Mandelbrot 集合入面，形狀連成一塊；喺外面，就碎成塵。">Julia set: same rule, flipped — c stays fixed, and every pixel is a starting z. A c inside the Mandelbrot set gives one connected shape; outside, it shatters into dust.</span></p>
 </section>
+<section class="explorer rule" aria-labelledby="ruleTitle">
+<h2 id="ruleTitle" data-en="One rule, repeated" data-zh="一條規則，不斷重複">One rule, repeated</h2>
+<div class="seg" role="group" aria-label="Shape">
+<button type="button" id="shapeS" aria-pressed="true" data-en="Sierpinski triangle" data-zh="Sierpinski 三角形">Sierpinski triangle</button>
+<button type="button" id="shapeK" aria-pressed="false" data-en="Koch snowflake" data-zh="Koch 雪花">Koch snowflake</button>
+</div>
+<div class="stage" id="rstage" aria-busy="true">
+<canvas id="rule" tabindex="0" role="img" aria-label="Sierpinski triangle, step 3. Drag to move, pinch or scroll to zoom, tap to zoom in. Keyboard: arrow keys move, plus and minus zoom, 0 shows the whole shape, N adds a step, B goes back a step."></canvas>
+<div class="readout" aria-live="polite"><b id="rStep" data-en="Step 3" data-zh="第 3 步">Step 3</b> &nbsp;<span id="rCount" data-en="27 triangles" data-zh="27 個三角形">27 triangles</span></div>
+<div class="tools">
+<button type="button" id="rIn" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<button type="button" id="rOut" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+<button type="button" id="rHome" aria-label="Whole shape"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span data-en="Whole shape" data-zh="成個形狀">Whole shape</span></button>
+</div>
+</div>
+<div class="steps">
+<button type="button" id="rLess" aria-label="One step back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+<input type="range" id="rSlider" min="0" max="8" step="1" value="3" aria-label="Step">
+<button type="button" id="rMore" class="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span id="rMoreLbl" data-en="One more step" data-zh="再嚟一步">One more step</span></button>
+</div>
+<p class="hint"><span id="rRule" data-en="Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing." data-zh="每個三角形都挖走中間嗰塊，然後重複。每一步四塊留三塊：三角形越嚟越多，黃色就越嚟越少，少到近乎冇。">Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing.</span> <span data-en="Zoom into any corner: it holds a smaller copy of the whole." data-zh="Zoom 入任何一個角：入面都有個細啲嘅成個形狀。">Zoom into any corner: it holds a smaller copy of the whole.</span></p>
+</section>
 <p class="sub" data-en="So simple that anyone can understand it — a 3-year-old can learn math and love it. Wonder first; the formula arrives as the seed, never as a gate." data-zh="簡單到任何人都明 — 3 歲小朋友都學得識數學，仲會鍾意佢。先好奇、先生趣；公式係種子，唔係閘門。">So simple that anyone can understand it — a 3-year-old can learn math and love it. Wonder first; the formula arrives as the seed, never as a gate.</p>
-<span class="status" id="status" data-en="Status: Two exhibits live — the Mandelbrot explorer above, and Julia sets (long-press any point). Next: Sierpinski and the Koch snowflake." data-zh="狀態：兩件展品已上線 — 上面嘅 Mandelbrot 探索器，同埋 Julia 集合（長撳任何一點）。下一步：Sierpinski 同 Koch 雪花。">Status: Two exhibits live — the Mandelbrot explorer above, and Julia sets (long-press any point). Next: Sierpinski and the Koch snowflake.</span>
+<span class="status" id="status" data-en="Status: Three exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), and the Sierpinski triangle + Koch snowflake (one rule, repeated, step by step). Next: nature's fractals." data-zh="狀態：三件展品已上線 — Mandelbrot 探索器、Julia 集合（長撳任何一點），同埋 Sierpinski 三角形同 Koch 雪花（一條規則，一步一步重複）。下一步：大自然嘅分形。">Status: Three exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), and the Sierpinski triangle + Koch snowflake (one rule, repeated, step by step). Next: nature's fractals.</span>
 
 <h2 data-en="What it is" data-zh="呢個係乜">What it is</h2>
 <p data-en="OpenMath is discovery-first and literally infinite. Its flagship exhibit is a real interactive Mandelbrot explorer: the whole set on open, tap or drag to zoom forever — every zoom is a new world that was always inside one formula, z → z² + c, again and again. Every concept enters as a toy you can touch — Mandelbrot, Julia sets, Sierpinski, Koch snowflake, nature's fractals — and the depth ladder carries each learner, ages 3 to 90, as far as they want. Its founding shape is Dawn's own: Qin Shi Huang standardised the script and the axle width — one standardised seed, then let it branch infinitely. Math was never hard; it was taught backwards." data-zh="OpenMath 係探索先行，而且真係無限。旗艦展品係一個真正互動嘅 Mandelbrot 探索器：一開就係成個集合，撳住拖住無限 zoom — 每一次 zoom 都係一個新世界，一直都喺一條公式入邊：z → z² + c，不斷重複。每個概念都先以一件摸得到嘅玩具入場 — Mandelbrot、Julia 集合、Sierpinski、Koch 雪花、大自然嘅分形 — 深度階梯帶住 3 歲到 90 歲嘅學習者行到佢想去嘅地方。佢嘅創派形狀就係 Dawn 本身：秦始皇書同文、車同軌 — 一粒標準化嘅種子，然後無限分叉。數學從來唔難，只係教錯咗次序。">OpenMath is discovery-first and literally infinite. Its flagship exhibit is a real interactive Mandelbrot explorer: the whole set on open, tap or drag to zoom forever — every zoom is a new world that was always inside one formula, z → z² + c, again and again. Every concept enters as a toy you can touch — Mandelbrot, Julia sets, Sierpinski, Koch snowflake, nature's fractals — and the depth ladder carries each learner, ages 3 to 90, as far as they want. Its founding shape is Dawn's own: Qin Shi Huang standardised the script and the axle width — one standardised seed, then let it branch infinitely. Math was never hard; it was taught backwards.</p>
@@ -105,6 +138,23 @@ co.textContent=j?'c = '+v.cx+(v.cy<0?' − ':' + ')+Math.abs(v.cy)+'i':cplx(v.x,
 jb.setAttribute('aria-pressed',String(j));jl.dataset.en=JL.en[+j];jl.dataset.zh=JL.zh[+j];jl.textContent=window.__zh?JL.zh[+j]:JL.en[+j];
 aim.hidden=j;note.hidden=!j;cv.setAttribute('aria-label',j?'Julia set for c = '+cplx(v.cx,v.cy,6)+'. Drag to move, pinch or scroll to zoom, tap to zoom in. Keyboard: arrow keys move, plus and minus zoom, 0 shows the whole Julia set, J returns to the Mandelbrot set.':'Mandelbrot set explorer. Drag to move, pinch or scroll to zoom, tap to zoom in, long-press to open the Julia set of that point. Keyboard: arrow keys move, plus and minus zoom, 0 shows the whole set, J opens the Julia set at the centre (J again returns).');}});
 $('zIn').addEventListener('click',ex.zoomIn);$('zOut').addEventListener('click',ex.zoomOut);$('zHome').addEventListener('click',ex.home);jb.addEventListener('click',ex.julia);})();
+</script>
+<script src="/rule.js"></script>
+<script>
+(function(){var R=window.OpenMathRule,$=function(i){return document.getElementById(i)},cv=$('rule'),sl=$('rSlider'),st=$('rStep'),ct=$('rCount'),ml=$('rMoreLbl'),ru=$('rRule'),sS=$('shapeS'),sK=$('shapeK');
+function put(el,en,zh){el.dataset.en=en;el.dataset.zh=zh;el.textContent=window.__zh?zh:en;}
+var RULE={s:['Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing.','每個三角形都挖走中間嗰塊，然後重複。每一步四塊留三塊：三角形越嚟越多，黃色就越嚟越少，少到近乎冇。'],
+k:['Swap the middle third of every edge for a bump. Repeat. The edge grows 4/3 longer every step, forever, yet the snowflake never covers more than 8/5 of the first triangle.','每條邊中間嗰三分一換成一個尖角，然後重複。每一步條邊長 4/3 倍，永遠咁長落去，但雪花永遠唔會大過第一個三角形嘅 8/5。']};
+var rx=R.mount({canvas:cv,stage:$('rstage'),onView:function(v){var k=v.f==='k',c=R.count(v.f,v.n).toLocaleString('en'),max=R.SHAPES[v.f].maxN,zm=v.z===1?'':' · '+(v.z<10?v.z.toFixed(1).replace(/\.0$/,''):Math.round(v.z).toLocaleString('en'))+'×';
+put(st,'Step '+v.n,'第 '+v.n+' 步');put(ct,(k?c+' edges':c+' triangles')+zm,(k?c+' 條邊':c+' 個三角形')+zm);
+sl.max=max;sl.value=v.n;sl.setAttribute('aria-valuetext','Step '+v.n+' of '+max);
+put(ml,v.n>=max?'Start again':'One more step',v.n>=max?'由頭嚟過':'再嚟一步');put(ru,RULE[v.f][0],RULE[v.f][1]);
+sS.setAttribute('aria-pressed',String(!k));sK.setAttribute('aria-pressed',String(k));
+cv.setAttribute('aria-label',(k?'Koch snowflake':'Sierpinski triangle')+', step '+v.n+', '+(k?c+' edges':c+' triangles')+'. Drag to move, pinch or scroll to zoom, tap to zoom in. Keyboard: arrow keys move, plus and minus zoom, 0 shows the whole shape, N adds a step, B goes back a step.');}});
+$('rIn').addEventListener('click',rx.zoomIn);$('rOut').addEventListener('click',rx.zoomOut);$('rHome').addEventListener('click',rx.home);
+$('rMore').addEventListener('click',rx.more);$('rLess').addEventListener('click',rx.less);
+sl.addEventListener('input',function(){rx.setStep(+sl.value);});
+sS.addEventListener('click',function(){rx.setShape('s');});sK.addEventListener('click',function(){rx.setShape('k');});})();
 </script>
 <script>
 let zh=false;const b=document.getElementById('langBtn');
