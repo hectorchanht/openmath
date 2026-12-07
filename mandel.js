@@ -418,22 +418,115 @@
     return f && f.join('.') === s ? f : null;  // one spelling per pair: the larger fraction first
   }
 
-  // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
-  // pair's view, not the whole set; any view the URL does name wins.
-  function viewFor(search) {
-    var v = parseState(search), f = parseLadder(search) === 6 && parseFarey(search);
-    return f && !v.j && isHome(v) ? fareyView(f) : v;
+  // Rung 7 (bulbs on bulbs): every bulb wears its own ring of smaller bulbs, and their loops multiply.
+  // On the parent p/q (loop q) the child 1/b sits where the parent's q-loop turns 1/b of a full turn
+  // each time round (its multiplier is e^{2πi/b}); inside the child, z goes round the parent's loop b
+  // times before it repeats: loop q·b. Parents 1/2 and 1/3, children 1/2 .. 1/5 (loops 4 .. 15).
+  var BOB_PARENTS = [[1, 2], [1, 3]], BOB_KIDS = [2, 3, 4, 5];
+  function cmul(a, b) { return [a[0] * b[0] - a[1] * b[1], a[0] * b[1] + a[1] * b[0]]; }
+  function csub(a, b) { return [a[0] - b[0], a[1] - b[1]]; }
+  // The point of parent p/q where its loop's multiplier is r·e^{2πi·a/b} (r = 1: on its rim, where
+  // child a/b touches it). Newton on (z, c): f_c^q(z) = z and (f_c^q)'(z) = λ, walked out from the
+  // parent's nucleus (z = 0, λ = 0) in small steps of r so it never jumps to another bulb.
+  function rimPoint(p, q, a, b, r) {
+    var c = bulbNucleus(p, q), z = [0, 0], th = 2 * Math.PI * a / b, S = 40;
+    for (var s = 1; s <= S; s++) {
+      var lam = [r * s / S * Math.cos(th), r * s / S * Math.sin(th)];
+      for (var it = 0; it < 30; it++) {
+        var x = z, A = [1, 0], B = [0, 0], AA = [0, 0], AB = [0, 0];
+        for (var i = 0; i < q; i++) {
+          var x2 = [2 * x[0], 2 * x[1]], a2 = cmul(A, A), xa = cmul(x2, AA), ba = cmul(B, A), xb = cmul(x2, AB), bb = cmul(x2, B);
+          AA = [2 * a2[0] + xa[0], 2 * a2[1] + xa[1]]; AB = [2 * ba[0] + xb[0], 2 * ba[1] + xb[1]];
+          A = cmul(x2, A); B = [bb[0] + 1, bb[1]];
+          var xx = cmul(x, x); x = [xx[0] + c[0], xx[1] + c[1]];
+        }
+        var F1 = csub(x, z), F2 = csub(A, lam), j11 = [A[0] - 1, A[1]];
+        var det = csub(cmul(j11, AB), cmul(B, AA));
+        var dz = cdiv.apply(null, csub(cmul(F1, AB), cmul(B, F2)).concat(det));
+        var dc = cdiv.apply(null, csub(cmul(j11, F2), cmul(AA, F1)).concat(det));
+        z = csub(z, dz); c = csub(c, dc);
+        if (Math.hypot(dz[0], dz[1], dc[0], dc[1]) < 1e-15) break;
+      }
+    }
+    return c;
+  }
+  // A nucleus of loop n (z = 0 comes back to 0 after exactly n hops): Newton on f_c^n(0) = 0 from (cx, cy).
+  function nucleusNear(n, cx, cy) {
+    for (var it = 0; it < 80; it++) {
+      var x = 0, y = 0, ex = 0, ey = 0;
+      for (var i = 0; i < n; i++) {
+        var nx = 2 * (x * ex - y * ey) + 1, ny = 2 * (x * ey + y * ex); ex = nx; ey = ny;
+        var t = x * x - y * y + cx; y = 2 * x * y + cy; x = t;
+      }
+      var s = cdiv(x, y, ex, ey); cx -= s[0]; cy -= s[1];
+      if (Math.hypot(s[0], s[1]) < 1e-15) break;
+    }
+    return [cx, cy];
+  }
+  // A parent bulb (where it meets the heart, its nucleus, its size) or the child 1/b on parent p/q:
+  // where it touches the parent (root), its nucleus (found from just past the root, along the way out of
+  // the parent, about size·sin(π/b)/b² out: the heart's own rule, scaled to the parent), size, loop q·b.
+  var bobCache = {};
+  function bobBulb(p, q, b) {
+    var key = p + '/' + q + (b ? ':' + b : '');
+    if (bobCache[key]) return bobCache[key];
+    var root = cardioidPoint(p, q), PN = bulbNucleus(p, q), ps = Math.hypot(PN[0] - root[0], PN[1] - root[1]);
+    if (!b) return (bobCache[key] = { p: p, q: q, root: root, nucleus: PN, size: ps, loop: q });
+    var R = rimPoint(p, q, 1, b, 1), I = rimPoint(p, q, 1, b, 0.9), dx = R[0] - I[0], dy = R[1] - I[1], l = Math.hypot(dx, dy);
+    var rad = ps * Math.sin(Math.PI / b) / (b * b), N = nucleusNear(q * b, R[0] + dx / l * rad, R[1] + dy / l * rad);
+    return (bobCache[key] = { p: p, q: q, b: b, root: R, nucleus: N, size: Math.hypot(N[0] - R[0], N[1] - R[1]), loop: q * b, parent: bobBulb(p, q) });
+  }
+  // Rung 7's state: { p, q } (a parent picked) or { p, q, b } (flown to its child 1/b); null if not one of ours.
+  function bobState(m) {
+    if (!m || !BOB_PARENTS.some(function (P) { return P[0] === m.p && P[1] === m.q; })) return null;
+    if (m.b == null) return { p: m.p, q: m.q };
+    return BOB_KIDS.indexOf(m.b) >= 0 ? { p: m.p, q: m.q, b: m.b } : null;
+  }
+  var BOB_START = { p: 1, q: 2 };
+  // Guess its loop: q·b (right), q + b (add?), b (the child's own, as if on the heart), then fillers — three different, small to big.
+  function bobChoices(q, b) {
+    var out = [q * b];
+    [q + b, b, q + b + 1, q * b + q].forEach(function (n) { if (out.length < 3 && out.indexOf(n) < 0) out.push(n); });
+    return out.sort(function (x, y) { return x - y; });
+  }
+  // URL key: mb=p.q (parent picked) or mb=p.q.1.b (flown to its child 1/b), only with md=7.
+  function parseBob(search) {
+    var s = parseQuery(search).mb, m = /^([1-9])\.([1-9])(?:\.1\.([1-9]))?$/.exec(s || '');
+    return m ? bobState({ p: +m[1], q: +m[2], b: m[3] ? +m[3] : null }) : null;
+  }
+  function bobKey(m) { m = bobState(m); return m ? m.p + '.' + m.q + (m.b ? '.1.' + m.b : '') : ''; }
+  // The view for rung 7: a parent fills the frame with its ring of children (centred on its nucleus:
+  // loop q); a child sits in the middle (its nucleus: loop q·b) with the rim of its parent beside it.
+  // Everything named sits inside the shorter half-span (≥ 1.3 / z units) at any width.
+  function bobView(m) {
+    m = bobState(m); if (!m) return null;
+    var B = bobBulb(m.p, m.q, m.b), N = B.nucleus, e;
+    if (!m.b) e = 1.5 * B.size;
+    else {
+      var R = B.root, PN = B.parent.nucleus, d = Math.hypot(PN[0] - R[0], PN[1] - R[1]), t = 2.5 * B.size / d;
+      e = 1.2 * Math.max(B.size, Math.hypot(R[0] + (PN[0] - R[0]) * t - N[0], R[1] + (PN[1] - R[1]) * t - N[1]));
+    }
+    return normalize({ x: N[0], y: N[1], z: Number((1.3 / e).toPrecision(3)) });
   }
 
-  // The ladder's URL key: md=1..6 (rung open), absent when closed. Not d (rule.js owns d).
-  var RUNGS = 6;
+  // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
+  // pair's view, not the whole set; a rung 7 link likewise opens on its bulb. Any view the URL names wins.
+  function viewFor(search) {
+    var v = parseState(search), md = parseLadder(search), f = md === 6 && parseFarey(search), m = md === 7 && parseBob(search);
+    if (v.j || !isHome(v)) return v;
+    return f ? fareyView(f) : m ? bobView(m) : v;
+  }
+
+  // The ladder's URL key: md=1..7 (rung open), absent when closed. Not d (rule.js owns d).
+  var RUNGS = 7;
   function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]$/.test(md || '') && +md <= RUNGS ? +md : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair).
-  function ownQuery(view, md, farey) {
+  function ownQuery(view, md, farey, bob) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
-    var f = md === 6 && fareyPair(farey);
+    var f = md === 6 && fareyPair(farey), b = md === 7 && bobKey(bob);
     if (f) q += '&mf=' + f.join('.');
+    if (b) q += '&mb=' + b;
     return q;
   }
 
@@ -514,7 +607,7 @@
     return all.length ? '?' + all.join('&') : '';
   }
 
-  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf'];
+  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb'];
 
   function parseState(search) {
     var q = parseQuery(search);
@@ -561,7 +654,9 @@
     cardioidPoint: cardioidPoint, bulbNucleus: bulbNucleus, antennaJunction: antennaJunction, countArms: countArms,
     distanceTo: distanceTo, bulb: bulb, bulbAt: bulbAt, SPOKES: SPOKES, spokeView: spokeView, RUNGS: RUNGS,
     FAREY_START: FAREY_START, FAREY_MAX_Q: FAREY_MAX_Q, ARMS_MAX_Q: ARMS_MAX_Q, fareyPair: fareyPair, mediant: mediant,
-    fareyNext: fareyNext, fareyChoices: fareyChoices, fareyBulb: fareyBulb, fareyView: fareyView, parseFarey: parseFarey, viewFor: viewFor
+    fareyNext: fareyNext, fareyChoices: fareyChoices, fareyBulb: fareyBulb, fareyView: fareyView, parseFarey: parseFarey, viewFor: viewFor,
+    BOB_PARENTS: BOB_PARENTS, BOB_KIDS: BOB_KIDS, BOB_START: BOB_START, rimPoint: rimPoint, nucleusNear: nucleusNear, bobBulb: bobBulb,
+    bobState: bobState, bobChoices: bobChoices, parseBob: parseBob, bobKey: bobKey, bobView: bobView
   };
 
   // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
@@ -689,14 +784,19 @@
     // before) and the learner's guess at the mediant's loop (null until guessed; a new pair clears it).
     var farey = md === 6 ? parseFarey(location.search) : null, guessed = null;
     function pairNow() { return farey || FAREY_START; }
+    // Rung 7: the parent picked and the child flown to (from the URL's mb; null = parent 1/2, not flown yet).
+    var bob = md === 7 ? parseBob(location.search) : null;
+    function bobNow() { return bob || BOB_START; }
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
     function centre() { return { re: view.x, im: view.y }; }
     // The first point a rung follows: the centre cross. Rung 4 over the whole Mandelbrot set starts on
     // the top bulb (loop 3) instead: the centre there is the cusp −0.75, an edge point that never settles.
     // Rung 5 opens on the top bulb too (loop 3, 1/3 of the way round), then follows the view a pill flies to.
     // Rung 6 follows the biggest bulb between the pair (its nucleus) once found.
+    // Rung 7 follows the bulb on show: the child flown to, else the parent (over the whole set: 1/2).
     function firstPick(m) {
       if (m === 6 && farey) { var mf = mediant(farey), N = bulbNucleus(mf[0], mf[1]); return { re: N[0], im: N[1] }; }
+      if (m === 7 && !view.j && (bob || isHome(view))) { var bn = bobNow(), N7 = bobBulb(bn.p, bn.q, bn.b).nucleus; return { re: N7[0], im: N7[1] }; }
       return (m === 4 || m === 5) && !view.j && isHome(view) ? { re: TOP_BULB[0], im: TOP_BULB[1] } : centre();
     }
     function startK() { return md === 2 && view.j ? 0 : 1; }  // rung 2 spins the picked z itself
@@ -721,6 +821,12 @@
         var f = pairNow(), mf = mediant(f);
         L.farey = { j: j, pair: f, found: !!farey, a: fareyBulb(f[0], f[1]), b: fareyBulb(f[2], f[3]),
           m: farey ? fareyBulb(mf[0], mf[1]) : null, mq: mf, guess: guessed, choices: fareyChoices(f), next: fareyNext(f) };
+      }
+      if (md === 7) {
+        // The parent, its ring of children (where each touches it), the child flown to, the guess.
+        var bn = bobNow(), par = bobBulb(bn.p, bn.q);
+        L.bob = { j: j, p: bn.p, q: bn.q, b: bn.b || 0, parent: par, flown: !!bn.b, child: bn.b ? bobBulb(bn.p, bn.q, bn.b) : null,
+          kids: BOB_KIDS.map(function (b) { return bobBulb(bn.p, bn.q, b); }), guess: guessed, choices: bn.b ? bobChoices(bn.q, bn.b) : [] };
       }
       if (md === 3) {
         // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
@@ -795,7 +901,7 @@
         octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
       }
       var pk = px(pick.re, pick.im);
-      if (md !== 6) { octx.beginPath(); octx.arc(pk[0], pk[1], 9 * dpr, 0, 2 * Math.PI); octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 2 * dpr; octx.stroke(); }
+      if (md < 6) { octx.beginPath(); octx.arc(pk[0], pk[1], 9 * dpr, 0, 2 * Math.PI); octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 2 * dpr; octx.stroke(); }
       if (md === 5) {
         var B = L.bulb;
         if (B) {
@@ -834,6 +940,33 @@
               if (L.armsOn) numberArms(M6, j6, JR6);
             }
           }
+        }
+      } else if (md === 7) {
+        var BB = L.bob;
+        if (!BB.j) {
+          // The parent: a dashed ring round its rim, its loop at its nucleus.
+          var P7 = BB.parent, pn = px(P7.nucleus[0], P7.nucleus[1]);
+          octx.beginPath(); octx.arc(pn[0], pn[1], P7.size / u, 0, 2 * Math.PI);
+          octx.setLineDash([3 * dpr, 5 * dpr]); octx.strokeStyle = 'rgba(242,240,234,.55)'; octx.lineWidth = 1.5 * dpr; octx.stroke(); octx.setLineDash([]);
+          octx.textAlign = 'center'; octx.textBaseline = 'middle';
+          label(P7.p + '/' + P7.q + ' · ↻ ' + P7.q, pn[0], pn[1] + 34 * dpr, '#f2f0ea');  // below the centre cross
+          // Its children: a dot where each touches the parent, labelled 1/b (how far round the parent), set just outside.
+          BB.kids.forEach(function (K) {
+            var rt = px(K.root[0], K.root[1]), ox = rt[0] - pn[0], oy = rt[1] - pn[1], ol = Math.hypot(ox, oy) || 1, on = BB.child && K.b === BB.child.b;
+            octx.beginPath(); octx.arc(rt[0], rt[1], (on ? 5 : 4) * dpr, 0, 2 * Math.PI);
+            octx.fillStyle = on ? '#ffd27a' : '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
+            if (!BB.child) label('1/' + K.b, rt[0] + ox / ol * 22 * dpr, rt[1] + oy / ol * 22 * dpr, '#f2f0ea');
+          });
+          if (BB.child) {
+            // The child flown to: an amber ring clear of its fringe, "?" until its loop is guessed, then ↻ q·b.
+            var C7 = BB.child, cn = px(C7.nucleus[0], C7.nucleus[1]), cr = Math.max(1.4 * C7.size / u, 12 * dpr) + 6 * dpr;
+            octx.beginPath(); octx.arc(cn[0], cn[1], cr, 0, 2 * Math.PI);
+            octx.strokeStyle = 'rgba(11,11,16,.85)'; octx.lineWidth = 5 * dpr; octx.stroke();
+            octx.setLineDash([6 * dpr, 4 * dpr]); octx.strokeStyle = '#f5a623'; octx.lineWidth = 2.5 * dpr; octx.stroke(); octx.setLineDash([]);
+            var ux = cn[0] - pn[0], uy = cn[1] - pn[1], ul = Math.hypot(ux, uy) || 1;
+            label(BB.guess ? '↻ ' + C7.loop : '?', cn[0] + ux / ul * (cr + 18 * dpr), cn[1] + uy / ul * (cr + 18 * dpr), '#ffd27a');
+          }
+          octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
         }
       } else if (md === 4) {
         // The way in (faint), then the loop it settles into: amber dots joined round, numbered by hop order.
@@ -963,7 +1096,7 @@
       raf = requestAnimationFrame(step);
     }
 
-    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey)) + location.hash; }
+    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob)) + location.hash; }
 
     // push: a mode switch (Mandelbrot <-> Julia) is a new history entry, so Back returns.
     function set(next, settle, push) {
@@ -1018,12 +1151,13 @@
     window.addEventListener('popstate', function () {
       var m = parseLadder(location.search), changed = m !== md, was = paintKey();
       md = m;
-      farey = md === 6 ? parseFarey(location.search) : null; guessed = null; armsOn = md === 5 && armsOn;
+      farey = md === 6 ? parseFarey(location.search) : null; bob = md === 7 ? parseBob(location.search) : null;
+      guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
       set(viewFor(location.search), true);
-      // Back / Forward between bulbs (rung 5) or pairs (rung 6): follow the view / pair the URL names.
-      if (md === 5 || md === 6) pick = firstPick(md);
-      if (changed || md === 5 || md === 6) { k = startK(); ladderChanged(); }
+      // Back / Forward between bulbs (rung 5), pairs (rung 6) or bulbs on bulbs (rung 7): follow what the URL names.
+      if (md >= 5) pick = firstPick(md);
+      if (changed || md >= 5) { k = startK(); ladderChanged(); }
     });
 
     function pickAt(p) { pick = { re: p.re, im: p.im, mine: true }; k = startK(); ladderChanged(); }
@@ -1036,6 +1170,7 @@
       var was = paintKey();
       md = m; k = startK();
       farey = null; guessed = null;  // rung 6 opens on 1/2 and 1/3, not found yet
+      bob = null;                    // rung 7 opens on parent 1/2, no child flown to yet
       if (m === 6) armsOn = false;
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
@@ -1085,8 +1220,22 @@
         pick = firstPick(6);
         k = startK(); ladderChanged();
       },
-      // Rung 6: the learner's guess at the loop of the biggest bulb between (reveals p/q either way).
-      guess: function (n) { if (md !== 6 || !farey || !(n > 0)) return; guessed = n; ladderChanged(); },
+      // Rung 7: pick a parent (p/q) and fly to it, or fly to its child 1/b — a new history entry each,
+      // URL = the view + md=7 + mb=p.q[.1.b]. The child's loop is hidden again until guessed.
+      bobTo: function (m) {
+        m = bobState(m);
+        if (!m || md !== 7) return;
+        bob = m; guessed = null;
+        set(bobView(m), true, true);
+        pick = firstPick(7);
+        k = startK(); ladderChanged();
+      },
+      bobChild: function (b) { var n = bobNow(); this.bobTo({ p: n.p, q: n.q, b: b }); },
+      // Rung 6 / 7: the learner's guess at the loop of the bulb on show (reveals the answer either way).
+      guess: function (n) {
+        if (!(n > 0) || !((md === 6 && farey) || (md === 7 && bob && bob.b))) return;
+        guessed = n; ladderChanged();
+      },
       // Rung 5: number the arms at the junction on / off (count first, then check).
       setArms: function (on) { on = !!on; if (on === armsOn) return; armsOn = on; ladderChanged(); },
       ladder: function () { return md ? ladderState() : { md: 0 }; },
