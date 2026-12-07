@@ -438,7 +438,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.ownQuery(M.HOME, md) === '?md=' + md && M.parseState('?md=' + md).z === M.HOME.z, 'md alone at the whole set: ?md=' + md);
   }
   ok(M.ownQuery(M.HOME, 0) === '' && M.mergeSearch('?md=2&f=k', M.KEYS, M.ownQuery(M.HOME, 0)) === '?f=k', 'closing the ladder drops md and keeps the rest');
-  for (const bad of ['?md=5', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
+  for (const bad of ['?md=6', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
 }
 
 // --- the explorer's ladder, rung 3: count the hops (where every colour comes from) ------
@@ -491,7 +491,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=2')));
   ok(M.parseLadder(url2) === 3 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=3 and Julia: ' + url2);
   ok(M.ownQuery(M.HOME, 3) === '?md=3', 'md=3 alone at the whole set');
-  for (const bad of ['?md=5', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=6', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
 }
 
 // --- the explorer's ladder, rung 4: the night side (every dark bulb is a loop length) ------
@@ -556,7 +556,86 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=1')));
   ok(M.parseLadder(url2) === 4 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=4 and Julia: ' + url2);
   ok(M.ownQuery(M.HOME, 4) === '?md=4', 'md=4 alone at the whole set');
-  for (const bad of ['?md=5', '?md=04', '?md=4.0', '?md=four', '?md=-4']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=6', '?md=04', '?md=4.0', '?md=four', '?md=-4']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+}
+
+// --- the explorer's ladder, rung 5: spokes (each bulb's antenna has as many arms as its loop) ------
+{
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  const hop = (x, y, cx, cy) => [x * x - y * y + cx, 2 * x * y + cy];
+  // The cardioid point formula: at c(2πp/q) the fixed point's multiplier 1 − √(1 − 4c) is e^{2πi·p/q}
+  // (it turns exactly p/q of the way round), and the bulb grown from there loops q, for q = 2..9, every p.
+  let formulaOk = true, nucleusOk = true, insideOk = true, count = 0;
+  for (let q = 2; q <= 9; q++) for (let p = 1; p < q; p++) {
+    if (gcd(p, q) !== 1) continue;
+    count++;
+    const [rx, ry] = M.cardioidPoint(p, q);
+    // √(1 − 4c), principal branch (re ≥ 0), then λ = 1 − √(1 − 4c).
+    const ax = 1 - 4 * rx, ay = -4 * ry, m = Math.hypot(ax, ay), sx = Math.sqrt((m + ax) / 2), sy = Math.sign(ay) * Math.sqrt((m - ax) / 2);
+    const lx = 1 - sx, ly = -sy, t = 2 * Math.PI * p / q;
+    if (!near(lx, Math.cos(t), 1e-12) || !near(ly, Math.sin(t), 1e-12)) { formulaOk = false; console.error('  multiplier off at', p + '/' + q, lx, ly); }
+    // The nucleus: z = 0 comes back to 0 after exactly q hops (and no fewer), and it loops q.
+    const [nx, ny] = M.bulbNucleus(p, q);
+    let z = [0, 0], back = 0;
+    for (let i = 1; i <= q; i++) { z = hop(z[0], z[1], nx, ny); if (Math.hypot(z[0], z[1]) < 1e-9) { back = i; break; } }
+    if (back !== q || M.loopLength(0, 0, nx, ny, 6000) !== q) { nucleusOk = false; console.error('  nucleus off at', p + '/' + q, back); }
+    // Inside the bulb grown from the cardioid point: halfway from the cardioid point to the nucleus loops q.
+    const hx = (rx + nx) / 2, hy = (ry + ny) / 2;
+    if (M.loopLength(0, 0, hx, hy, 60000) !== q || M.orbitLoop(0, 0, hx, hy) !== q) { insideOk = false; console.error('  half-way off at', p + '/' + q, M.loopLength(0, 0, hx, hy, 60000)); }
+    const b = M.bulbAt(nx, ny);
+    if (!b || b.p !== p || b.q !== q) { insideOk = false; console.error('  bulbAt off at', p + '/' + q); }
+  }
+  ok(count === 27, 'p/q bulbs for q = 2..9: 27 of them (p coprime to q)');
+  ok(formulaOk, 'cardioid point c = e^{iθ}/2 − e^{2iθ}/4, θ = 2π·p/q: the fixed point turns exactly p/q of the way round (multiplier e^{iθ})');
+  ok(nucleusOk, 'every p/q nucleus (q = 2..9): z = 0 is back at 0 after exactly q hops and loopLength = q');
+  ok(insideOk, 'the bulb grown at each cardioid point loops q (half-way in: loopLength, orbitLoop) and bulbAt names it p/q');
+  ok(M.bulbAt(0, 0) === null && M.bulbAt(0.5, 0.5) === null && M.bulbAt(-0.1226, 1.0) === null, 'bulbAt: the heart, the outside and the antenna are not bulbs on the heart');
+  // The junction: z lands on a fixed point after q + 1 hops, coming from its mirror (z_q = −z_{q+1} ≠ 0);
+  // known values for 1/2 (−1.5437) and 1/3 (−0.1011 + 0.9563i).
+  let junctionOk = true;
+  for (const [p, q] of [[1, 2], [1, 3], [2, 3], [1, 4], [2, 5], [1, 5], [1, 7], [3, 7]]) {
+    const [jx, jy] = M.antennaJunction(p, q);
+    let z = [0, 0], zs = [z];
+    for (let i = 1; i <= q + 2; i++) { z = hop(z[0], z[1], jx, jy); zs.push(z); }
+    const fixed = Math.hypot(zs[q + 2][0] - zs[q + 1][0], zs[q + 2][1] - zs[q + 1][1]) < 1e-9;
+    const mirror = Math.hypot(zs[q][0] + zs[q + 1][0], zs[q][1] + zs[q + 1][1]) < 1e-9 && Math.hypot(zs[q][0], zs[q][1]) > 1e-3;
+    if (!fixed || !mirror || M.escape(jx, jy, 3000) >= 0 && M.distanceTo(jx, jy, 3000) > 1e-9) { junctionOk = false; console.error('  junction off at', p + '/' + q); }
+  }
+  ok(junctionOk, 'each antenna junction lands on a fixed point after q + 1 hops, from its mirror image (a tip of the set, not outside)');
+  const j2 = M.antennaJunction(1, 2), j3 = M.antennaJunction(1, 3);
+  ok(near(j2[0], -1.543689, 1e-6) && near(j2[1], 0, 1e-12) && near(j3[0], -0.101096, 1e-6) && near(j3[1], 0.956287, 1e-6), 'junctions match the known points: 1/2 at −1.543689, 1/3 at −0.101096 + 0.956287i');
+  // Arms, counted numerically: walk a small circle round the junction, count the set's crossings.
+  for (const [p, q] of [[1, 3], [2, 3], [1, 4], [3, 4], [1, 5], [2, 5], [3, 5], [4, 5]]) {
+    const [jx, jy] = M.antennaJunction(p, q), [nx, ny] = M.bulbNucleus(p, q), d = Math.hypot(jx - nx, jy - ny);
+    const ns = [0.03, 0.05, 0.1].map((f) => M.countArms(jx, jy, f * d).n);
+    ok(ns.every((n) => n === q), `${p}/${q} bulb: the antenna junction splits into ${q} arms (counted on circles of 3%, 5%, 10% of its reach: ${ns.join(', ')})`);
+  }
+  for (const [p, q] of M.SPOKES) {
+    const b = M.bulb(p, q);
+    ok(b.arms === q && b.angles.length === q, `pill bulb ${p}/${q}: ${b.arms} arms numbered on the overlay = its loop ${q}`);
+  }
+  // The pills: each fly-to view (through the URL) is centred on a point that loops q, with the junction in frame.
+  ok(M.SPOKES.map((s) => s[1]).join(',') === '2,3,4,5,7', 'fly-to pills: loop 2, 3, 4, 5, 7');
+  for (const [p, q] of M.SPOKES) {
+    const v = M.spokeView(q), back = M.parseState(M.serializeState(v)), b = M.bulb(p, q);
+    const half = Math.min(1.5, 1.3) / back.z;
+    ok(M.loopLength(0, 0, back.x, back.y, 6000) === q && M.bulbAt(back.x, back.y) === b, `fly to loop ${q}: the view's centre (after the URL round-trip) loops ${q}, in the ${p}/${q} bulb`);
+    ok(Math.abs(b.junction[0] - back.x) < 0.6 * half && Math.abs(b.junction[1] - back.y) < 0.6 * half, `fly to loop ${q}: the junction sits well inside the frame at any width`);
+  }
+  ok(M.spokeView(6) === null, 'no pill for loop 6: spokeView(6) is null');
+  // URL: md=5 round-trips beside the rule state and the Julia state; bad md closes.
+  ok(M.RUNGS === 5, 'the explorer ladder has 5 rungs');
+  const jq = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
+  const url = M.mergeSearch('?f=k&n=4&d=1', M.KEYS, M.ownQuery(jq, 5)), q = M.parseQuery(url), back = M.parseState(url);
+  ok(M.parseLadder(url) === 5 && q.f === 'k' && q.n === '4' && q.d === '1' && back.j === 1 && back.cx === -0.8 && near(back.y, -0.2, 1e-12), 'md=5 round-trips beside the rule state and the Julia state: ' + url);
+  ok(R.parseState(url).d === 1 && R.parseState(url).f === 'k', 'the rule ladder (d) survives md=5');
+  const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=2')));
+  ok(M.parseLadder(url2) === 5 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=5 and Julia: ' + url2);
+  const fly = M.mergeSearch('?f=t&d=2', M.KEYS, M.ownQuery(M.spokeView(3), 5));
+  ok(M.parseLadder(fly) === 5 && M.loopLength(0, 0, M.parseState(fly).x, M.parseState(fly).y, 6000) === 3 && R.parseState(fly).d === 2, 'a fly-to link (md=5 + the bulb view) round-trips beside the rule state: ' + fly);
+  ok(M.ownQuery(M.HOME, 5) === '?md=5' && M.ownQuery(M.HOME, 6) === '' && M.ownQuery(M.HOME, 4.5) === '', 'md=5 alone at the whole set; no md for 6 or 4.5');
+  for (const bad of ['?md=6', '?md=05', '?md=5.0', '?md=five', '?md=-5', '?md=9', '?md=10', '?md= 5']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const md of [1, 2, 3, 4, 5]) ok(M.parseLadder('?md=' + md) === md, 'md=' + md + ' opens rung ' + md);
 }
 
 // --- page wiring + public STATUS truth ----------------------------------------------
@@ -617,6 +696,16 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/<div class="rung" id="mRung4" hidden>/.test(html) && /id="mNightBtn" aria-pressed="false"/.test(html), 'rung 4 starts hidden; Colour the night starts off (today\'s night)');
   ok(html.indexOf('id="mNightBtn"') > html.indexOf('<div class="rtools">', html.indexOf('id="mRung4"')), 'Colour the night is a 44px rtools pill');
   ok(st && /The night side/.test(st[1]) && /Colour the night/.test(st[1]) && /loop/.test(st[1]) && /黑夜嗰邊/.test(st[2]) && /黑夜上色/.test(st[2]) && /循環/.test(st[2]) && !/Next: the night side/i.test(st[1]) && !/下一步：黑夜嗰邊/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 4 (The night side + Colour the night), not as next');
+  // Rung 5: spokes — its own panel, fly-to pills (loop 2, 3, 4, 5, 7), Number the arms, wired to mandel.js.
+  for (const id of ['mRung5', 'mRung5Btn', 'mSpokeIntro', 'mSpokeSay', 'mFly', 'mArmsBtn']) ok(html.includes(`id="${id}"`), 'page has #' + id);
+  ok(html.indexOf('id="mRung5Btn"') > html.indexOf('id="mRung4Btn"') && html.indexOf('id="mRung5Btn"') < html.indexOf('id="mRung1"'), 'rung 5 pill sits after rung 4 in the ladder\'s pill row');
+  const flyQs = [...html.matchAll(/class="fly" data-q="(\d+)"/g)].map((m) => +m[1]);
+  ok(flyQs.join(',') === M.SPOKES.map((s) => s[1]).join(','), 'fly-to pills on the page = M.SPOKES loops: ' + flyQs.join(','));
+  ok(/ex\.setLadder\(5\)/.test(html) && /ex\.flyTo\(/.test(html) && /ex\.setArms\(/.test(html) && /L\.bulb/.test(html), 'rung 5 pill, fly-to pills, Number the arms and the bulb readout are wired to mandel.js');
+  ok(/<div class="rung" id="mRung5" hidden>/.test(html) && /id="mArmsBtn" aria-pressed="false"/.test(html), 'rung 5 starts hidden; the arms start unnumbered (count first)');
+  ok(html.indexOf('id="mArmsBtn"') > html.indexOf('<div class="rtools">', html.indexOf('id="mRung5"')) && html.indexOf('class="fly"') > html.indexOf('<div class="rtools"', html.indexOf('id="mRung5"')), 'fly-to pills and Number the arms are 44px rtools pills');
+  ok(st && /Spokes/.test(st[1]) && /arms/.test(st[1]) && /p\/q of the way round/.test(st[1]) && /觸鬚/.test(st[2]) && /分叉/.test(st[2]) && /p\/q 嘅位置/.test(st[2]) && !/Next: spokes/i.test(st[1]) && !/下一步：觸鬚/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 5 (Spokes), not as next');
+  ok(st && /Next: bulbs in between/.test(st[1]) && /下一步：中間嘅泡泡/.test(st[2]), 'STATUS (EN + 繁中) names step 10 as next: bulbs in between');
   // Every bilingual element carries both languages.
   const pairs = html.match(/data-en="[^"]*"/g).length, zhs = html.match(/data-zh="[^"]*"/g).length;
   ok(pairs === zhs, 'every data-en has a data-zh');

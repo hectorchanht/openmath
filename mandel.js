@@ -260,12 +260,125 @@
   // Where rung 4 starts over the whole set: the centre of the top bulb (loop 3).
   var TOP_BULB = [-0.1226, 0.7449];
 
-  // The ladder's URL key: md=1 | 2 | 3 | 4 (rung open), absent when closed. Not d (rule.js owns d).
-  function parseLadder(search) { var md = parseQuery(search).md; return md === '1' ? 1 : md === '2' ? 2 : md === '3' ? 3 : md === '4' ? 4 : 0; }
+  // Rung 5 (spokes): every bulb sitting on the main cardioid is the p/q bulb. It touches the cardioid
+  // at c(θ) = e^{iθ}/2 − e^{2iθ}/4 with θ = 2π·p/q (there the fixed point's multiplier is e^{iθ}: it
+  // turns p/q of the way round), its inside settles into a loop of q, and its antenna's main junction
+  // splits into q arms. All in plain complex arithmetic: [re, im] pairs.
+  function cardioidPoint(p, q, r) {
+    var t = 2 * Math.PI * p / q, s = r == null ? 1 : r;
+    return [s * Math.cos(t) / 2 - s * s * Math.cos(2 * t) / 4, s * Math.sin(t) / 2 - s * s * Math.sin(2 * t) / 4];
+  }
+  function cdiv(ax, ay, bx, by) { var d = bx * bx + by * by; return [(ax * bx + ay * by) / d, (ay * bx - ax * by) / d]; }
+  // The bulb's nucleus (its centre: z = 0 comes back to 0 after exactly q hops), by Newton on
+  // f_c^q(0) = 0, started just outside the cardioid point, along the way out of the heart.
+  function bulbNucleus(p, q) {
+    var R = cardioidPoint(p, q), I = cardioidPoint(p, q, 0.9), dx = R[0] - I[0], dy = R[1] - I[1], l = Math.hypot(dx, dy);
+    var rad = Math.sin(Math.PI * p / q) / (q * q), cx = R[0] + dx / l * rad, cy = R[1] + dy / l * rad;
+    for (var it = 0; it < 60; it++) {
+      var x = 0, y = 0, ex = 0, ey = 0;
+      for (var i = 0; i < q; i++) {
+        var nx = 2 * (x * ex - y * ey) + 1, ny = 2 * (x * ey + y * ex); ex = nx; ey = ny;
+        var t = x * x - y * y + cx; y = 2 * x * y + cy; x = t;
+      }
+      var s = cdiv(x, y, ex, ey); cx -= s[0]; cy -= s[1];
+      if (Math.hypot(s[0], s[1]) < 1e-15) break;
+    }
+    return [cx, cy];
+  }
+  // The antenna's main junction: the point where z lands on the fixed point after q + 1 hops, coming
+  // from its mirror image (z_q = −z_{q+1}). Newton on z_q + z_{q+1} = 0, started past the bulb on the
+  // line from the cardioid point through the nucleus (the junction sits about 2.2 bulb-radii out).
+  function antennaJunction(p, q) {
+    var R = cardioidPoint(p, q), N = bulbNucleus(p, q), cx = N[0] + 2.2 * (N[0] - R[0]), cy = N[1] + 2.2 * (N[1] - R[1]);
+    for (var it = 0; it < 100; it++) {
+      var x = 0, y = 0, ex = 0, ey = 0, hx = 0, hy = 0, hex = 0, hey = 0;
+      for (var i = 1; i <= q + 1; i++) {
+        var nx = 2 * (x * ex - y * ey) + 1, ny = 2 * (x * ey + y * ex); ex = nx; ey = ny;
+        var t = x * x - y * y + cx; y = 2 * x * y + cy; x = t;
+        if (i === q) { hx = x; hy = y; hex = ex; hey = ey; }
+      }
+      var s = cdiv(hx + x, hy + y, hex + ex, hey + ey); cx -= s[0]; cy -= s[1];
+      if (Math.hypot(s[0], s[1]) < 1e-15) break;
+    }
+    return [cx, cy];
+  }
+  // How far c is from the set (distance estimate |z| log|z| / |dz/dc|), 0 when it never escapes.
+  function distanceTo(cx, cy, maxIter) {
+    var x = 0, y = 0, ex = 0, ey = 0;
+    for (var i = 0; i < maxIter; i++) {
+      var nx = 2 * (x * ex - y * ey) + 1, ny = 2 * (x * ey + y * ex); ex = nx; ey = ny;
+      var t = x * x - y * y + cx; y = 2 * x * y + cy; x = t;
+      if (x * x + y * y > 1e6) { var r = Math.hypot(x, y); return r * Math.log(r) / Math.hypot(ex, ey); }
+    }
+    return 0;
+  }
+  // Count the arms at a junction: walk a small circle of radius r round it. An arm crosses the circle
+  // where the set comes close (distance under 5% of the circle's widest gap); two arms are told apart
+  // only when a clear gap (over 40%) lies between them, so one wobbly arm is never counted twice.
+  // { n, angles: each arm's direction (radians, complex plane) } ; n = 0 if no gap was found.
+  function countArms(jx, jy, r, samples, maxIter) {
+    var N = samples || 720, it = maxIter || 4000, D = [], mx = 0, i;
+    for (i = 0; i < N; i++) {
+      var a = 2 * Math.PI * i / N, v = distanceTo(jx + r * Math.cos(a), jy + r * Math.sin(a), it);
+      D.push(v); if (v > mx) mx = v;
+    }
+    var st = -1;
+    for (i = 0; i < N; i++) if (D[i] > 0.4 * mx) { st = i; break; }
+    if (st < 0) return { n: 0, angles: [] };
+    var arms = [], cur = null;
+    for (i = 1; i <= N; i++) {
+      var j = (st + i) % N, v2 = D[j], a2 = 2 * Math.PI * j / N;
+      if (v2 < 0.05 * mx) { if (!cur) { cur = { sx: 0, sy: 0 }; arms.push(cur); } cur.sx += Math.cos(a2); cur.sy += Math.sin(a2); }
+      else if (v2 > 0.4 * mx) cur = null;
+    }
+    return { n: arms.length, angles: arms.map(function (c) { return Math.atan2(c.sy, c.sx); }) };
+  }
+  // One bulb, worked out once: cardioid point, nucleus, junction, its arms.
+  var bulbCache = {};
+  function bulb(p, q) {
+    var key = p + '/' + q;
+    if (bulbCache[key]) return bulbCache[key];
+    var root = cardioidPoint(p, q), nuc = bulbNucleus(p, q), J = antennaJunction(p, q);
+    var d = Math.hypot(J[0] - nuc[0], J[1] - nuc[1]), A = countArms(J[0], J[1], 0.05 * d);
+    return (bulbCache[key] = { p: p, q: q, root: root, nucleus: nuc, junction: J, size: Math.hypot(nuc[0] - root[0], nuc[1] - root[1]), reach: d, arms: A.n, angles: A.angles });
+  }
+  function gcd(a, b) { return b ? gcd(b, a % b) : a; }
+  // Which bulb on the heart holds c? The nearest nucleus with loop q (q = 2..9), if c is inside that
+  // bulb's round (bulbs are near-discs of radius |nucleus − cardioid point|). null when c is not in one.
+  var SPOKE_MAX_Q = 9;
+  function bulbAt(cx, cy) {
+    var q = loopLength(0, 0, cx, cy, 6000);
+    if (q < 2 || q > SPOKE_MAX_Q) return null;
+    var best = null, bd = Infinity;
+    for (var p = 1; p < q; p++) {
+      if (gcd(p, q) !== 1) continue;
+      var N = bulbNucleus(p, q), dd = Math.hypot(cx - N[0], cy - N[1]);
+      if (dd < bd) { bd = dd; best = [p, q]; }
+    }
+    var b = bulb(best[0], best[1]);
+    return bd < 1.3 * b.size ? b : null;
+  }
+  // The "Fly to a bulb" pills: loop 2, 3, 4, 5, 7 (the 2/5 bulb: bigger than 1/5, and p is not always 1).
+  var SPOKES = [[1, 2], [1, 3], [1, 4], [2, 5], [1, 7]];
+  // The view for a pill: centred inside the bulb, part way from its nucleus towards the junction (so the
+  // centre still loops q), zoomed so the bulb, the junction and its arms fill the frame: the junction sits
+  // well inside the shorter half-span (≥ 1.3 / z units) at any width.
+  function spokeView(q) {
+    for (var i = 0; i < SPOKES.length; i++) if (SPOKES[i][1] === q) {
+      var b = bulb(SPOKES[i][0], q), N = b.nucleus, J = b.junction, f = 0.5 * b.size / b.reach;
+      var z = Number((0.75 / (b.reach - 0.5 * b.size)).toPrecision(3));
+      return normalize({ x: N[0] + (J[0] - N[0]) * f, y: N[1] + (J[1] - N[1]) * f, z: z });
+    }
+    return null;
+  }
+
+  // The ladder's URL key: md=1..5 (rung open), absent when closed. Not d (rule.js owns d).
+  var RUNGS = 5;
+  function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]$/.test(md || '') && +md <= RUNGS ? +md : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung.
   function ownQuery(view, md) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
-    if (md === 1 || md === 2 || md === 3 || md === 4) q = (q ? q + '&' : '?') + 'md=' + md;
+    if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
     return q;
   }
 
@@ -389,7 +502,9 @@
     bindGestures: bindGestures,
     orbit: orbit, orbitLoop: orbitLoop, spin: spin, parseLadder: parseLadder, ownQuery: ownQuery,
     escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, legend: legend,
-    loopLength: loopLength, sampleLoop: sampleLoop, loopIterFor: loopIterFor, nightColour: nightColour, NIGHT: NIGHT, TOP_BULB: TOP_BULB
+    loopLength: loopLength, sampleLoop: sampleLoop, loopIterFor: loopIterFor, nightColour: nightColour, NIGHT: NIGHT, TOP_BULB: TOP_BULB,
+    cardioidPoint: cardioidPoint, bulbNucleus: bulbNucleus, antennaJunction: antennaJunction, countArms: countArms,
+    distanceTo: distanceTo, bulb: bulb, bulbAt: bulbAt, SPOKES: SPOKES, spokeView: spokeView, RUNGS: RUNGS
   };
 
   // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
@@ -511,11 +626,14 @@
     // Rung 4's Colour the night: inside points painted by loop length (only while rung 4 is open).
     var night = false;
     function nightOn() { return md === 4 && night; }
+    // Rung 5's Number the arms: the overlay numbers the arms at the junction (off: count them yourself).
+    var armsOn = false;
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
     function centre() { return { re: view.x, im: view.y }; }
     // The first point a rung follows: the centre cross. Rung 4 over the whole Mandelbrot set starts on
     // the top bulb (loop 3) instead: the centre there is the cusp −0.75, an edge point that never settles.
-    function firstPick(m) { return m === 4 && !view.j && isHome(view) ? { re: TOP_BULB[0], im: TOP_BULB[1] } : centre(); }
+    // Rung 5 opens on the top bulb too (loop 3, 1/3 of the way round), then follows the view a pill flies to.
+    function firstPick(m) { return (m === 4 || m === 5) && !view.j && isHome(view) ? { re: TOP_BULB[0], im: TOP_BULB[1] } : centre(); }
     function startK() { return md === 2 && view.j ? 0 : 1; }  // rung 2 spins the picked z itself
     function ladderState() {
       if (!pick) pick = firstPick(md);
@@ -527,7 +645,12 @@
       var pts = full.pts.slice(0, k + 1), z = pts[k], next = [z[0] * z[0] - z[1] * z[1] + c[0], 2 * z[0] * z[1] + c[1]];
       if (!pick.loop) pick.loop = { v: orbitLoop(z0[0], z0[1], c[0], c[1]) };
       var L = { md: md, k: k, maxK: maxK, j: j, z0: z0, c: c, pts: pts, escaped: full.escaped, loop: pick.loop.v,
-        spin: spin(z[0], z[1]), next: next, banded: banded, night: night };
+        spin: spin(z[0], z[1]), next: next, banded: banded, night: night, armsOn: armsOn };
+      if (md === 5) {
+        // The bulb on the heart that holds the picked point (Mandelbrot only): p/q, nucleus, junction, arms.
+        if (pick.bulb === undefined) pick.bulb = j ? null : bulbAt(pick.re, pick.im);
+        L.bulb = pick.bulb;
+      }
       if (md === 3) {
         // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
         L.maxIter = maxIterFor(view.z);
@@ -572,11 +695,43 @@
       function px(re, im) { var p = complexToPx(view, re, im, W, H); return [p.px * dpr, p.py * dpr]; }
       var o = px(0, 0), u = unitsPerPx(view, W, H) / dpr;
       // The circle |z| = 2 (rung 1: past it, z flies off) or |z| = 1 (rung 2: inside it squaring shrinks).
-      octx.beginPath(); octx.arc(o[0], o[1], (md === 2 ? 1 : 2) / u, 0, 2 * Math.PI);
-      octx.setLineDash([4 * dpr, 5 * dpr]); octx.strokeStyle = 'rgba(242,240,234,.4)'; octx.lineWidth = 1 * dpr; octx.stroke(); octx.setLineDash([]);
+      if (md !== 5) {
+        octx.beginPath(); octx.arc(o[0], o[1], (md === 2 ? 1 : 2) / u, 0, 2 * Math.PI);
+        octx.setLineDash([4 * dpr, 5 * dpr]); octx.strokeStyle = 'rgba(242,240,234,.4)'; octx.lineWidth = 1 * dpr; octx.stroke(); octx.setLineDash([]);
+      }
       var pk = px(pick.re, pick.im);
       octx.beginPath(); octx.arc(pk[0], pk[1], 9 * dpr, 0, 2 * Math.PI); octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 2 * dpr; octx.stroke();
-      if (md === 4) {
+      if (md === 5) {
+        var B = L.bulb;
+        if (B) {
+          // Where the bulb meets the heart: a dot labelled p/q (how far round). The junction: a dashed amber ring.
+          var rt = px(B.root[0], B.root[1]), jn = px(B.junction[0], B.junction[1]), JR = 16 * dpr;
+          octx.beginPath(); octx.arc(rt[0], rt[1], 5 * dpr, 0, 2 * Math.PI);
+          octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
+          // p/q sits just outside the bulb, past its cardioid point (away from the bulb and the cross).
+          var nu = px(B.nucleus[0], B.nucleus[1]), ox = rt[0] - nu[0], oy = rt[1] - nu[1], ol = Math.hypot(ox, oy) || 1;
+          octx.textAlign = 'center'; octx.textBaseline = 'middle';
+          label(B.p + '/' + B.q, rt[0] + ox / ol * 22 * dpr, rt[1] + oy / ol * 22 * dpr, '#f2f0ea');
+          octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+          octx.beginPath(); octx.arc(jn[0], jn[1], JR, 0, 2 * Math.PI);
+          octx.setLineDash([4 * dpr, 4 * dpr]); octx.strokeStyle = '#f5a623'; octx.lineWidth = 2 * dpr; octx.stroke(); octx.setLineDash([]);
+          if (L.armsOn) {
+            // Number the arms round the junction, counter-clockwise (screen y points down: flip the angle).
+            octx.textAlign = 'center'; octx.textBaseline = 'middle';
+            B.angles.slice().sort(function (a, b) { return a - b; }).forEach(function (a, i) {
+              var ex = Math.cos(a), ey = -Math.sin(a);
+              octx.beginPath(); octx.moveTo(jn[0] + ex * JR, jn[1] + ey * JR); octx.lineTo(jn[0] + ex * (JR + 14 * dpr), jn[1] + ey * (JR + 14 * dpr));
+              octx.strokeStyle = '#ffd27a'; octx.lineWidth = 2 * dpr; octx.stroke();
+              var nx = jn[0] + ex * (JR + 26 * dpr), ny = jn[1] + ey * (JR + 26 * dpr);
+              octx.beginPath(); octx.arc(nx, ny, 11 * dpr, 0, 2 * Math.PI); octx.fillStyle = '#f5a623'; octx.fill();
+              octx.font = '700 ' + 13 * dpr + 'px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
+              octx.fillStyle = '#0b0b10'; octx.fillText(String(i + 1), nx, ny + 0.5 * dpr);
+            });
+            octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+          }
+        }
+        label(L.loop > 0 ? '↻ ' + L.loop : L.escaped >= 0 ? '#' + L.escaped : '…', pk[0] + 12 * dpr, pk[1] - 12 * dpr, '#ffd27a');
+      } else if (md === 4) {
         // The way in (faint), then the loop it settles into: amber dots joined round, numbered by hop order.
         var A = L.approach.map(function (q) { return px(q[0], q[1]); });
         octx.beginPath();
@@ -761,16 +916,17 @@
       md = m;
       if (was !== paintKey()) shotView = null;
       set(parseState(location.search), true);
-      if (changed) { k = startK(); ladderChanged(); }
+      if (md === 5) pick = firstPick(5);  // Back / Forward between bulbs: follow the view the URL names
+      if (changed || md === 5) { k = startK(); ladderChanged(); }
     });
 
     function pickAt(p) { pick = { re: p.re, im: p.im, mine: true }; k = startK(); ladderChanged(); }
     function hop(dk) { if (!md) return; var L = ladderState(); k = dk === Infinity ? L.maxK : clamp(L.k + dk, startK(), L.maxK); ladderChanged(); }
     // Open / switch / close a rung: a new history entry, so Back closes it again.
     function setLadder(m) {
-      m = m === 1 || m === 2 || m === 3 || m === 4 ? m : 0;
+      m = m >= 1 && m <= RUNGS && m === Math.floor(m) ? m : 0;
       if (m === md) return;
-      if (!md || (m === 4 && !(pick && pick.mine))) pick = firstPick(m);  // a point you tapped is kept
+      if (!md || (m >= 4 && !(pick && pick.mine))) pick = firstPick(m);  // a point you tapped is kept
       var was = paintKey();
       md = m; k = startK();
       clearTimeout(urlTimer);
@@ -803,6 +959,16 @@
       hop: hop,
       restart: function () { if (md) { k = startK(); ladderChanged(); } },
       pickCentre: function () { if (md) pickAt(centre()); },
+      // Rung 5: fly to the loop-q bulb on the heart (a new history entry: URL = the bulb's view + md=5).
+      flyTo: function (q) {
+        var v = spokeView(q);
+        if (!v || md !== 5) return;
+        set(v, true, true);
+        pick = { re: v.x, im: v.y };
+        k = startK(); ladderChanged();
+      },
+      // Rung 5: number the arms at the junction on / off (count first, then check).
+      setArms: function (on) { on = !!on; if (on === armsOn) return; armsOn = on; ladderChanged(); },
       ladder: function () { return md ? ladderState() : { md: 0 }; },
       zoomIn: function () { set(zoomAt(view, W / 2, H / 2, 2, W, H), true); },
       zoomOut: function () { set(zoomAt(view, W / 2, H / 2, 0.5, W, H), true); },
