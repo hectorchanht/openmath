@@ -438,7 +438,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.ownQuery(M.HOME, md) === '?md=' + md && M.parseState('?md=' + md).z === M.HOME.z, 'md alone at the whole set: ?md=' + md);
   }
   ok(M.ownQuery(M.HOME, 0) === '' && M.mergeSearch('?md=2&f=k', M.KEYS, M.ownQuery(M.HOME, 0)) === '?f=k', 'closing the ladder drops md and keeps the rest');
-  for (const bad of ['?md=4', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
+  for (const bad of ['?md=5', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
 }
 
 // --- the explorer's ladder, rung 3: count the hops (where every colour comes from) ------
@@ -491,7 +491,72 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=2')));
   ok(M.parseLadder(url2) === 3 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=3 and Julia: ' + url2);
   ok(M.ownQuery(M.HOME, 3) === '?md=3', 'md=3 alone at the whole set');
-  for (const bad of ['?md=4', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=5', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+}
+
+// --- the explorer's ladder, rung 4: the night side (every dark bulb is a loop length) ------
+{
+  // Brute force: hop 20000 times, then the smallest p with z back within 1e-6 after p hops (0 = escaped / none).
+  const bruteLoop = (zx, zy, cx, cy) => {
+    let x = zx, y = zy;
+    for (let i = 0; i < 20000; i++) { const t = x * x - y * y + cx; y = 2 * x * y + cy; x = t; if (x * x + y * y > 4) return 0; }
+    let px = x, py = y;
+    for (let p = 1; p <= 64; p++) { const t = px * px - py * py + cx; py = 2 * px * py + cy; px = t; if (Math.abs(px - x) < 1e-6 && Math.abs(py - y) < 1e-6) return p; }
+    return 0;
+  };
+  // Known bulb centres: main cardioid 1, left bulb 2, top / bottom bulbs 3, the needle's mini-brot 3, more 4s.
+  for (const [cx, cy, p] of [[0, 0, 1], [-1, 0, 2], [-0.1226, 0.7449, 3], [-0.1226, -0.7449, 3], [-1.7549, 0, 3], [-1.3107, 0, 4], [0.2822, 0.5301, 4], [-0.1565, 1.0323, 4]]) {
+    ok(bruteLoop(0, 0, cx, cy) === p && M.loopLength(0, 0, cx, cy, 6000) === p && M.orbitLoop(0, 0, cx, cy) === p && M.sampleLoop(M.HOME, cx, cy, 120) === p, `c = ${cx}${cy < 0 ? '' : '+'}${cy}i settles into a loop of ${p} (brute force, loopLength, orbitLoop, sampler)`);
+  }
+  // Julia: z0 = the pixel, c fixed; every settled start falls into that c's one attracting loop.
+  ok(M.loopLength(0.1, 0.1, -1, 0, 6000) === 2 && M.loopLength(0.3, -0.2, -1, 0, 6000) === 2 && M.loopLength(0.2, 0, -0.1226, 0.7449, 6000) === 3 && bruteLoop(0.2, 0, -0.1226, 0.7449) === 3, 'Julia: starts inside a c = −1 / period-3 Julia set fall into its loop of 2 / 3');
+  // Grid: every loop the sampler reports is real (brute force agrees); escapes are 0; most of the inside settles.
+  const mv = M.HOME, jv = M.homeOf({ j: 1, cx: -0.1226, cy: 0.7449 });
+  let real = true, realJ = true, inside = 0, settled = 0, colourOk = true, outsideSame = true, nightOff = true;
+  const lengths = new Set();
+  for (let x = -2.1; x <= 0.6; x += 0.03) for (let y = -1.2; y <= 1.2; y += 0.03) {
+    const mi = 300, n = M.escape(x, y, mi), p = M.sampleLoop(mv, x, y, mi);
+    if (n >= 0) {
+      // Outside: Colour the night changes nothing (smooth and banded).
+      if (String(M.pixelColour(mv, x, y, mi, false, true)) !== String(M.colour(n)) || String(M.pixelColour(mv, x, y, mi, true, true)) !== String(M.pixelColour(mv, x, y, mi, true, false))) outsideSame = false;
+    } else {
+      inside++;
+      if (p > 0) { settled++; lengths.add(p); if (bruteLoop(0, 0, x, y) !== p) { real = false; console.error('  loop (M) off at', x.toFixed(2), y.toFixed(2), p, bruteLoop(0, 0, x, y)); } }
+      // Inside: the night-coloured pixel is palette(loop length); unsettled stays night.
+      if (String(M.pixelColour(mv, x, y, mi, false, true)) !== String(M.nightColour(p)) || String(M.pixelColour(mv, x, y, mi, true, true)) !== String(M.nightColour(p))) colourOk = false;
+      if (String(M.pixelColour(mv, x, y, mi, false, false)) !== String(M.colour(-1))) nightOff = false;
+    }
+    const zx = x + 0.6, pj = M.sampleLoop(jv, zx, y, 300);
+    if (pj > 0 && (pj !== 3 || bruteLoop(zx, y, jv.cx, jv.cy) !== 3)) { realJ = false; console.error('  loop (J) off at', zx.toFixed(2), y.toFixed(2), pj); }
+  }
+  ok(real, 'every loop length the sampler paints matches brute force (Mandelbrot grid)');
+  ok(realJ, 'Julia (c = period-3 centre): every settled pixel reports loop 3, brute force agrees');
+  ok(settled / inside > 0.85, `most of the inside settles at the home view: ${settled} / ${inside}`);
+  ok([1, 2, 3, 4, 5].every((p) => lengths.has(p)), 'the home view shows bulbs of loop 1 to 5 at least: ' + [...lengths].sort((a, b) => a - b).join(','));
+  ok(colourOk, 'Colour the night: an inside pixel = nightColour(loop length), unsettled stays night (smooth and banded)');
+  ok(outsideSame, 'Colour the night leaves every outside pixel unchanged');
+  ok(nightOff, 'Colour the night off = today\'s flat night');
+  ok(String(M.nightColour(0)) === String(M.colour(-1)) && String(M.nightColour(9)) === String(M.nightColour(1)), 'unsettled = night; loop 9 goes round the palette again');
+  let palOk = true;
+  for (let a = 1; a <= 8; a++) {
+    const c = M.nightColour(a);
+    if (String(c) === String(M.colour(-1))) palOk = false;
+    for (let b = a + 1; b <= 8; b++) { const d = M.nightColour(b); if (Math.abs(c[0] - d[0]) + Math.abs(c[1] - d[1]) + Math.abs(c[2] - d[2]) < 60) palOk = false; }
+  }
+  ok(palOk, 'loops 1–8: each its own colour, none the plain night');
+  // Rung 4 opens on a point that settles: the whole set's centre (−0.75, the cusp) never does, the top bulb does.
+  ok(M.orbitLoop(0, 0, M.HOME.x, M.HOME.y) === 0 && M.orbitLoop(0, 0, M.TOP_BULB[0], M.TOP_BULB[1]) === 3, 'rung 4 starts on the top bulb (loop 3), not the unsettled cusp at the centre');
+  // Cheap per pixel: a settled bulb centre stops after a few dozen hops; the edge pays at most the budget.
+  ok(M.loopIterFor(120) === 500 && M.loopIterFor(3000) === 6000, 'loop budget: 4 × maxIter, 500..6000');
+  // URL: md=4 round-trips beside the rule state and the Julia state; bad md closes.
+  const jq = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
+  const url = M.mergeSearch('?f=b&n=3&d=2', M.KEYS, M.ownQuery(jq, 4)), q = M.parseQuery(url), back = M.parseState(url);
+  ok(M.parseLadder(url) === 4 && q.f === 'b' && q.n === '3' && q.d === '2' && back.j === 1 && back.cx === -0.8 && near(back.y, -0.2, 1e-12), 'md=4 round-trips beside the rule state and the Julia state: ' + url);
+  ok(R.parseState(url).d === 2 && R.parseState(url).f === 'b', 'the rule ladder (d) survives md=4');
+  const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=1')));
+  ok(M.parseLadder(url2) === 4 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=4 and Julia: ' + url2);
+  ok(M.ownQuery(M.HOME, 4) === '?md=4', 'md=4 alone at the whole set');
+  for (const bad of ['?md=5', '?md=04', '?md=4.0', '?md=four', '?md=-4']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
 }
 
 // --- page wiring + public STATUS truth ----------------------------------------------
@@ -545,6 +610,13 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/<div class="rung" id="mRung3" hidden>/.test(html) && /id="mBandBtn" aria-pressed="false"/.test(html), 'rung 3 starts hidden; Colour by hops starts off (smooth colours)');
   ok(/\.bands canvas\{[^}]*height:44px/.test(html) && html.indexOf('id="mBandBtn"') > html.indexOf('<div class="rtools">', html.indexOf('id="mRung3"')), 'the strip is 44px tall; Colour by hops is a 44px rtools pill');
   ok(st && /Count the hops/.test(st[1]) && /Colour by hops/.test(st[1]) && /數吓跳幾多下/.test(st[2]) && /按跳數上色/.test(st[2]) && !/Next: count the hops/i.test(st[1]) && !/下一步：數吓跳幾多下/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 3 (Count the hops + Colour by hops), not as next');
+  // Rung 4: the night side — its own panel, the loop key, Colour the night, wired to mandel.js.
+  for (const id of ['mRung4', 'mRung4Btn', 'mLoopIntro', 'mLoopSay', 'mLoopKey', 'mNightBtn']) ok(html.includes(`id="${id}"`), 'page has #' + id);
+  ok(html.indexOf('id="mRung4Btn"') > html.indexOf('id="mRung3Btn"') && html.indexOf('id="mRung4Btn"') < html.indexOf('id="mRung1"'), 'rung 4 pill sits after rung 3 in the ladder\'s pill row');
+  ok(/ex\.setLadder\(4\)/.test(html) && /ex\.setNight\(/.test(html) && /M\.nightColour\(n\)/.test(html), 'rung 4 pill, Colour the night and the loop key are wired to mandel.js');
+  ok(/<div class="rung" id="mRung4" hidden>/.test(html) && /id="mNightBtn" aria-pressed="false"/.test(html), 'rung 4 starts hidden; Colour the night starts off (today\'s night)');
+  ok(html.indexOf('id="mNightBtn"') > html.indexOf('<div class="rtools">', html.indexOf('id="mRung4"')), 'Colour the night is a 44px rtools pill');
+  ok(st && /The night side/.test(st[1]) && /Colour the night/.test(st[1]) && /loop/.test(st[1]) && /黑夜嗰邊/.test(st[2]) && /黑夜上色/.test(st[2]) && /循環/.test(st[2]) && !/Next: the night side/i.test(st[1]) && !/下一步：黑夜嗰邊/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 4 (The night side + Colour the night), not as next');
   // Every bilingual element carries both languages.
   const pairs = html.match(/data-en="[^"]*"/g).length, zhs = html.match(/data-zh="[^"]*"/g).length;
   ok(pairs === zhs, 'every data-en has a data-zh');
