@@ -429,5 +429,203 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(pairs === zhs, 'every data-en has a data-zh');
 }
 
+// --- gestures: bindGestures drives every exhibit canvas (tap, drag, pinch, wheel, keys, long press) ---
+// A fake canvas + a fake clock + a manual timer queue, so each gesture is replayed exactly.
+{
+  const realNow = Date.now, realST = global.setTimeout, realCT = global.clearTimeout;
+  let now = 1000, timers = [], tid = 0;
+  Date.now = () => now;
+  global.setTimeout = (fn, ms) => { timers.push({ id: ++tid, at: now + ms, fn }); return tid; };
+  global.clearTimeout = (id) => { timers = timers.filter((t) => t.id !== id); };
+  const advance = (ms) => { now += ms; const due = timers.filter((t) => t.at <= now); timers = timers.filter((t) => t.at > now); due.forEach((t) => t.fn()); };
+  if (typeof navigator === 'undefined') global.navigator = {};
+  const W = 390, H = 488, RECT = { left: 10, top: 20 };
+  function rig(extra) {
+    const on = {}, sets = [], canvas = {
+      addEventListener: (t, fn) => { on[t] = fn; },
+      getBoundingClientRect: () => RECT,
+      setPointerCapture: () => {}
+    };
+    const st = { view: M.HOME, sets, presses: [], keys: [] };
+    M.bindGestures(canvas, Object.assign({
+      view: () => st.view, dims: () => [W, H],
+      set: (v, settle) => { st.view = v; sets.push({ v, settle }); },
+      zoomAt: M.zoomAt, pan: M.pan, home: M.homeOf
+    }, extra ? extra(st) : {}));
+    const ev = (o) => Object.assign({ pointerId: 1, button: 0, clientX: 0, clientY: 0, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; } }, o);
+    // x, y are canvas-local; the rig adds the canvas offset the way a browser event carries it.
+    st.down = (id, x, y, b) => on.pointerdown(ev({ pointerId: id, clientX: x + RECT.left, clientY: y + RECT.top, button: b || 0 }));
+    st.move = (id, x, y) => on.pointermove(ev({ pointerId: id, clientX: x + RECT.left, clientY: y + RECT.top }));
+    st.up = (id) => on.pointerup(ev({ pointerId: id }));
+    st.cancel = (id) => on.pointercancel(ev({ pointerId: id }));
+    st.wheel = (x, y, dy, mode) => { const e = ev({ clientX: x + RECT.left, clientY: y + RECT.top, deltaY: dy, deltaMode: mode || 0 }); on.wheel(e); return e; };
+    st.key = (k) => { const e = ev({ key: k }); on.keydown(e); return e; };
+    st.context = () => { const e = ev({}); on.contextmenu(e); return e; };
+    return st;
+  }
+  const sameView = (a, b) => near(a.x, b.x, 1e-12) && near(a.y, b.y, 1e-12) && near(a.z, b.z, 1e-9);
+  const keepsPoint = (v0, v1, px, py) => {
+    const a = M.pxToComplex(v0, px, py, W, H), b = M.pxToComplex(v1, px, py, W, H), u = M.unitsPerPx(v1, W, H);
+    return near(a.re, b.re, u) && near(a.im, b.im, u);
+  };
+
+  // Quick tap: zoom 2x at the tapped (canvas-local) point, settled.
+  {
+    const s = rig();
+    s.down(1, 100, 150); advance(120); s.up(1);
+    ok(s.sets.length === 1 && s.sets[0].settle === true && near(s.view.z, M.HOME.z * 2, 1e-9), 'tap zooms in 2x, settled');
+    ok(keepsPoint(M.HOME, s.view, 100, 150), 'tap zoom keeps the tapped point (canvas offset removed)');
+  }
+  // Finger wobble under 6px is still a tap; the wobble does not pan.
+  {
+    const s = rig();
+    s.down(1, 100, 150); s.move(1, 103, 152); advance(100); s.up(1);
+    ok(s.sets.length === 1 && s.sets[0].settle && near(s.view.z, M.HOME.z * 2, 1e-9), 'under-6px wobble still taps, no pan');
+    ok(keepsPoint(M.HOME, s.view, 100, 150), 'wobble tap zooms at the press point, not the wobbled one');
+  }
+  // A slow press with no move is not a tap: it only settles.
+  {
+    const s = rig();
+    s.down(1, 100, 150); advance(400); s.up(1);
+    ok(s.sets.length === 1 && s.sets[0].settle && sameView(s.view, M.HOME), 'slow press (>350ms) does not zoom, only settles');
+  }
+  // One-finger drag pans live (unsettled), the picture follows the finger, then lifting settles.
+  {
+    const s = rig();
+    const grab = M.pxToComplex(M.HOME, 100, 150, W, H);
+    s.down(1, 100, 150); s.move(1, 120, 160); s.move(1, 160, 200);
+    ok(s.sets.length === 2 && s.sets.every((x) => x.settle === false), 'drag pans live, unsettled');
+    const at = M.complexToPx(s.view, grab.re, grab.im, W, H);
+    // The move that crosses the 6px tap threshold pans its whole delta: the grabbed point stays under the finger.
+    ok(near(at.px, 160, 1e-6) && near(at.py, 200, 1e-6), 'dragged point stays under the finger');
+    advance(50); s.up(1);
+    ok(s.sets.length === 3 && s.sets[2].settle === true && near(s.view.z, M.HOME.z, 1e-12), 'lifting a drag settles, never tap-zooms');
+  }
+  // Pinch: two fingers spread to double their distance = 2x zoom about their midpoint.
+  {
+    const s = rig();
+    s.down(1, 150, 240); s.down(2, 250, 240);
+    const mid = M.pxToComplex(M.HOME, 200, 240, W, H);
+    s.move(1, 100, 240); s.move(2, 300, 240);
+    ok(near(s.view.z, M.HOME.z * 2, 1e-9), 'pinch spreading to 2x distance zooms 2x');
+    const m = M.complexToPx(s.view, mid.re, mid.im, W, H);
+    ok(near(m.px, 200, 1e-6) && near(m.py, 240, 1e-6), 'pinch keeps the point between the fingers under them');
+    ok(s.sets.every((x) => x.settle === false), 'pinch updates live, unsettled');
+    // Lift one finger: no tap zoom. The other finger then pans without a jump.
+    const n0 = s.sets.length, z = s.view.z;
+    s.up(1);
+    ok(s.sets.length === n0, 'lifting one pinch finger does nothing yet');
+    const before = s.view;
+    s.move(2, 310, 250);
+    const at = M.pxToComplex(before, 300, 240, W, H), p = M.complexToPx(s.view, at.re, at.im, W, H);
+    ok(near(s.view.z, z, 1e-9) && near(p.px, 310, 1e-6) && near(p.py, 250, 1e-6), 'after a pinch the remaining finger pans, no zoom jump');
+    s.up(2);
+    ok(s.sets[s.sets.length - 1].settle === true && near(s.view.z, z, 1e-9), 'lifting the last pinch finger settles without tap-zooming');
+  }
+  // Quick two-finger tap is a pinch, never a 2x tap zoom.
+  {
+    const s = rig();
+    s.down(1, 150, 240); s.down(2, 250, 240); advance(80); s.up(2); s.up(1);
+    ok(s.view.z === M.HOME.z, 'quick two-finger tap does not tap-zoom');
+  }
+  // pointercancel ends a gesture like pointerup; an unknown pointer is ignored.
+  {
+    const s = rig();
+    s.up(9); s.cancel(9);
+    ok(s.sets.length === 0, 'up/cancel for a pointer never pressed is ignored');
+    s.down(1, 100, 150); s.move(1, 130, 150); s.cancel(1);
+    ok(s.sets[s.sets.length - 1].settle === true, 'pointercancel settles a drag');
+    s.move(1, 200, 200);
+    ok(s.sets.length === 2, 'moves after the pointer ended are ignored');
+  }
+  // Long press: after 500ms with no move it hands the press point to longPress; handled = no tap/settle.
+  {
+    const s = rig((st) => ({ longPress: (x, y) => { st.presses.push([x, y]); return true; } }));
+    s.down(1, 120, 130); advance(499);
+    ok(s.presses.length === 0, 'long press does not fire before 500ms');
+    advance(1);
+    ok(s.presses.length === 1 && s.presses[0][0] === 120 && s.presses[0][1] === 130, 'long press fires at 500ms with the canvas-local point');
+    s.up(1);
+    ok(s.sets.length === 0, 'a handled long press is not also a tap or a settle');
+  }
+  {
+    const s = rig((st) => ({ longPress: () => { st.presses.push(1); return false; } }));
+    s.down(1, 120, 130); advance(600); s.up(1);
+    ok(s.presses.length === 1 && s.sets.length === 1 && s.sets[0].settle && s.view.z === M.HOME.z, 'unhandled long press falls back to a settle (no zoom)');
+  }
+  {
+    const s = rig((st) => ({ longPress: () => { st.presses.push(1); return true; } }));
+    s.down(1, 120, 130); advance(100); s.move(1, 140, 130); advance(600);
+    ok(s.presses.length === 0, 'moving cancels the long press');
+    s.up(1);
+    s.down(1, 120, 130, 2); advance(600); s.up(1);
+    ok(s.presses.length === 0, 'right / other buttons never long-press');
+    s.down(1, 120, 130); advance(100); s.up(1); advance(600);
+    ok(s.presses.length === 0, 'a quick tap cancels the pending long press');
+    s.down(1, 120, 130); advance(100); s.down(2, 200, 130); advance(600);
+    ok(s.presses.length === 0, 'a second finger cancels the long press');
+  }
+  // Wheel: zoom at the cursor by exp(-deltaY * k), live, then one settle 160ms after the last tick.
+  {
+    const s = rig();
+    const e = s.wheel(80, 90, -100);
+    ok(e.defaultPrevented, 'wheel does not scroll the page');
+    ok(near(s.view.z, M.HOME.z * Math.exp(100 * 0.0018), 1e-9) && s.sets[0].settle === false, 'pixel wheel zooms by exp(-deltaY * 0.0018), unsettled');
+    ok(keepsPoint(M.HOME, s.view, 80, 90), 'wheel zoom keeps the point under the cursor');
+    const z1 = s.view.z;
+    s.wheel(80, 90, 3, 1);
+    ok(near(s.view.z, z1 * Math.exp(-3 * 0.05), 1e-9), 'line-mode wheel (deltaMode 1) zooms by exp(-deltaY * 0.05)');
+    advance(100); s.wheel(80, 90, -10); advance(159);
+    ok(s.sets.every((x) => !x.settle), 'wheel settle is debounced');
+    advance(1);
+    ok(s.sets.filter((x) => x.settle).length === 1, 'wheel settles once, 160ms after the last tick');
+  }
+  // Keyboard: arrows pan 40px, + / = and - / _ zoom 2x at the centre, 0 / Home go home; others go to o.key.
+  {
+    const s = rig((st) => ({ key: (k) => { st.keys.push(k); return k === 'j'; } }));
+    const c0 = M.pxToComplex(M.HOME, W / 2, H / 2, W, H);
+    for (const [k, dx, dy] of [['ArrowLeft', 40, 0], ['ArrowRight', -40, 0], ['ArrowUp', 0, 40], ['ArrowDown', 0, -40]]) {
+      s.view = M.HOME;
+      const e = s.key(k), p = M.complexToPx(s.view, c0.re, c0.im, W, H);
+      ok(e.defaultPrevented && s.sets[s.sets.length - 1].settle && near(p.px, W / 2 + dx, 1e-6) && near(p.py, H / 2 + dy, 1e-6), `${k} pans the picture 40px, settled`);
+    }
+    for (const [k, f] of [['+', 2], ['=', 2], ['-', 0.5], ['_', 0.5]]) {
+      s.view = M.normalize({ x: -0.5, y: 0.1, z: 8 });
+      const v0 = s.view, e = s.key(k);
+      ok(e.defaultPrevented && near(s.view.z, 8 * f, 1e-9) && keepsPoint(v0, s.view, W / 2, H / 2), `"${k}" zooms ${f}x about the centre`);
+    }
+    for (const k of ['0', 'Home']) {
+      s.view = M.normalize({ x: -0.5, y: 0.1, z: 8 });
+      s.key(k);
+      ok(M.isHome(s.view), `"${k}" goes home`);
+    }
+    s.view = M.normalize({ x: 0.1, y: 0.1, z: 4, j: 1, cx: -0.8, cy: 0.156 });
+    s.key('0');
+    ok(M.isHome(s.view) && s.view.j === 1 && s.view.cx === -0.8, '"0" in Julia mode goes to the whole Julia set, same c');
+    const n = s.sets.length, eh = s.key('j'), eu = s.key('q');
+    ok(s.keys.join() === 'j,q' && eh.defaultPrevented && !eu.defaultPrevented && s.sets.length === n, 'other keys go to o.key; only handled ones block the browser default');
+    const s2 = rig(), e2 = s2.key('Tab');
+    ok(!e2.defaultPrevented && s2.sets.length === 0, 'unknown key without o.key is left to the browser (Tab still moves focus)');
+  }
+  ok(rig().context().defaultPrevented, 'contextmenu is blocked on the canvas (long press = no callout)');
+
+  Date.now = realNow; global.setTimeout = realST; global.clearTimeout = realCT;
+}
+
+// --- URL number parsing: only plain decimal numbers are accepted from a link ---
+{
+  for (const s of ['0', '-1', '1.5', '-0.75', '2e3', '1E-9', '12345678901234567']) ok(M.num(s) === Number(s), `num accepts "${s}"`);
+  for (const s of [undefined, null, '', ' 1', '1 ', '0x10', 'Infinity', 'NaN', '1e', '--1', '+1', '1,5', '1.2.3']) ok(Number.isNaN(M.num(s)), `num rejects ${JSON.stringify(s)}`);
+  ok(Number.isNaN(M.num(5)), 'num rejects non-strings (only URL text is parsed)');
+  // Clamp contract and normalize idempotence (a normalized view is a fixed point).
+  ok(M.clamp(5, 0, 1) === 1 && M.clamp(-5, 0, 1) === 0 && M.clamp(0.5, 0, 1) === 0.5, 'clamp bounds both ends');
+  for (const v of [{ x: 1e9, y: -1e9, z: 1e30 }, { x: -1e9, y: 1e9, z: 1e-30 }, { x: 9, y: 9, z: 9, j: 1, cx: 1e9, cy: -1e9 }]) {
+    const n1 = M.normalize(v), n2 = M.normalize(n1);
+    ok(JSON.stringify(n1) === JSON.stringify(n2) && n1.z >= M.MIN_ZOOM && n1.z <= M.MAX_ZOOM && Object.values(n1).every(Number.isFinite), 'normalize pins wild views to finite limits, idempotently: ' + JSON.stringify(v));
+  }
+  const jw = M.normalize({ x: 0, y: 0, z: 1, j: 1, cx: 1e9, cy: -1e9 });
+  ok(M.parseState(M.serializeState(jw)).cx === jw.cx, 'a clamped Julia c round-trips through the URL');
+}
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
