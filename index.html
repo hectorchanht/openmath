@@ -32,14 +32,49 @@ p,li{max-width:680px;overflow-wrap:anywhere}
 .status{display:inline-block;max-width:100%;border:1px solid #f5a623;color:#f5a623;border-radius:999px;padding:6px 14px;font-size:14px;margin-top:18px;overflow-wrap:anywhere}
 button.lang{background:#1a1a22;color:#f2f0ea;border:1px solid #34343e;border-radius:999px;padding:6px 14px;cursor:pointer;font-size:14px}
 ol li{margin:8px 0}
+::selection{background:#f5a623;color:#0b0b10}
+:focus-visible{outline:2px solid #f5a623;outline-offset:3px}
+.explorer{margin:22px 0 22px}
+.stage{position:relative;width:100%;aspect-ratio:16/10;max-height:74vh;border-radius:14px;overflow:hidden;border:1px solid #26262e;background:#0b0b10;box-shadow:0 18px 48px -18px rgba(0,0,0,.7)}
+@media (max-width:640px){.stage{aspect-ratio:4/5;margin:0 -8px;width:calc(100% + 16px)}}
+.stage canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline:none}
+.stage canvas:active{cursor:grabbing}
+.stage canvas:focus-visible{box-shadow:inset 0 0 0 2px #f5a623}
+.stage::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,#0b0b10 30%,#1a1a24 50%,#0b0b10 70%);background-size:220% 100%;animation:shim 1.2s ease-in-out infinite;transition:opacity .4s}
+.stage.ready::before{opacity:0;animation:none}
+@keyframes shim{from{background-position:120% 0}to{background-position:-120% 0}}
+@media (prefers-reduced-motion:reduce){.stage::before{animation:none}}
+.tools{position:absolute;right:10px;bottom:10px;display:flex;gap:8px}
+.tools button{display:inline-flex;align-items:center;gap:6px;min-width:44px;height:44px;padding:0 12px;border-radius:999px;border:1px solid #34343e;background:rgba(11,11,16,.82);color:#f2f0ea;font:inherit;font-size:14px;cursor:pointer;justify-content:center}
+.tools button:hover{border-color:#f5a623;color:#f5a623}
+.tools svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.readout{position:absolute;left:10px;top:10px;padding:5px 11px;border-radius:999px;background:rgba(11,11,16,.82);border:1px solid #26262e;color:#d8d5cc;font-size:13px;font-variant-numeric:tabular-nums;pointer-events:none;max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.readout b{color:#f5a623;font-weight:700}
+.limit{position:absolute;left:10px;right:10px;top:46px;text-align:center;color:#f5a623;font-size:13px;pointer-events:none}
+.hint{color:#9a97a3;font-size:14px;margin:10px 0 0;max-width:none}
+.hint .f{color:#f5a623;font-weight:700;white-space:nowrap}
 </style>  <link rel="canonical" href="https://openmath.dawnstudio.app/">
 </head><body>
 <header><a class="brand" href="https://dawnstudio.app/">DAWN STUDIO</a><nav><a href="https://dawnstudio.app/">Dawn Studio</a> &nbsp;·&nbsp; <button class="lang" id="langBtn" type="button">繁中</button></nav></header>
 <main>
 <div class="name">OpenMath</div>
 <h1 data-en="Make Math Stupid Again." data-zh="令數學變返簡單。">Make Math Stupid Again.</h1>
+<section class="explorer" aria-label="Mandelbrot explorer">
+<div class="stage" id="stage" aria-busy="true">
+<canvas id="mandel" tabindex="0" role="img" aria-label="Mandelbrot set explorer. Drag to move, pinch or scroll to zoom, tap to zoom in. Keyboard: arrow keys move, plus and minus zoom, 0 shows the whole set."></canvas>
+<div class="readout" aria-live="off"><b id="zoomNum">1×</b> &nbsp;<span id="coord"></span></div>
+<div class="limit" id="limit" hidden data-en="Deepest this device's numbers can go — for now." data-zh="呢部機嘅數字去到盡喇 — 暫時。">Deepest this device's numbers can go — for now.</div>
+<div class="tools">
+<button type="button" id="zIn" aria-label="Zoom in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<button type="button" id="zOut" aria-label="Zoom out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+<button type="button" id="zHome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span data-en="Whole set" data-zh="成個集合">Whole set</span></button>
+</div>
+</div>
+<p class="hint"><span data-en="Drag to move · pinch or scroll to zoom · tap to dive in. Every colour is one rule, repeated:" data-zh="拖動去移 · 雙指或者碌滑鼠去 zoom · 撳一下就潛入去。每一種顏色都係同一條規則，不斷重複：">Drag to move · pinch or scroll to zoom · tap to dive in. Every colour is one rule, repeated:</span> <span class="f">z → z² + c</span></p>
+</section>
 <p class="sub" data-en="So simple that anyone can understand it — a 3-year-old can learn math and love it. Wonder first; the formula arrives as the seed, never as a gate." data-zh="簡單到任何人都明 — 3 歲小朋友都學得識數學，仲會鍾意佢。先好奇、先生趣；公式係種子，唔係閘門。">So simple that anyone can understand it — a 3-year-old can learn math and love it. Wonder first; the formula arrives as the seed, never as a gate.</p>
-<span class="status" data-en="Status: Founding — initialized, first release in preparation" data-zh="狀態：創建中 — 已初始化，首個版本準備中">Status: Founding — initialized, first release in preparation</span>
+<span class="status" id="status" data-en="Status: First exhibit live — the Mandelbrot explorer above. Next: Julia sets." data-zh="狀態：首件展品已上線 — 上面嘅 Mandelbrot 探索器。下一步：Julia 集合。">Status: First exhibit live — the Mandelbrot explorer above. Next: Julia sets.</span>
+
 <h2 data-en="What it is" data-zh="呢個係乜">What it is</h2>
 <p data-en="OpenMath is discovery-first and literally infinite. Its flagship exhibit is a real interactive Mandelbrot explorer: the whole set on open, tap or drag to zoom forever — every zoom is a new world that was always inside one formula, z → z² + c, again and again. Every concept enters as a toy you can touch — Mandelbrot, Julia sets, Sierpinski, Koch snowflake, nature's fractals — and the depth ladder carries each learner, ages 3 to 90, as far as they want. Its founding shape is Dawn's own: Qin Shi Huang standardised the script and the axle width — one standardised seed, then let it branch infinitely. Math was never hard; it was taught backwards." data-zh="OpenMath 係探索先行，而且真係無限。旗艦展品係一個真正互動嘅 Mandelbrot 探索器：一開就係成個集合，撳住拖住無限 zoom — 每一次 zoom 都係一個新世界，一直都喺一條公式入邊：z → z² + c，不斷重複。每個概念都先以一件摸得到嘅玩具入場 — Mandelbrot、Julia 集合、Sierpinski、Koch 雪花、大自然嘅分形 — 深度階梯帶住 3 歲到 90 歲嘅學習者行到佢想去嘅地方。佢嘅創派形狀就係 Dawn 本身：秦始皇書同文、車同軌 — 一粒標準化嘅種子，然後無限分叉。數學從來唔難，只係教錯咗次序。">OpenMath is discovery-first and literally infinite. Its flagship exhibit is a real interactive Mandelbrot explorer: the whole set on open, tap or drag to zoom forever — every zoom is a new world that was always inside one formula, z → z² + c, again and again. Every concept enters as a toy you can touch — Mandelbrot, Julia sets, Sierpinski, Koch snowflake, nature's fractals — and the depth ladder carries each learner, ages 3 to 90, as far as they want. Its founding shape is Dawn's own: Qin Shi Huang standardised the script and the axle width — one standardised seed, then let it branch infinitely. Math was never hard; it was taught backwards.</p>
 <h2 data-en="END GOAL" data-zh="最終目標">END GOAL</h2>
@@ -48,6 +83,15 @@ ol li{margin:8px 0}
 <p data-en="Roadmap — founding brief in preparation" data-zh="路線圖 — 立派文件準備中">Roadmap — founding brief in preparation</p>
 </main>
 <footer><span>© Dawn Studio — One human + AI, building in public.</span><span><a href="https://dawnstudio.app/">dawnstudio.app</a></span></footer>
+<script src="/mandel.js"></script>
+<script>
+(function(){var M=window.OpenMathMandel,zn=document.getElementById('zoomNum'),co=document.getElementById('coord'),lim=document.getElementById('limit');
+function fmt(z){return z<1e4?(z<10?z.toFixed(z<1?2:1).replace(/\.0$/,''):Math.round(z).toLocaleString('en')):z.toExponential(1).replace('e+','e')}
+var ex=M.mount({canvas:document.getElementById('mandel'),stage:document.getElementById('stage'),onView:function(v){
+zn.textContent=fmt(v.z)+'×';var d=Math.min(16,Math.max(3,Math.ceil(Math.log10(Math.max(1,v.z)))+3));
+co.textContent=v.x.toFixed(d)+(v.y<0?' − ':' + ')+Math.abs(v.y).toFixed(d)+'i';lim.hidden=v.z<M.MAX_ZOOM;}});
+document.getElementById('zIn').addEventListener('click',ex.zoomIn);document.getElementById('zOut').addEventListener('click',ex.zoomOut);document.getElementById('zHome').addEventListener('click',ex.home);})();
+</script>
 <script>
 let zh=false;const b=document.getElementById('langBtn');
 b.addEventListener('click',()=>{zh=!zh;b.textContent=zh?'EN':'繁中';document.querySelectorAll('[data-en]').forEach(e=>{e.textContent=zh?e.dataset.zh:e.dataset.en;});});
