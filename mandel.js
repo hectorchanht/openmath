@@ -175,18 +175,57 @@
     return { r: Math.hypot(x, y), a: deg(x, y), sx: sx, sy: sy, r2: Math.hypot(sx, sy), a2: deg(sx, sy) };
   }
 
-  // The ladder's URL key: md=1 | 2 (rung open), absent when closed. Not d (rule.js owns d).
-  function parseLadder(search) { var md = parseQuery(search).md; return md === '1' ? 1 : md === '2' ? 2 : 0; }
+  // Rung 3 (count the hops): the whole-number hop at which z first passes |z| = 2 (the same hop
+  // orbit() calls escaped), or -1 when it stays within 2 for maxIter hops (inside: painted night).
+  // Mandelbrot: z0 = 0, c = (cx, cy). Julia: z0 = (zx, zy), c fixed. A start already past 2 is hop 0.
+  function escapeHops(cx, cy, maxIter) {
+    var q = (cx - 0.25) * (cx - 0.25) + cy * cy;
+    if (q * (q + (cx - 0.25)) <= 0.25 * cy * cy) return -1;    // main cardioid: never escapes
+    if ((cx + 1) * (cx + 1) + cy * cy <= 0.0625) return -1;    // period-2 bulb: never escapes
+    return hopsFrom(0, 0, cx, cy, maxIter);
+  }
+  function escapeHopsJulia(zx, zy, cx, cy, maxIter) { return hopsFrom(zx, zy, cx, cy, maxIter); }
+  function hopsFrom(zx, zy, cx, cy, maxIter) {
+    var x = zx, y = zy, x2 = x * x, y2 = y * y;
+    if (x2 + y2 > ORBIT_R2) return 0;
+    for (var i = 1; i <= maxIter; i++) {
+      y = 2 * x * y + cy;
+      x = x2 - y2 + cx;
+      x2 = x * x; y2 = y * y;
+      if (x2 + y2 > ORBIT_R2) return i;
+    }
+    return -1;
+  }
+  // The legend strip under rung 3: hops 0 .. nMax, one cell each. At least one whole trip round the
+  // palette (36 hops), far enough to show the picked band with room after it, never past maxIter.
+  function legend(band, maxIter) {
+    var nMax = band > 30 ? Math.ceil(band * 1.25 / 10) * 10 : 36;
+    nMax = clamp(nMax, Math.min(36, maxIter), maxIter);
+    var step = nMax <= 40 ? 5 : nMax <= 100 ? 10 : nMax <= 250 ? 25 : nMax <= 600 ? 50 : 100, ticks = [];
+    for (var t = 0; t <= nMax; t += step) ticks.push(t);
+    return { nMax: nMax, ticks: ticks };
+  }
+
+  // The ladder's URL key: md=1 | 2 | 3 (rung open), absent when closed. Not d (rule.js owns d).
+  function parseLadder(search) { var md = parseQuery(search).md; return md === '1' ? 1 : md === '2' ? 2 : md === '3' ? 3 : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung.
   function ownQuery(view, md) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
-    if (md === 1 || md === 2) q = (q ? q + '&' : '?') + 'md=' + md;
+    if (md === 1 || md === 2 || md === 3) q = (q ? q + '&' : '?') + 'md=' + md;
     return q;
   }
 
   // One sampler for the renderer: the view's mode picks the formula's free variable.
   function sample(view, re, im, maxIter) {
     return view.j ? escapeJulia(re, im, view.cx, view.cy, maxIter) : escape(re, im, maxIter);
+  }
+  // Banded sampler (rung 3, Colour by hops): the whole hop count, no smoothing.
+  function sampleHops(view, re, im, maxIter) {
+    return view.j ? escapeHopsJulia(re, im, view.cx, view.cy, maxIter) : escapeHops(re, im, maxIter);
+  }
+  // The colour the renderer paints at (re, im): smooth count, or flat bands of whole hops.
+  function pixelColour(view, re, im, maxIter, banded) {
+    return colour(banded ? sampleHops(view, re, im, maxIter) : sample(view, re, im, maxIter));
   }
 
   // Palette on the page's own night + amber: inside is the page background.
@@ -291,7 +330,8 @@
     parseState: parseState, serializeState: serializeState, isHome: isHome,
     viewMaths: viewMaths, clamp: clamp, num: num, parseQuery: parseQuery, mergeSearch: mergeSearch, KEYS: KEYS,
     bindGestures: bindGestures,
-    orbit: orbit, orbitLoop: orbitLoop, spin: spin, parseLadder: parseLadder, ownQuery: ownQuery
+    orbit: orbit, orbitLoop: orbitLoop, spin: spin, parseLadder: parseLadder, ownQuery: ownQuery,
+    escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, legend: legend
   };
 
   // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
@@ -407,6 +447,9 @@
     // The depth ladder: md = open rung (0 closed), pick = the picked point (complex), k = hops shown.
     var over = opts.over, octx = over ? over.getContext('2d') : null, onLadder = opts.onLadder || function () {};
     var md = parseLadder(location.search), pick = null, k = 1, MAX_HOPS = 300;
+    // Rung 3's Colour by hops: flat bands of whole hops instead of the smooth blend (only while rung 3 is open).
+    var banded = false;
+    function bandsOn() { return md === 3 && banded; }
     function centre() { return { re: view.x, im: view.y }; }
     function startK() { return md === 2 && view.j ? 0 : 1; }  // rung 2 spins the picked z itself
     function ladderState() {
@@ -414,11 +457,20 @@
       var j = !!view.j, z0 = j ? [pick.re, pick.im] : [0, 0], c = j ? [view.cx, view.cy] : [pick.re, pick.im];
       var full = orbit(z0[0], z0[1], c[0], c[1], MAX_HOPS + 1);
       var maxK = full.escaped >= 0 ? full.escaped : MAX_HOPS;
-      k = clamp(k, md === 2 ? 0 : 1, maxK);
+      // A Julia start already past |z| = 2 escapes at hop 0: then hop 0 is all there is to show.
+      k = clamp(k, Math.min(md === 2 ? 0 : 1, maxK), maxK);
       var pts = full.pts.slice(0, k + 1), z = pts[k], next = [z[0] * z[0] - z[1] * z[1] + c[0], 2 * z[0] * z[1] + c[1]];
       if (!pick.loop) pick.loop = { v: orbitLoop(z0[0], z0[1], c[0], c[1]) };
-      return { md: md, k: k, maxK: maxK, j: j, z0: z0, c: c, pts: pts, escaped: full.escaped, loop: pick.loop.v,
-        spin: spin(z[0], z[1]), next: next };
+      var L = { md: md, k: k, maxK: maxK, j: j, z0: z0, c: c, pts: pts, escaped: full.escaped, loop: pick.loop.v,
+        spin: spin(z[0], z[1]), next: next, banded: banded };
+      if (md === 3) {
+        // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
+        L.maxIter = maxIterFor(view.z);
+        L.band = j ? escapeHopsJulia(z0[0], z0[1], c[0], c[1], L.maxIter) : escapeHops(c[0], c[1], L.maxIter);
+        L.rgb = colour(L.band);
+        L.legend = legend(L.band, L.maxIter);
+      }
+      return L;
     }
     function arrow(x0, y0, x1, y1, col, dash) {
       var a = Math.atan2(y1 - y0, x1 - x0), L = Math.hypot(x1 - x0, y1 - y0), hd = Math.min(10 * dpr, L / 3);
@@ -444,11 +496,21 @@
       function px(re, im) { var p = complexToPx(view, re, im, W, H); return [p.px * dpr, p.py * dpr]; }
       var o = px(0, 0), u = unitsPerPx(view, W, H) / dpr;
       // The circle |z| = 2 (rung 1: past it, z flies off) or |z| = 1 (rung 2: inside it squaring shrinks).
-      octx.beginPath(); octx.arc(o[0], o[1], (md === 1 ? 2 : 1) / u, 0, 2 * Math.PI);
+      octx.beginPath(); octx.arc(o[0], o[1], (md === 2 ? 1 : 2) / u, 0, 2 * Math.PI);
       octx.setLineDash([4 * dpr, 5 * dpr]); octx.strokeStyle = 'rgba(242,240,234,.4)'; octx.lineWidth = 1 * dpr; octx.stroke(); octx.setLineDash([]);
       var pk = px(pick.re, pick.im);
       octx.beginPath(); octx.arc(pk[0], pk[1], 9 * dpr, 0, 2 * Math.PI); octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 2 * dpr; octx.stroke();
-      if (md === 1) {
+      if (md === 3) {
+        // The orbit up to the hop that decides the colour (faint), then the picked point in its own band.
+        var n3 = L.band >= 0 ? Math.min(L.band, MAX_HOPS) : Math.min(L.maxK, 60);
+        var Q = orbit(L.z0[0], L.z0[1], L.c[0], L.c[1], n3).pts.map(function (q) { return px(q[0], q[1]); });
+        octx.beginPath();
+        Q.forEach(function (q, i) { if (i) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+        octx.strokeStyle = 'rgba(242,240,234,.3)'; octx.lineWidth = 1 * dpr; octx.stroke();
+        octx.beginPath(); octx.arc(pk[0], pk[1], 6 * dpr, 0, 2 * Math.PI);
+        octx.fillStyle = 'rgb(' + L.rgb.join(',') + ')'; octx.fill();
+        label(L.band >= 0 ? '#' + L.band : '∞', pk[0] + 12 * dpr, pk[1] - 12 * dpr, '#ffd27a');
+      } else if (md === 1) {
         var P = L.pts.map(function (q) { return px(q[0], q[1]); });
         octx.beginPath();
         P.forEach(function (q, i) { if (i) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
@@ -508,7 +570,7 @@
       var cw = canvas.width, ch = canvas.height;
       var u = unitsPerPx(view, W, H) / dpr;
       var re0 = view.x - (cw / 2) * u, im0 = view.y + (ch / 2) * u;
-      var maxIter = maxIterFor(view.z);
+      var maxIter = maxIterFor(view.z), flat = bandsOn();
       var passes = [8, 1], pass = 0, row = 0;
       var img = ctx.createImageData(cw, ch), data = img.data;
       stage.setAttribute('aria-busy', 'true');
@@ -519,7 +581,7 @@
         while (row < ch && performance.now() - t0 < 12) {
           var cy = im0 - (row + block / 2) * u;
           for (var col = 0; col < cw; col += block) {
-            var c = colour(sample(v, re0 + (col + block / 2) * u, cy, maxIter));
+            var c = pixelColour(v, re0 + (col + block / 2) * u, cy, maxIter, flat);
             if (block === 1) {
               var o = (row * cw + col) * 4;
               data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255;
@@ -600,8 +662,9 @@
     else window.addEventListener('resize', size);
 
     window.addEventListener('popstate', function () {
-      var m = parseLadder(location.search), changed = m !== md;
+      var m = parseLadder(location.search), changed = m !== md, wasFlat = bandsOn();
       md = m;
+      if (wasFlat !== bandsOn()) shotView = null;
       set(parseState(location.search), true);
       if (changed) { k = startK(); ladderChanged(); }
     });
@@ -610,13 +673,15 @@
     function hop(dk) { if (!md) return; var L = ladderState(); k = dk === Infinity ? L.maxK : clamp(L.k + dk, startK(), L.maxK); ladderChanged(); }
     // Open / switch / close a rung: a new history entry, so Back closes it again.
     function setLadder(m) {
-      m = m === 1 || m === 2 ? m : 0;
+      m = m === 1 || m === 2 || m === 3 ? m : 0;
       if (m === md) return;
       if (!md) pick = centre();
+      var wasFlat = bandsOn();
       md = m; k = startK();
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
       ladderChanged();
+      if (wasFlat !== bandsOn()) render();  // leaving rung 3 brings the smooth colours back
     }
 
     size();
@@ -624,6 +689,14 @@
     ladderChanged();
     return {
       setLadder: setLadder,
+      // Rung 3: Colour by hops on / off; redraws the picture (inside stays night either way).
+      setBanded: function (on) {
+        on = !!on;
+        if (on === banded) return;
+        banded = on;
+        if (md === 3) render();
+        ladderChanged();
+      },
       hop: hop,
       restart: function () { if (md) { k = startK(); ladderChanged(); } },
       pickCentre: function () { if (md) pickAt(centre()); },

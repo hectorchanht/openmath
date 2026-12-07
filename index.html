@@ -42,6 +42,13 @@ ol li{margin:8px 0}
 .stage canvas:focus-visible{box-shadow:inset 0 0 0 2px #f5a623}
 .stage canvas.over{position:absolute;left:0;top:0;pointer-events:none;cursor:auto}
 .ltab td.z{white-space:nowrap}
+.bands{max-width:520px;margin:10px 0 4px}
+.bands canvas{display:block;width:100%;height:44px;border-radius:8px;border:1px solid #34343e}
+.bticks{position:relative;height:20px;font-size:12px;color:#9a97a3;font-variant-numeric:tabular-nums}
+.bticks span{position:absolute;top:3px;transform:translateX(-50%);white-space:nowrap}
+.bticks span.me{color:#f5a623;font-weight:700}
+.rtools #mBandBtn[aria-pressed="true"]{background:#f5a623;border-color:#f5a623;color:#0b0b10;font-weight:700}
+.sw{display:inline-block;width:1em;height:1em;border-radius:4px;vertical-align:-0.15em;border:1px solid #f2f0ea;margin:0 2px}
 .stage::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,#0b0b10 30%,#1a1a24 50%,#0b0b10 70%);background-size:220% 100%;animation:shim 1.2s ease-in-out infinite;transition:opacity .4s}
 .stage.ready::before{opacity:0;animation:none}
 @keyframes shim{from{background-position:120% 0}to{background-position:-120% 0}}
@@ -135,6 +142,7 @@ ol li{margin:8px 0}
 <div class="seg" role="group" aria-label="Depth ladder rung">
 <button type="button" id="mRung1Btn" aria-pressed="true" data-en="1 · Follow z hop" data-zh="1 · 跟住 z 跳">1 · Follow z hop</button>
 <button type="button" id="mRung2Btn" aria-pressed="false" data-en="2 · Why squaring spins" data-zh="2 · 點解平方會轉">2 · Why squaring spins</button>
+<button type="button" id="mRung3Btn" aria-pressed="false" data-en="3 · Count the hops" data-zh="3 · 數吓跳幾多下">3 · Count the hops</button>
 </div>
 <p class="hint" data-en="While this is open, a tap on the picture picks the point to follow (drag, pinch and the buttons still move and zoom)." data-zh="打開咗呢度嘅時候，撳一下幅圖就揀一點嚟跟（拖動、雙指同掣照樣移同 zoom）。">While this is open, a tap on the picture picks the point to follow (drag, pinch and the buttons still move and zoom).</p>
 <div class="rung" id="mRung1">
@@ -156,6 +164,15 @@ ol li{margin:8px 0}
 <table class="ltab" id="mSpin"><thead><tr><th></th><th data-en="Length" data-zh="長度">Length</th><th data-en="Angle" data-zh="角度">Angle</th></tr></thead><tbody id="mSpinBody"></tbody></table>
 <p class="big" id="mSpinSay" aria-live="polite" data-en="" data-zh=""></p>
 <p data-en="Inside the dashed circle (length under 1), squaring pulls z in; outside it, squaring flings z out. That tug-of-war, again and again, draws the edge of the set." data-zh="喺虛線圓入面（長度細過 1），平方會將 z 拉入去；喺圓外面，平方會將 z 甩出去。一拉一甩，不斷重複，就畫出集合嘅邊。">Inside the dashed circle (length under 1), squaring pulls z in; outside it, squaring flings z out. That tug-of-war, again and again, draws the edge of the set.</p>
+</div>
+<div class="rung" id="mRung3" hidden>
+<p id="mBandIntro" data-en="" data-zh=""></p>
+<p class="big" id="mBandSay" aria-live="polite" data-en="" data-zh=""></p>
+<div class="bands"><canvas id="mBands" aria-hidden="true"></canvas><div class="bticks" id="mBandTicks" aria-hidden="true"></div></div>
+<div class="rtools">
+<button type="button" id="mBandBtn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span data-en="Colour by hops" data-zh="按跳數上色">Colour by hops</span></button>
+</div>
+<p data-en="Colour by hops paints every pixel in the flat colour of its whole hop count, with no blending. Each band is one more hop: the edges between bands are contour lines around the set, and they crowd together near its edge, where points take longer and longer to decide. The night inside never passes 2 at all." data-zh="「按跳數上色」將每粒像素填上佢嗰個整數跳數嘅顏色，唔再混色。每一條色帶就係多跳一下：色帶之間嘅邊就係圍住集合嘅等高線，越近集合邊就越密，因為嗰度嘅點要跳越嚟越耐先決定到。入面嘅黑夜就從來冇過 2。">Colour by hops paints every pixel in the flat colour of its whole hop count, with no blending. Each band is one more hop: the edges between bands are contour lines around the set, and they crowd together near its edge, where points take longer and longer to decide. The night inside never passes 2 at all.</p>
 </div>
 </div>
 </div>
@@ -221,7 +238,7 @@ ol li{margin:8px 0}
 <p class="hint"><span id="rRule" data-en="Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing." data-zh="每個三角形都挖走中間嗰塊，然後重複。每一步四塊留三塊：三角形越嚟越多，黃色就越嚟越少，少到近乎冇。">Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing.</span> <span id="rZoom" data-en="Zoom into any corner: it holds a smaller copy of the whole." data-zh="Zoom 入任何一個角：入面都有個細啲嘅成個形狀。">Zoom into any corner: it holds a smaller copy of the whole.</span></p>
 </section>
 <p class="sub" data-en="So simple that anyone can understand it — a 3-year-old can learn math and love it. Wonder first; the formula arrives as the seed, never as a gate." data-zh="簡單到任何人都明 — 3 歲小朋友都學得識數學，仲會鍾意佢。先好奇、先生趣；公式係種子，唔係閘門。">So simple that anyone can understand it — a 3-year-old can learn math and love it. Wonder first; the formula arrives as the seed, never as a gate.</p>
-<span class="status" id="status" data-en="Status: Four exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), the Sierpinski triangle + Koch snowflake, and nature's fractals: a branching tree you can bend into broccoli, lightning or a river delta, and Barnsley's fern (one rule, repeated, step by step). Also: the depth ladder's first rungs on every one-rule toy — tap Go deeper for How many? (a table that grows with each step, the pattern before the formula) and How rough? (halve the ruler, count the boxes: the fractal dimension, live on the shape). New: the Mandelbrot explorer's ladder — tap Go deeper under the explorer for Follow z hop (tap any point and watch z → z² + c hop by hop: inside the set it settles into a loop, outside it flies past |z| = 2) and Why squaring spins (z² doubles the angle and squares the length, then + c slides it). Next: count the hops — where every colour comes from." data-zh="狀態：四件展品已上線 — Mandelbrot 探索器、Julia 集合（長撳任何一點）、Sierpinski 三角形同 Koch 雪花，同埋大自然嘅分形：一棵可以彎成西蘭花、閃電或者河口三角洲嘅分叉樹，同 Barnsley 蕨（一條規則，一步一步重複）。仲有：深度階梯頭兩級已上線，每件「一條規則」玩具都有 — 撳「再深入啲」：有幾多？（每多一步就多一行嘅表，先見規律，後見公式）同有幾粗糙？（將把尺切半，數格仔：分形維數，即場畫喺形狀上）。新：Mandelbrot 探索器嘅階梯 — 喺探索器下面撳「再深入啲」：跟住 z 跳（撳任何一點，睇 z → z² + c 一下一下咁跳：喺集合入面佢會定落一個循環，喺外面就飛過 |z| = 2）同點解平方會轉（z² 角度加倍、長度自乘，然後 + c 推佢一下）。下一步：數吓跳幾多下 — 每種顏色點嚟。">Status: Four exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), the Sierpinski triangle + Koch snowflake, and nature's fractals: a branching tree you can bend into broccoli, lightning or a river delta, and Barnsley's fern (one rule, repeated, step by step). Also: the depth ladder's first rungs on every one-rule toy — tap Go deeper for How many? (a table that grows with each step, the pattern before the formula) and How rough? (halve the ruler, count the boxes: the fractal dimension, live on the shape). New: the Mandelbrot explorer's ladder — tap Go deeper under the explorer for Follow z hop (tap any point and watch z → z² + c hop by hop: inside the set it settles into a loop, outside it flies past |z| = 2) and Why squaring spins (z² doubles the angle and squares the length, then + c slides it). Next: count the hops — where every colour comes from.</span>
+<span class="status" id="status" data-en="Status: Four exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), the Sierpinski triangle + Koch snowflake, and nature's fractals: a branching tree you can bend into broccoli, lightning or a river delta, and Barnsley's fern (one rule, repeated, step by step). Also: the depth ladder's first rungs on every one-rule toy — tap Go deeper for How many? (a table that grows with each step, the pattern before the formula) and How rough? (halve the ruler, count the boxes: the fractal dimension, live on the shape). Also: the Mandelbrot explorer's ladder — tap Go deeper under the explorer for Follow z hop (tap any point and watch z → z² + c hop by hop: inside the set it settles into a loop, outside it flies past |z| = 2) and Why squaring spins (z² doubles the angle and squares the length, then + c slides it). New: Count the hops — where every colour comes from: tap a point and see which hop it escaped at and its band on the palette strip; Colour by hops repaints the picture in flat bands, one per hop, so the bands show as contour lines (Julia sets too). Next: the night side — every dark bulb is a loop length." data-zh="狀態：四件展品已上線 — Mandelbrot 探索器、Julia 集合（長撳任何一點）、Sierpinski 三角形同 Koch 雪花，同埋大自然嘅分形：一棵可以彎成西蘭花、閃電或者河口三角洲嘅分叉樹，同 Barnsley 蕨（一條規則，一步一步重複）。仲有：深度階梯頭兩級已上線，每件「一條規則」玩具都有 — 撳「再深入啲」：有幾多？（每多一步就多一行嘅表，先見規律，後見公式）同有幾粗糙？（將把尺切半，數格仔：分形維數，即場畫喺形狀上）。仲有：Mandelbrot 探索器嘅階梯 — 喺探索器下面撳「再深入啲」：跟住 z 跳（撳任何一點，睇 z → z² + c 一下一下咁跳：喺集合入面佢會定落一個循環，喺外面就飛過 |z| = 2）同點解平方會轉（z² 角度加倍、長度自乘，然後 + c 推佢一下）。新：數吓跳幾多下 — 每種顏色點嚟：撳一點，睇佢喺第幾跳走甩、喺色帶上係邊一格；「按跳數上色」用一跳一條嘅平色帶重畫幅圖，色帶就變成等高線（Julia 集合都得）。下一步：黑夜嗰邊 — 每個黑色泡泡都係一個循環長度。">Status: Four exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), the Sierpinski triangle + Koch snowflake, and nature's fractals: a branching tree you can bend into broccoli, lightning or a river delta, and Barnsley's fern (one rule, repeated, step by step). Also: the depth ladder's first rungs on every one-rule toy — tap Go deeper for How many? (a table that grows with each step, the pattern before the formula) and How rough? (halve the ruler, count the boxes: the fractal dimension, live on the shape). Also: the Mandelbrot explorer's ladder — tap Go deeper under the explorer for Follow z hop (tap any point and watch z → z² + c hop by hop: inside the set it settles into a loop, outside it flies past |z| = 2) and Why squaring spins (z² doubles the angle and squares the length, then + c slides it). New: Count the hops — where every colour comes from: tap a point and see which hop it escaped at and its band on the palette strip; Colour by hops repaints the picture in flat bands, one per hop, so the bands show as contour lines (Julia sets too). Next: the night side — every dark bulb is a loop length.</span>
 
 <h2 data-en="What it is" data-zh="呢個係乜">What it is</h2>
 <p data-en="OpenMath is discovery-first and literally infinite. Its flagship exhibit is a real interactive Mandelbrot explorer: the whole set on open, tap or drag to zoom forever — every zoom is a new world that was always inside one formula, z → z² + c, again and again. Every concept enters as a toy you can touch — Mandelbrot, Julia sets, Sierpinski, Koch snowflake, nature's fractals — and the depth ladder carries each learner, ages 3 to 90, as far as they want. Its founding shape is Dawn's own: Qin Shi Huang standardised the script and the axle width — one standardised seed, then let it branch infinitely. Math was never hard; it was taught backwards." data-zh="OpenMath 係探索先行，而且真係無限。旗艦展品係一個真正互動嘅 Mandelbrot 探索器：一開就係成個集合，撳住拖住無限 zoom — 每一次 zoom 都係一個新世界，一直都喺一條公式入邊：z → z² + c，不斷重複。每個概念都先以一件摸得到嘅玩具入場 — Mandelbrot、Julia 集合、Sierpinski、Koch 雪花、大自然嘅分形 — 深度階梯帶住 3 歲到 90 歲嘅學習者行到佢想去嘅地方。佢嘅創派形狀就係 Dawn 本身：秦始皇書同文、車同軌 — 一粒標準化嘅種子，然後無限分叉。數學從來唔難，只係教錯咗次序。">OpenMath is discovery-first and literally infinite. Its flagship exhibit is a real interactive Mandelbrot explorer: the whole set on open, tap or drag to zoom forever — every zoom is a new world that was always inside one formula, z → z² + c, again and again. Every concept enters as a toy you can touch — Mandelbrot, Julia sets, Sierpinski, Koch snowflake, nature's fractals — and the depth ladder carries each learner, ages 3 to 90, as far as they want. Its founding shape is Dawn's own: Qin Shi Huang standardised the script and the axle width — one standardised seed, then let it branch infinitely. Math was never hard; it was taught backwards.</p>
@@ -237,14 +254,15 @@ ol li{margin:8px 0}
 function fmt(z){return z<1e4?(z<10?z.toFixed(z<1?2:1).replace(/\.0$/,''):Math.round(z).toLocaleString('en')):z.toExponential(1).replace('e+','e')}
 function cplx(a,b,d){return a.toFixed(d)+(b<0?' − ':' + ')+Math.abs(b).toFixed(d)+'i'}
 var JL={en:['Julia here','Mandelbrot'],zh:['呢點嘅 Julia','返 Mandelbrot']};
-var mdB=$('mdBtn'),mLD=$('mLadder'),mR1=$('mRung1'),mR2=$('mRung2'),mR1B=$('mRung1Btn'),mR2B=$('mRung2Btn'),mhb=$('mHopBody'),mhi=$('mHopIntro'),mvd=$('mVerdict'),mhm=$('mHopMore'),mhml=$('mHopMoreLbl'),mhl=$('mHopLess'),mha=$('mHopAll'),msb=$('mSpinBody'),mss=$('mSpinSay'),msm=$('mSpinMore'),msml=$('mSpinMoreLbl'),msl=$('mSpinLess');
+var mdB=$('mdBtn'),mLD=$('mLadder'),mR1=$('mRung1'),mR2=$('mRung2'),mR1B=$('mRung1Btn'),mR2B=$('mRung2Btn'),mhb=$('mHopBody'),mhi=$('mHopIntro'),mvd=$('mVerdict'),mhm=$('mHopMore'),mhml=$('mHopMoreLbl'),mhl=$('mHopLess'),mha=$('mHopAll'),msb=$('mSpinBody'),mss=$('mSpinSay'),msm=$('mSpinMore'),msml=$('mSpinMoreLbl'),msl=$('mSpinLess'),mR3=$('mRung3'),mR3B=$('mRung3Btn'),mbi=$('mBandIntro'),mbs=$('mBandSay'),mbc=$('mBands'),mbt=$('mBandTicks'),mbb=$('mBandBtn');
 function put(el,en,zh){el.dataset.en=en;el.dataset.zh=zh;el.textContent=window.__zh?zh:en;}
 function sb(n){return String(n).split('').map(function(d){return '₀₁₂₃₄₅₆₇₈₉'[+d];}).join('');}
 function cz(p){return cplx(p[0],p[1],3);}
 function ln(r){return r<1e4?r.toFixed(3):r.toExponential(2);}
 var lastL={md:0};
 function mLadder(L){lastL=L;var d=L.md;mdB.setAttribute('aria-expanded',String(!!d));mLD.hidden=!d;if(!d)return;
-mR1.hidden=d!==1;mR2.hidden=d!==2;mR1B.setAttribute('aria-pressed',String(d===1));mR2B.setAttribute('aria-pressed',String(d===2));
+mR1.hidden=d!==1;mR2.hidden=d!==2;mR3.hidden=d!==3;mR1B.setAttribute('aria-pressed',String(d===1));mR2B.setAttribute('aria-pressed',String(d===2));mR3B.setAttribute('aria-pressed',String(d===3));
+if(d===3){bands(L);return;}
 var out=L.escaped>=0&&L.k>=L.escaped,end=L.k>=L.maxK;
 if(d===1){put(mhi,L.j?'Julia rule: start at z = the point you picked (the ring), keep c = '+cz(L.c)+' fixed, and hop: z → z² + c. Each dot is one hop.':'Start at z = 0, let c = the point you picked (the ring), and hop: z → z² + c. Each dot is one hop.',L.j?'Julia 規則：由 z = 你揀嗰點（個圈）開始，c = '+cz(L.c)+' 固定唔郁，然後跳：z → z² + c。每一粒點係跳一下。':'由 z = 0 開始，c = 你揀嗰點（個圈），然後跳：z → z² + c。每一粒點係跳一下。');
 var from=Math.max(0,L.k-9),h=from>0?'<tr><td>…</td><td class="z"></td><td></td></tr>':'';
@@ -260,16 +278,32 @@ else{var S=L.spin,z=L.pts[L.k],a=S.a.toFixed(1),a2=S.a2.toFixed(1);
 msb.innerHTML='<tr><td>z'+sb(L.k)+' = '+cz(z)+'</td><td>'+ln(S.r)+'</td><td>'+a+'°</td></tr><tr class="now"><td>z² = '+cz([S.sx,S.sy])+'</td><td>'+ln(S.r)+'² = '+ln(S.r2)+'</td><td>2 × '+a+'° = '+a2+'°</td></tr><tr><td class="x">z² + c = '+cz(L.next)+'</td><td>'+ln(Math.hypot(L.next[0],L.next[1]))+'</td><td></td></tr>';
 var big=S.r>1;put(mss,'Spin: the angle doubles, '+a+'° → '+a2+'°'+(2*S.a>=360?' (past a full turn, so it wraps round)':'')+'. Length '+(big?'over 1 grows':'under 1 shrinks')+': '+ln(S.r)+' → '+ln(S.r2)+'. Slide: + c = '+cz(L.c)+' moves it to z'+sb(L.k+1)+'.','轉：角度加倍，'+a+'° → '+a2+'°'+(2*S.a>=360?'（過咗一個圈，所以繞返轉頭）':'')+'。長度'+(big?'大過 1 會變長':'細過 1 會變短')+'：'+ln(S.r)+' → '+ln(S.r2)+'。推：+ c = '+cz(L.c)+'，推去 z'+sb(L.k+1)+'。');
 put(msml,out||end?'Start over':'One more hop',out||end?'由頭嚟過':'再跳一下');msl.disabled=L.k<=(L.j?0:1);}}
+// Rung 3: which hop decides the colour, and the palette as a strip of whole hops.
+function rgb(c){return 'rgb('+c.join(',')+')';}
+function bands(L){var b=L.band,G=L.legend,sw='<span class="sw" style="background:'+rgb(L.rgb)+'"></span>';
+put(mbi,L.j?'Every colour outside a Julia set is a count. Start at z = the point you picked (the ring), keep c = '+cz(L.c)+' fixed, and hop z → z² + c until |z| passes 2. How many hops it took picks the colour.':'Every colour outside the set is a count. Start at z = 0, let c = the point you picked (the ring), and hop z → z² + c until |z| passes 2. How many hops it took picks the colour.',L.j?'Julia 集合外面每一種顏色都係一個數。由 z = 你揀嗰點（個圈）開始，c = '+cz(L.c)+' 固定唔郁，一直跳 z → z² + c，跳到 |z| 過 2 為止。跳咗幾多下，就揀咗咩色。':'集合外面每一種顏色都係一個數。由 z = 0 開始，c = 你揀嗰點（個圈），一直跳 z → z² + c，跳到 |z| 過 2 為止。跳咗幾多下，就揀咗咩色。');
+if(b>=0)put(mbs,'Escaped at hop '+b+' → this band','第 '+b+' 跳走甩 → 呢條色帶');
+else put(mbs,'Still under 2 after '+L.maxIter+' hops → night (inside)','跳咗 '+L.maxIter+' 下仲未過 2 → 黑夜（入面）');
+mbs.insertAdjacentHTML('beforeend',' '+sw);
+var r=mbc.getBoundingClientRect(),dp=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.round(r.width*dp)),h=Math.max(1,Math.round(r.height*dp)),N=G.nMax+1,g=mbc.getContext('2d');
+mbc.width=w;mbc.height=h;
+for(var n=0;n<N;n++){g.fillStyle=rgb(M.colour(n));g.fillRect(Math.floor(n*w/N),0,Math.ceil(w/N)+1,h);}
+if(b>=0){var x0=b*w/N,x1=(b+1)*w/N,cw=Math.max(x1-x0,6*dp),cx=(x0+x1)/2;g.lineWidth=3*dp;g.strokeStyle='#0b0b10';g.strokeRect(cx-cw/2,1.5*dp,cw,h-3*dp);g.lineWidth=1.5*dp;g.strokeStyle='#f2f0ea';g.strokeRect(cx-cw/2,1.5*dp,cw,h-3*dp);}
+var t=G.ticks.filter(function(v){return b<0||Math.abs(v-b)/N>0.07;}).map(function(v){return '<span style="left:'+((v+0.5)/N*100)+'%">'+v+'</span>';}).join('');
+if(b>=0)t+='<span class="me" style="left:'+((b+0.5)/N*100)+'%">▲ '+b+'</span>';
+mbt.innerHTML=t;mbb.setAttribute('aria-pressed',String(!!L.banded));}
 var ex=M.mount({canvas:cv,over:$('orbit'),stage:$('stage'),onLadder:function(L){mLadder(L);},onView:function(v){
 var j=!!v.j,rz=v.z/(j?M.JULIA_HOME.z:1);zn.textContent=(j?'Julia ':'')+fmt(rz)+'×';var d=Math.min(16,Math.max(3,Math.ceil(Math.log10(Math.max(1,v.z)))+3));
 co.textContent=j?'c = '+v.cx+(v.cy<0?' − ':' + ')+Math.abs(v.cy)+'i':cplx(v.x,v.y,d);lim.hidden=v.z<M.MAX_ZOOM;
 jb.setAttribute('aria-pressed',String(j));jl.dataset.en=JL.en[+j];jl.dataset.zh=JL.zh[+j];jl.textContent=window.__zh?JL.zh[+j]:JL.en[+j];
 aim.hidden=j;note.hidden=!j;cv.setAttribute('aria-label',j?'Julia set for c = '+cplx(v.cx,v.cy,6)+'. Drag to move, pinch or scroll to zoom, tap to zoom in. Keyboard: arrow keys move, plus and minus zoom, 0 shows the whole Julia set, J returns to the Mandelbrot set.':'Mandelbrot set explorer. Drag to move, pinch or scroll to zoom, tap to zoom in, long-press to open the Julia set of that point. Keyboard: arrow keys move, plus and minus zoom, 0 shows the whole set, J opens the Julia set at the centre (J again returns).');}});
 $('zIn').addEventListener('click',ex.zoomIn);$('zOut').addEventListener('click',ex.zoomOut);$('zHome').addEventListener('click',ex.home);jb.addEventListener('click',ex.julia);
-mdB.addEventListener('click',function(){ex.setLadder(ex.ladder().md?0:1);});mR1B.addEventListener('click',function(){ex.setLadder(1);});mR2B.addEventListener('click',function(){ex.setLadder(2);});
+mdB.addEventListener('click',function(){ex.setLadder(ex.ladder().md?0:1);});mR1B.addEventListener('click',function(){ex.setLadder(1);});mR2B.addEventListener('click',function(){ex.setLadder(2);});mR3B.addEventListener('click',function(){ex.setLadder(3);});
+mbb.addEventListener('click',function(){ex.setBanded(mbb.getAttribute('aria-pressed')!=='true');});
 function more(){var L=ex.ladder();if(L.k>=L.maxK)ex.restart();else ex.hop(1);}
 mhm.addEventListener('click',more);msm.addEventListener('click',more);mhl.addEventListener('click',function(){ex.hop(-1);});msl.addEventListener('click',function(){ex.hop(-1);});mha.addEventListener('click',function(){ex.hop(Infinity);});
-$('langBtn').addEventListener('click',function(){setTimeout(function(){mLadder(lastL);},0);});})();
+$('langBtn').addEventListener('click',function(){setTimeout(function(){mLadder(lastL);},0);});
+var rzT=0;window.addEventListener('resize',function(){clearTimeout(rzT);rzT=setTimeout(function(){if(lastL.md===3)mLadder(lastL);},150);});})();
 </script>
 <script src="/rule.js"></script>
 <script>

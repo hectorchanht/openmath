@@ -438,7 +438,60 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.ownQuery(M.HOME, md) === '?md=' + md && M.parseState('?md=' + md).z === M.HOME.z, 'md alone at the whole set: ?md=' + md);
   }
   ok(M.ownQuery(M.HOME, 0) === '' && M.mergeSearch('?md=2&f=k', M.KEYS, M.ownQuery(M.HOME, 0)) === '?f=k', 'closing the ladder drops md and keeps the rest');
-  for (const bad of ['?md=3', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
+  for (const bad of ['?md=4', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
+}
+
+// --- the explorer's ladder, rung 3: count the hops (where every colour comes from) ------
+{
+  // Brute force: z -> z^2 + c from z0 until |z| > 2; that hop is the band, or -1 after maxIter hops.
+  const brute = (zx, zy, cx, cy, n) => {
+    let x = zx, y = zy;
+    if (x * x + y * y > 4) return 0;
+    for (let i = 1; i <= n; i++) { const t = x * x - y * y + cx; y = 2 * x * y + cy; x = t; if (x * x + y * y > 4) return i; }
+    return -1;
+  };
+  const mv = M.HOME, jv = M.homeOf({ j: 1, cx: -0.8, cy: 0.156 });
+  let bandM = true, bandJ = true, orbM = true, orbJ = true, smooth = true;
+  const seen = new Set();
+  for (let x = -2.2; x <= 0.7; x += 0.04) for (let y = -1.3; y <= 1.3; y += 0.04) {
+    const n = 200, hm = brute(0, 0, x, y, n), hj = brute(x + 0.5, y, -0.8, 0.156, n);
+    if (hm >= 0) seen.add(hm);
+    // The banded colour of a pixel = colour(floor(hop count)), hop count from brute force.
+    if (String(M.pixelColour(mv, x, y, n, true)) !== String(M.colour(Math.floor(hm)))) { bandM = false; console.error('  band (M) off at', x.toFixed(2), y.toFixed(2)); }
+    if (String(M.pixelColour(jv, x + 0.5, y, n, true)) !== String(M.colour(Math.floor(hj)))) { bandJ = false; console.error('  band (J) off at', x.toFixed(2), y.toFixed(2)); }
+    // orbit's escape hop (|z| > 2) and the band agree.
+    if (M.orbit(0, 0, x, y, n).escaped !== M.escapeHops(x, y, n)) { orbM = false; console.error('  orbit/band (M) disagree at', x.toFixed(2), y.toFixed(2)); }
+    if (M.orbit(x + 0.5, y, -0.8, 0.156, n).escaped !== M.escapeHopsJulia(x + 0.5, y, -0.8, 0.156, n)) { orbJ = false; console.error('  orbit/band (J) disagree at', x.toFixed(2), y.toFixed(2)); }
+    // Colour by hops off = today's smooth colouring, unchanged.
+    if (String(M.pixelColour(mv, x, y, n, false)) !== String(M.colour(M.escape(x, y, n)))) smooth = false;
+  }
+  ok(bandM, 'banded colour of a pixel = colour(floor(hop count)) from brute force (Mandelbrot grid)');
+  ok(bandJ, 'banded colour = colour(floor(hop count)) from brute force (Julia: z0 = pixel, c fixed)');
+  ok(orbM, 'orbit escape hop (|z| > 2) and the band agree on a grid (Mandelbrot)');
+  ok(orbJ, 'orbit escape hop (|z| > 2) and the band agree on a grid (Julia)');
+  ok(smooth, 'Colour by hops off = smooth colouring, unchanged');
+  ok(seen.size > 20 && [...seen].every(Number.isInteger), 'bands are whole hop counts, many of them: ' + seen.size);
+  ok(String(M.pixelColour(mv, 0, 0, 500, true)) === String(M.colour(-1)) && String(M.pixelColour(mv, -1, 0, 500, true)) === String(M.colour(-1)), 'inside stays night when banded');
+  ok(M.escapeHops(1, 0, 50) === 3 && M.escapeHopsJulia(3, 0, 0, 0, 50) === 0, 'c = 1 passes |z| = 2 at hop 3 (0, 1, 2, 5: |2| is not past 2); a start past 2 is hop 0');
+  ok(M.escapeHops(0.251, 0, 90) === -1 && M.escapeHops(0.251, 0, 400) === 97, 'slow escapers are night until maxIter is big enough');
+  // Neighbouring bands differ: the strip reads as separate steps.
+  let distinct = true;
+  for (let n = 0; n < 36; n++) if (String(M.colour(n)) === String(M.colour(n + 1))) distinct = false;
+  ok(distinct, 'hops 0..36: every band has its own colour');
+  // Legend strip: covers one palette trip, shows the picked band, never past maxIter.
+  for (const [band, mi] of [[-1, 120], [0, 120], [7, 120], [30, 120], [90, 120], [119, 120], [500, 3000], [2999, 3000], [5, 20]]) {
+    const L = M.legend(band, mi);
+    ok(L.nMax <= mi && (band < 0 || band <= L.nMax) && L.nMax >= Math.min(36, mi) && L.ticks[0] === 0 && L.ticks.every((t) => t <= L.nMax) && L.ticks.length >= 3, `legend(${band}, ${mi}) = 0..${L.nMax}, ticks ${L.ticks.join(',')}`);
+  }
+  // URL: md=3 round-trips beside the rule state and the Julia state; bad md closes.
+  const jq = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
+  const url = M.mergeSearch('?f=t&n=7&d=1&ta=40', M.KEYS, M.ownQuery(jq, 3)), q = M.parseQuery(url), back = M.parseState(url);
+  ok(M.parseLadder(url) === 3 && q.f === 't' && q.n === '7' && q.d === '1' && q.ta === '40' && back.j === 1 && back.cx === -0.8 && near(back.y, -0.2, 1e-12), 'md=3 round-trips beside the rule state and the Julia state: ' + url);
+  ok(R.parseState(url).d === 1 && R.parseState(url).f === 't', 'the rule ladder (d) survives md=3');
+  const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=2')));
+  ok(M.parseLadder(url2) === 3 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=3 and Julia: ' + url2);
+  ok(M.ownQuery(M.HOME, 3) === '?md=3', 'md=3 alone at the whole set');
+  for (const bad of ['?md=4', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
 }
 
 // --- page wiring + public STATUS truth ----------------------------------------------
@@ -486,6 +539,12 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/over:\$\('orbit'\)/.test(html) && /ex\.setLadder\(/.test(html) && /ex\.hop\(/.test(html) && /onLadder:/.test(html), 'Go deeper, rung pills and One more hop are wired to mandel.js');
   ok(/data-cta="mandel-ladder"/.test(html), 'opening the explorer ladder is counted by the shared Dawn Analytics cta_click');
   ok(st && /Follow z hop/.test(st[1]) && /Why squaring spins/.test(st[1]) && /跟住 z 跳/.test(st[2]) && /點解平方會轉/.test(st[2]) && !/Next: the Mandelbrot explorer's ladder/.test(st[1]) && !/下一步：Mandelbrot 探索器嘅階梯/.test(st[2]), 'STATUS (EN + 繁中) names the shipped explorer rungs (Follow z hop + Why squaring spins), not as next');
+  // Rung 3: count the hops — its own panel, the palette strip, Colour by hops, wired to mandel.js.
+  for (const id of ['mRung3', 'mRung3Btn', 'mBandIntro', 'mBandSay', 'mBands', 'mBandTicks', 'mBandBtn']) ok(html.includes(`id="${id}"`), 'page has #' + id);
+  ok(/ex\.setLadder\(3\)/.test(html) && /ex\.setBanded\(/.test(html) && /M\.colour\(n\)/.test(html), 'rung 3 pill, Colour by hops and the strip are wired to mandel.js');
+  ok(/<div class="rung" id="mRung3" hidden>/.test(html) && /id="mBandBtn" aria-pressed="false"/.test(html), 'rung 3 starts hidden; Colour by hops starts off (smooth colours)');
+  ok(/\.bands canvas\{[^}]*height:44px/.test(html) && html.indexOf('id="mBandBtn"') > html.indexOf('<div class="rtools">', html.indexOf('id="mRung3"')), 'the strip is 44px tall; Colour by hops is a 44px rtools pill');
+  ok(st && /Count the hops/.test(st[1]) && /Colour by hops/.test(st[1]) && /數吓跳幾多下/.test(st[2]) && /按跳數上色/.test(st[2]) && !/Next: count the hops/i.test(st[1]) && !/下一步：數吓跳幾多下/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 3 (Count the hops + Colour by hops), not as next');
   // Every bilingual element carries both languages.
   const pairs = html.match(/data-en="[^"]*"/g).length, zhs = html.match(/data-zh="[^"]*"/g).length;
   ok(pairs === zhs, 'every data-en has a data-zh');
