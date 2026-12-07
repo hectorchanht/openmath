@@ -6,6 +6,9 @@
  *  - Zooming keeps the point under the finger / cursor still.
  *  - The URL is the state: ?x=&y=&z= round-trips; bad or missing values fall back to the whole set.
  *  - Zoom stops at MAX_ZOOM, where 64-bit numbers run out of digits, instead of showing mush.
+ * Julia mode (same formula, flipped): c is fixed, every pixel is the starting z. A view with
+ * j=1 carries its c as cx, cy; the URL adds ?j=1&cx=&cy=. Long-press (or "Julia here") on the
+ * Mandelbrot view opens the Julia set of that point. One renderer, one view maths, one URL for both.
  * Plain script, no build, no dependencies. Exposes window.OpenMathMandel and module.exports for tests.
  */
 (function (root) {
@@ -19,6 +22,10 @@
   var MAX_ZOOM = 1e12;
   var LIMIT_X = [-3, 2];
   var LIMIT_Y = [-2, 2];
+  // Every Julia set of a c in the Mandelbrot set lies inside |z| <= 2; JULIA_HOME frames that square.
+  var JULIA_HOME = { x: 0, y: 0, z: 0.62 };
+  var JULIA_LIMIT = [-2.5, 2.5];
+  var C_LIMIT = 2;  // |cx|, |cy| beyond 2 escape at once: nothing to see
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
@@ -38,6 +45,14 @@
   }
 
   function normalize(view) {
+    if (view.j) {
+      return {
+        x: clamp(view.x, JULIA_LIMIT[0], JULIA_LIMIT[1]),
+        y: clamp(view.y, JULIA_LIMIT[0], JULIA_LIMIT[1]),
+        z: clamp(view.z, MIN_ZOOM, MAX_ZOOM),
+        j: 1, cx: clamp(view.cx, -C_LIMIT, C_LIMIT), cy: clamp(view.cy, -C_LIMIT, C_LIMIT)
+      };
+    }
     return {
       x: clamp(view.x, LIMIT_X[0], LIMIT_X[1]),
       y: clamp(view.y, LIMIT_Y[0], LIMIT_Y[1]),
@@ -45,18 +60,37 @@
     };
   }
 
+  // Same mode (and same c) as view, new position.
+  function moved(view, x, y, z) {
+    return normalize(view.j ? { x: x, y: y, z: z, j: 1, cx: view.cx, cy: view.cy } : { x: x, y: y, z: z });
+  }
+
+  function homeOf(view) {
+    return view && view.j ? normalize({ x: JULIA_HOME.x, y: JULIA_HOME.y, z: JULIA_HOME.z, j: 1, cx: view.cx, cy: view.cy })
+      : { x: HOME.x, y: HOME.y, z: HOME.z };
+  }
+
+  // Enough digits for c that it lands on the same pixel at this zoom, and no more (clean links).
+  function cDigits(z) { return clamp(Math.ceil(Math.log10(Math.max(1, z))) + 6, 6, 17); }
+
+  // The Julia set of the Mandelbrot point under (px, py): whole Julia set, c rounded to pixel precision.
+  function juliaAt(view, px, py, w, h) {
+    var c = pxToComplex(view, px, py, w, h), d = cDigits(view.z);
+    return homeOf({ j: 1, cx: Number(c.re.toPrecision(d)), cy: Number(c.im.toPrecision(d)) });
+  }
+
   // Zoom by factor while the complex point under (px, py) stays under (px, py).
   function zoomAt(view, px, py, factor, w, h) {
     var z = clamp(view.z * factor, MIN_ZOOM, MAX_ZOOM);
     var anchor = pxToComplex(view, px, py, w, h);
     var u = unitsPerPx({ x: 0, y: 0, z: z }, w, h);
-    return normalize({ x: anchor.re - (px - w / 2) * u, y: anchor.im + (py - h / 2) * u, z: z });
+    return moved(view, anchor.re - (px - w / 2) * u, anchor.im + (py - h / 2) * u, z);
   }
 
   // Drag the picture by (dx, dy) CSS pixels.
   function pan(view, dx, dy, w, h) {
     var u = unitsPerPx(view, w, h);
-    return normalize({ x: view.x - dx * u, y: view.y + dy * u, z: view.z });
+    return moved(view, view.x - dx * u, view.y + dy * u, view.z);
   }
 
   // Deeper zooms need more steps before we can tell "inside" from "slow to escape".
@@ -80,6 +114,24 @@
     if (i >= maxIter) return -1;
     // Continuous colouring: fractional part from how far past the escape radius z landed.
     return i + 1 - Math.log(Math.log(Math.sqrt(x2 + y2))) / Math.LN2;
+  }
+
+  // Julia: c fixed, z starts at the pixel (zx, zy). Same escape radius and smooth count as escape().
+  function escapeJulia(zx, zy, cx, cy, maxIter) {
+    var x = zx, y = zy, x2 = x * x, y2 = y * y, i = 0;
+    while (i < maxIter && x2 + y2 <= 256) {
+      y = 2 * x * y + cy;
+      x = x2 - y2 + cx;
+      x2 = x * x; y2 = y * y;
+      i++;
+    }
+    if (i >= maxIter) return -1;
+    return i + 1 - Math.log(Math.log(Math.sqrt(x2 + y2))) / Math.LN2;
+  }
+
+  // One sampler for the renderer: the view's mode picks the formula's free variable.
+  function sample(view, re, im, maxIter) {
+    return view.j ? escapeJulia(re, im, view.cx, view.cy, maxIter) : escape(re, im, maxIter);
   }
 
   // Palette on the page's own night + amber: inside is the page background.
@@ -124,27 +176,39 @@
       q[k] = i < 0 ? '' : decodeURIComponent(kv.slice(i + 1));
     });
     var x = num(q.x), y = num(q.y), z = num(q.z);
-    if (!isFinite(x) || !isFinite(y) || !isFinite(z) || z <= 0) return { x: HOME.x, y: HOME.y, z: HOME.z };
+    var xyzOk = isFinite(x) && isFinite(y) && isFinite(z) && z > 0;
+    if (q.j === '1') {
+      var cx = num(q.cx), cy = num(q.cy);
+      if (!isFinite(cx) || !isFinite(cy)) return { x: HOME.x, y: HOME.y, z: HOME.z };
+      var jv = { j: 1, cx: cx, cy: cy };
+      return xyzOk ? normalize({ x: x, y: y, z: z, j: 1, cx: cx, cy: cy }) : homeOf(normalize(jv));
+    }
+    if (!xyzOk) return { x: HOME.x, y: HOME.y, z: HOME.z };
     return normalize({ x: x, y: y, z: z });
   }
 
   // Enough digits that a shared link lands on the same pixels at this depth.
   function serializeState(view) {
-    var digits = clamp(Math.ceil(Math.log10(Math.max(1, view.z))) + 6, 6, 17);
-    return '?x=' + Number(view.x.toPrecision(digits)) +
+    var digits = cDigits(view.z);
+    var xyz = 'x=' + Number(view.x.toPrecision(digits)) +
       '&y=' + Number(view.y.toPrecision(digits)) +
       '&z=' + Number(view.z.toPrecision(4));
+    if (!view.j) return '?' + xyz;
+    var jq = '?j=1&cx=' + view.cx + '&cy=' + view.cy;  // c kept exact: it is the picture's identity
+    return isHome(view) ? jq : jq + '&' + xyz;
   }
 
+  // At its mode's home framing (whole Mandelbrot set, or whole Julia set of its c).
   function isHome(view) {
-    return Math.abs(view.x - HOME.x) < 1e-12 && Math.abs(view.y - HOME.y) < 1e-12 && Math.abs(view.z - HOME.z) < 1e-9;
+    var h = view.j ? JULIA_HOME : HOME;
+    return Math.abs(view.x - h.x) < 1e-12 && Math.abs(view.y - h.y) < 1e-12 && Math.abs(view.z - h.z) < 1e-9;
   }
 
   var api = {
-    HOME: HOME, MIN_ZOOM: MIN_ZOOM, MAX_ZOOM: MAX_ZOOM,
+    HOME: HOME, JULIA_HOME: JULIA_HOME, MIN_ZOOM: MIN_ZOOM, MAX_ZOOM: MAX_ZOOM,
     unitsPerPx: unitsPerPx, pxToComplex: pxToComplex, complexToPx: complexToPx,
-    zoomAt: zoomAt, pan: pan, normalize: normalize,
-    maxIterFor: maxIterFor, escape: escape, colour: colour,
+    zoomAt: zoomAt, pan: pan, normalize: normalize, homeOf: homeOf, juliaAt: juliaAt,
+    maxIterFor: maxIterFor, escape: escape, escapeJulia: escapeJulia, sample: sample, colour: colour,
     parseState: parseState, serializeState: serializeState, isHome: isHome
   };
 
@@ -181,7 +245,7 @@
 
     // Progressive render: a coarse pass (8 px blocks) then full resolution, a few rows per frame.
     function render() {
-      var id = ++job;
+      var id = ++job, v = view;
       cancelAnimationFrame(raf);
       preview();
       var cw = canvas.width, ch = canvas.height;
@@ -198,7 +262,7 @@
         while (row < ch && performance.now() - t0 < 12) {
           var cy = im0 - (row + block / 2) * u;
           for (var col = 0; col < cw; col += block) {
-            var c = colour(escape(re0 + (col + block / 2) * u, cy, maxIter));
+            var c = colour(sample(v, re0 + (col + block / 2) * u, cy, maxIter));
             if (block === 1) {
               var o = (row * cw + col) * 4;
               data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255;
@@ -226,24 +290,41 @@
       raf = requestAnimationFrame(step);
     }
 
-    function set(next, settle) {
+    function urlFor(v) { return (!v.j && isHome(v) ? location.pathname : serializeState(v)) + location.hash; }
+
+    // push: a mode switch (Mandelbrot <-> Julia) is a new history entry, so Back returns.
+    function set(next, settle, push) {
+      var switched = !!next.j !== !!view.j || next.cx !== view.cx || next.cy !== view.cy;
+      if (switched) { shotView = null; stage.classList.remove('ready'); }  // old picture is a different set
+      if (!view.j && next.j) lastMandel = view;
       view = next;
       onView(view);
       if (settle) {
         render();
         clearTimeout(urlTimer);
-        urlTimer = setTimeout(function () {
-          var q = isHome(view) ? location.pathname : serializeState(view);
-          history.replaceState(null, '', q + location.hash);
-        }, 250);
+        if (push) history.pushState(null, '', urlFor(view));
+        else urlTimer = setTimeout(function () { history.replaceState(null, '', urlFor(view)); }, 250);
       } else {
         cancelAnimationFrame(raf); job++;
         preview();
       }
     }
 
-    // Pointers: one finger drags, two fingers pinch, a quick tap zooms in 2x where you tapped.
-    var pts = {}, gesture = null, settleTimer = 0;
+    // Mandelbrot -> the Julia set of the point under (px, py); Julia -> back to the Mandelbrot view.
+    var lastMandel = null;
+    function toggleJulia(px, py) {
+      if (view.j) {
+        var back = lastMandel || { x: HOME.x, y: HOME.y, z: HOME.z };
+        set(back, true, true);
+      } else {
+        set(juliaAt(view, px == null ? W / 2 : px, py == null ? H / 2 : py, W, H), true, true);
+      }
+    }
+
+    // Pointers: one finger drags, two fingers pinch, a quick tap zooms in 2x where you tapped,
+    // a long press (held still) on the Mandelbrot view opens the Julia set of that point.
+    var pts = {}, gesture = null, settleTimer = 0, pressTimer = 0;
+    var LONG_PRESS = 500;
     function local(e) { var r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
     function list() { return Object.keys(pts).map(function (k) { return pts[k]; }); }
 
@@ -253,7 +334,19 @@
       var p = list();
       gesture = { start: Date.now(), origin: pts[e.pointerId], moved: p.length > 1, pinch: p.length > 1 };
       if (p.length === 2) gesture.dist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+      clearTimeout(pressTimer);
+      if (p.length === 1 && !view.j && e.button === 0) {
+        var g = gesture, at = pts[e.pointerId];
+        pressTimer = setTimeout(function () {
+          if (gesture !== g || g.moved || g.pinch) return;
+          g.done = true;
+          if (navigator.vibrate) try { navigator.vibrate(12); } catch (err) {}
+          toggleJulia(at.x, at.y);
+        }, LONG_PRESS);
+      }
     });
+    // Long press must not open the browser's image menu / callout.
+    canvas.addEventListener('contextmenu', function (e) { e.preventDefault(); });
     canvas.addEventListener('pointermove', function (e) {
       if (!pts[e.pointerId] || !gesture) return;
       var before = list(), prev = pts[e.pointerId], now = local(e);
@@ -262,7 +355,7 @@
         if (!gesture.moved) {
           // A few pixels of finger wobble is still a tap.
           if (Math.hypot(now.x - gesture.origin.x, now.y - gesture.origin.y) < 6) { pts[e.pointerId] = prev; return; }
-          gesture.moved = true;
+          gesture.moved = true; clearTimeout(pressTimer);
         }
         set(pan(view, now.x - prev.x, now.y - prev.y, W, H), false);
       } else if (before.length === 2) {
@@ -280,7 +373,10 @@
       if (!pts[e.pointerId]) return;
       var p = pts[e.pointerId];
       delete pts[e.pointerId];
-      if (gesture && !gesture.moved && !gesture.pinch && Date.now() - gesture.start < 350 && !list().length) {
+      clearTimeout(pressTimer);
+      if (gesture && gesture.done) {
+        // the long press already opened the Julia set
+      } else if (gesture && !gesture.moved && !gesture.pinch && Date.now() - gesture.start < 350 && !list().length) {
         set(zoomAt(view, p.x, p.y, 2, W, H), true);
       } else if (!list().length) {
         set(view, true);
@@ -309,7 +405,8 @@
       else if (k === 'ArrowDown') v = pan(view, 0, -s, W, H);
       else if (k === '+' || k === '=') v = zoomAt(view, W / 2, H / 2, 2, W, H);
       else if (k === '-' || k === '_') v = zoomAt(view, W / 2, H / 2, 0.5, W, H);
-      else if (k === '0' || k === 'Home') v = { x: HOME.x, y: HOME.y, z: HOME.z };
+      else if (k === '0' || k === 'Home') v = homeOf(view);
+      else if (k === 'j' || k === 'J') { e.preventDefault(); toggleJulia(); return; }
       if (v) { e.preventDefault(); set(v, true); }
     });
 
@@ -326,7 +423,8 @@
     return {
       zoomIn: function () { set(zoomAt(view, W / 2, H / 2, 2, W, H), true); },
       zoomOut: function () { set(zoomAt(view, W / 2, H / 2, 0.5, W, H), true); },
-      home: function () { set({ x: HOME.x, y: HOME.y, z: HOME.z }, true); },
+      home: function () { set(homeOf(view), true); },
+      julia: function () { toggleJulia(); },
       view: function () { return view; }
     };
   }
