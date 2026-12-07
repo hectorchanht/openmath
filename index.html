@@ -62,9 +62,16 @@ ol li{margin:8px 0}
 .hint .f{color:#f5a623;font-weight:700;white-space:nowrap}
 .rule h2{margin-top:52px}
 .seg{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
-.seg button,.steps button{display:inline-flex;align-items:center;gap:6px;min-width:44px;height:44px;padding:0 16px;border-radius:999px;border:1px solid #34343e;background:#1a1a22;color:#f2f0ea;font:inherit;font-size:15px;cursor:pointer;justify-content:center;touch-action:manipulation}
-.seg button:hover,.steps button:hover{border-color:#f5a623;color:#f5a623}
+.seg button,.steps button,.tctl button{display:inline-flex;align-items:center;gap:6px;min-width:44px;height:44px;padding:0 16px;border-radius:999px;border:1px solid #34343e;background:#1a1a22;color:#f2f0ea;font:inherit;font-size:15px;cursor:pointer;justify-content:center;touch-action:manipulation}
+.seg button:hover,.steps button:hover,.tctl button:hover{border-color:#f5a623;color:#f5a623}
 .seg button[aria-pressed="true"]{background:#f5a623;border-color:#f5a623;color:#0b0b10;font-weight:700}
+.tctl{display:grid;gap:6px;margin:12px 0 0}
+.tctl[hidden]{display:none}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 4px}
+.presets button[aria-pressed="true"]{border-color:#f5a623;color:#f5a623;font-weight:700}
+.knob{display:grid;grid-template-columns:4.8em minmax(0,1fr) 3.4em;align-items:center;gap:10px;color:#d8d5cc;font-size:15px}
+.knob input{width:100%;min-width:0;height:44px;margin:0;accent-color:#f5a623;cursor:pointer}
+.knob output{color:#f5a623;font-weight:700;font-variant-numeric:tabular-nums;text-align:right}
 .steps{display:flex;align-items:center;gap:10px;margin:12px 0 0}
 .steps input{flex:1;min-width:0;height:44px;margin:0;accent-color:#f5a623;cursor:pointer}
 .steps .more{border-color:#f5a623;color:#f5a623;font-weight:700;white-space:nowrap}
@@ -98,6 +105,8 @@ ol li{margin:8px 0}
 <div class="seg" role="group" aria-label="Shape">
 <button type="button" id="shapeS" aria-pressed="true" data-en="Sierpinski triangle" data-zh="Sierpinski 三角形">Sierpinski triangle</button>
 <button type="button" id="shapeK" aria-pressed="false" data-en="Koch snowflake" data-zh="Koch 雪花">Koch snowflake</button>
+<button type="button" id="shapeT" aria-pressed="false" data-en="Branching tree" data-zh="分叉樹">Branching tree</button>
+<button type="button" id="shapeB" aria-pressed="false" data-en="Fern" data-zh="蕨">Fern</button>
 </div>
 <div class="stage" id="rstage" aria-busy="true">
 <canvas id="rule" tabindex="0" role="img" aria-label="Sierpinski triangle, step 3. Drag to move, pinch or scroll to zoom, tap to zoom in. Keyboard: arrow keys move, plus and minus zoom, 0 shows the whole shape, N adds a step, B goes back a step."></canvas>
@@ -113,10 +122,20 @@ ol li{margin:8px 0}
 <input type="range" id="rSlider" min="0" max="8" step="1" value="3" aria-label="Step">
 <button type="button" id="rMore" class="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span id="rMoreLbl" data-en="One more step" data-zh="再嚟一步">One more step</span></button>
 </div>
-<p class="hint"><span id="rRule" data-en="Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing." data-zh="每個三角形都挖走中間嗰塊，然後重複。每一步四塊留三塊：三角形越嚟越多，黃色就越嚟越少，少到近乎冇。">Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing.</span> <span data-en="Zoom into any corner: it holds a smaller copy of the whole." data-zh="Zoom 入任何一個角：入面都有個細啲嘅成個形狀。">Zoom into any corner: it holds a smaller copy of the whole.</span></p>
+<div class="tctl" id="tctl" hidden>
+<div class="presets" role="group" aria-label="Grow it like">
+<button type="button" data-a="25" data-r="0.7" aria-pressed="true" data-en="Tree" data-zh="樹">Tree</button>
+<button type="button" data-a="38" data-r="0.77" aria-pressed="false" data-en="Broccoli" data-zh="西蘭花">Broccoli</button>
+<button type="button" data-a="14" data-r="0.62" aria-pressed="false" data-en="Lightning" data-zh="閃電">Lightning</button>
+<button type="button" data-a="55" data-r="0.66" aria-pressed="false" data-en="River delta" data-zh="河口三角洲">River delta</button>
+</div>
+<div class="knob"><span data-en="Bend" data-zh="彎度">Bend</span><input type="range" id="tAngle" min="0" max="90" step="1" value="25" aria-label="Bend: degrees each new branch turns"><output id="tAngleOut" for="tAngle">25°</output></div>
+<div class="knob"><span data-en="Shrink" data-zh="縮細">Shrink</span><input type="range" id="tRatio" min="0.45" max="0.8" step="0.01" value="0.7" aria-label="Shrink: each new branch's length compared with its parent"><output id="tRatioOut" for="tRatio">0.70×</output></div>
+</div>
+<p class="hint"><span id="rRule" data-en="Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing." data-zh="每個三角形都挖走中間嗰塊，然後重複。每一步四塊留三塊：三角形越嚟越多，黃色就越嚟越少，少到近乎冇。">Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing.</span> <span id="rZoom" data-en="Zoom into any corner: it holds a smaller copy of the whole." data-zh="Zoom 入任何一個角：入面都有個細啲嘅成個形狀。">Zoom into any corner: it holds a smaller copy of the whole.</span></p>
 </section>
 <p class="sub" data-en="So simple that anyone can understand it — a 3-year-old can learn math and love it. Wonder first; the formula arrives as the seed, never as a gate." data-zh="簡單到任何人都明 — 3 歲小朋友都學得識數學，仲會鍾意佢。先好奇、先生趣；公式係種子，唔係閘門。">So simple that anyone can understand it — a 3-year-old can learn math and love it. Wonder first; the formula arrives as the seed, never as a gate.</p>
-<span class="status" id="status" data-en="Status: Three exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), and the Sierpinski triangle + Koch snowflake (one rule, repeated, step by step). Next: nature's fractals." data-zh="狀態：三件展品已上線 — Mandelbrot 探索器、Julia 集合（長撳任何一點），同埋 Sierpinski 三角形同 Koch 雪花（一條規則，一步一步重複）。下一步：大自然嘅分形。">Status: Three exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), and the Sierpinski triangle + Koch snowflake (one rule, repeated, step by step). Next: nature's fractals.</span>
+<span class="status" id="status" data-en="Status: Four exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), the Sierpinski triangle + Koch snowflake, and nature's fractals: a branching tree you can bend into broccoli, lightning or a river delta, and Barnsley's fern (one rule, repeated, step by step). Next: the depth ladder — each toy's maths, one rung deeper." data-zh="狀態：四件展品已上線 — Mandelbrot 探索器、Julia 集合（長撳任何一點）、Sierpinski 三角形同 Koch 雪花，同埋大自然嘅分形：一棵可以彎成西蘭花、閃電或者河口三角洲嘅分叉樹，同 Barnsley 蕨（一條規則，一步一步重複）。下一步：深度階梯 — 每件玩具背後嘅數學，一級一級深入。">Status: Four exhibits live — the Mandelbrot explorer, Julia sets (long-press any point), the Sierpinski triangle + Koch snowflake, and nature's fractals: a branching tree you can bend into broccoli, lightning or a river delta, and Barnsley's fern (one rule, repeated, step by step). Next: the depth ladder — each toy's maths, one rung deeper.</span>
 
 <h2 data-en="What it is" data-zh="呢個係乜">What it is</h2>
 <p data-en="OpenMath is discovery-first and literally infinite. Its flagship exhibit is a real interactive Mandelbrot explorer: the whole set on open, tap or drag to zoom forever — every zoom is a new world that was always inside one formula, z → z² + c, again and again. Every concept enters as a toy you can touch — Mandelbrot, Julia sets, Sierpinski, Koch snowflake, nature's fractals — and the depth ladder carries each learner, ages 3 to 90, as far as they want. Its founding shape is Dawn's own: Qin Shi Huang standardised the script and the axle width — one standardised seed, then let it branch infinitely. Math was never hard; it was taught backwards." data-zh="OpenMath 係探索先行，而且真係無限。旗艦展品係一個真正互動嘅 Mandelbrot 探索器：一開就係成個集合，撳住拖住無限 zoom — 每一次 zoom 都係一個新世界，一直都喺一條公式入邊：z → z² + c，不斷重複。每個概念都先以一件摸得到嘅玩具入場 — Mandelbrot、Julia 集合、Sierpinski、Koch 雪花、大自然嘅分形 — 深度階梯帶住 3 歲到 90 歲嘅學習者行到佢想去嘅地方。佢嘅創派形狀就係 Dawn 本身：秦始皇書同文、車同軌 — 一粒標準化嘅種子，然後無限分叉。數學從來唔難，只係教錯咗次序。">OpenMath is discovery-first and literally infinite. Its flagship exhibit is a real interactive Mandelbrot explorer: the whole set on open, tap or drag to zoom forever — every zoom is a new world that was always inside one formula, z → z² + c, again and again. Every concept enters as a toy you can touch — Mandelbrot, Julia sets, Sierpinski, Koch snowflake, nature's fractals — and the depth ladder carries each learner, ages 3 to 90, as far as they want. Its founding shape is Dawn's own: Qin Shi Huang standardised the script and the axle width — one standardised seed, then let it branch infinitely. Math was never hard; it was taught backwards.</p>
@@ -141,20 +160,32 @@ $('zIn').addEventListener('click',ex.zoomIn);$('zOut').addEventListener('click',
 </script>
 <script src="/rule.js"></script>
 <script>
-(function(){var R=window.OpenMathRule,$=function(i){return document.getElementById(i)},cv=$('rule'),sl=$('rSlider'),st=$('rStep'),ct=$('rCount'),ml=$('rMoreLbl'),ru=$('rRule'),sS=$('shapeS'),sK=$('shapeK');
+(function(){var R=window.OpenMathRule,$=function(i){return document.getElementById(i)},cv=$('rule'),sl=$('rSlider'),st=$('rStep'),ct=$('rCount'),ml=$('rMoreLbl'),ru=$('rRule'),rz=$('rZoom'),tc=$('tctl'),ta=$('tAngle'),tr=$('tRatio'),tao=$('tAngleOut'),tro=$('tRatioOut');
+var SB={s:$('shapeS'),k:$('shapeK'),t:$('shapeT'),b:$('shapeB')},PR=[].slice.call(tc.querySelectorAll('[data-a]'));
 function put(el,en,zh){el.dataset.en=en;el.dataset.zh=zh;el.textContent=window.__zh?zh:en;}
 var RULE={s:['Cut the middle out of every triangle. Repeat. Each step keeps 3 of every 4 pieces: the triangles multiply forever while the amber shrinks toward nothing.','每個三角形都挖走中間嗰塊，然後重複。每一步四塊留三塊：三角形越嚟越多，黃色就越嚟越少，少到近乎冇。'],
-k:['Swap the middle third of every edge for a bump. Repeat. The edge grows 4/3 longer every step, forever, yet the snowflake never covers more than 8/5 of the first triangle.','每條邊中間嗰三分一換成一個尖角，然後重複。每一步條邊長 4/3 倍，永遠咁長落去，但雪花永遠唔會大過第一個三角形嘅 8/5。']};
-var rx=R.mount({canvas:cv,stage:$('rstage'),onView:function(v){var k=v.f==='k',c=R.count(v.f,v.n).toLocaleString('en'),max=R.SHAPES[v.f].maxN,zm=v.z===1?'':' · '+(v.z<10?v.z.toFixed(1).replace(/\.0$/,''):Math.round(v.z).toLocaleString('en'))+'×';
-put(st,'Step '+v.n,'第 '+v.n+' 步');put(ct,(k?c+' edges':c+' triangles')+zm,(k?c+' 條邊':c+' 個三角形')+zm);
+k:['Swap the middle third of every edge for a bump. Repeat. The edge grows 4/3 longer every step, forever, yet the snowflake never covers more than 8/5 of the first triangle.','每條邊中間嗰三分一換成一個尖角，然後重複。每一步條邊長 4/3 倍，永遠咁長落去，但雪花永遠唔會大過第一個三角形嘅 8/5。'],
+t:['Every branch grows two smaller branches, bent apart. Repeat. Each step doubles the new twigs — step n has 2ⁿ⁺¹ − 1 branches. Bend it wide for broccoli or a river delta, narrow for lightning.','每條枝都生出兩條細啲嘅枝，向兩邊彎開，然後重複。每一步新枝多一倍 — 第 n 步有 2ⁿ⁺¹ − 1 條枝。彎闊啲似西蘭花或者河口三角洲，彎窄啲似閃電。'],
+b:['Four rules and one dot: pick a rule at random — mostly “shrink a little and lean” — move the dot, repeat. Every dot lands on the same fern; each step adds 3 dots for every 1 already there.','四條規則、一粒點：隨機揀一條規則 — 多數係「縮細少少再側少少」— 郁一郁粒點，然後重複。每粒點都落喺同一棵蕨上面；每一步多三倍嘅點。']};
+var ZOOM={s:['Zoom into any corner: it holds a smaller copy of the whole.','Zoom 入任何一個角：入面都有個細啲嘅成個形狀。'],k:['Zoom into any corner: it holds a smaller copy of the whole.','Zoom 入任何一個角：入面都有個細啲嘅成個形狀。'],
+t:['Zoom into any twig: it is the whole tree again, only smaller.','Zoom 入任何一條枝：佢又係成棵樹，只係細啲。'],b:['Zoom into any leaf: it is a whole fern, only smaller.','Zoom 入任何一塊葉：佢就係一棵細啲嘅蕨。']};
+var NAME={s:['Sierpinski triangle','triangles','個三角形'],k:['Koch snowflake','edges','條邊'],t:['Branching tree','branches','條枝'],b:['Barnsley fern','dots','粒點']};
+var rx=R.mount({canvas:cv,stage:$('rstage'),onView:function(v){var nm=NAME[v.f],c=R.count(v.f,v.n).toLocaleString('en'),max=R.SHAPES[v.f].maxN,zm=v.z===1?'':' · '+(v.z<10?v.z.toFixed(1).replace(/\.0$/,''):Math.round(v.z).toLocaleString('en'))+'×';
+put(st,'Step '+v.n,'第 '+v.n+' 步');put(ct,c+' '+nm[1]+zm,c+' '+nm[2]+zm);
 sl.max=max;sl.value=v.n;sl.setAttribute('aria-valuetext','Step '+v.n+' of '+max);
-put(ml,v.n>=max?'Start again':'One more step',v.n>=max?'由頭嚟過':'再嚟一步');put(ru,RULE[v.f][0],RULE[v.f][1]);
-sS.setAttribute('aria-pressed',String(!k));sK.setAttribute('aria-pressed',String(k));
-cv.setAttribute('aria-label',(k?'Koch snowflake':'Sierpinski triangle')+', step '+v.n+', '+(k?c+' edges':c+' triangles')+'. Drag to move, pinch or scroll to zoom, tap to zoom in. Keyboard: arrow keys move, plus and minus zoom, 0 shows the whole shape, N adds a step, B goes back a step.');}});
+put(ml,v.n>=max?'Start again':'One more step',v.n>=max?'由頭嚟過':'再嚟一步');put(ru,RULE[v.f][0],RULE[v.f][1]);put(rz,ZOOM[v.f][0],ZOOM[v.f][1]);
+for(var f in SB)SB[f].setAttribute('aria-pressed',String(f===v.f));
+tc.hidden=v.f!=='t';ta.value=v.a;tr.value=v.r;tao.textContent=v.a+'°';tro.textContent=v.r.toFixed(2)+'×';
+ta.setAttribute('aria-valuetext',v.a+' degrees');tr.setAttribute('aria-valuetext',v.r.toFixed(2)+' times as long');
+PR.forEach(function(b){b.setAttribute('aria-pressed',String(+b.dataset.a===v.a&&+b.dataset.r===v.r));});
+cv.setAttribute('aria-label',nm[0]+', step '+v.n+', '+c+' '+nm[1]+(v.f==='t'?', bend '+v.a+' degrees, shrink '+v.r.toFixed(2):'')+'. Drag to move, pinch or scroll to zoom, tap to zoom in. Keyboard: arrow keys move, plus and minus zoom, 0 shows the whole shape, N adds a step, B goes back a step.');}});
 $('rIn').addEventListener('click',rx.zoomIn);$('rOut').addEventListener('click',rx.zoomOut);$('rHome').addEventListener('click',rx.home);
 $('rMore').addEventListener('click',rx.more);$('rLess').addEventListener('click',rx.less);
 sl.addEventListener('input',function(){rx.setStep(+sl.value);});
-sS.addEventListener('click',function(){rx.setShape('s');});sK.addEventListener('click',function(){rx.setShape('k');});})();
+SB.s.addEventListener('click',function(){rx.setShape('s');});SB.k.addEventListener('click',function(){rx.setShape('k');});
+SB.t.addEventListener('click',function(){rx.setShape('t');});SB.b.addEventListener('click',function(){rx.setShape('b');});
+ta.addEventListener('input',function(){rx.setTree(+ta.value,+tr.value);});tr.addEventListener('input',function(){rx.setTree(+ta.value,+tr.value);});
+PR.forEach(function(b){b.addEventListener('click',function(){rx.setTree(+b.dataset.a,+b.dataset.r);});});})();
 </script>
 <script>
 let zh=false;const b=document.getElementById('langBtn');

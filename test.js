@@ -1,5 +1,5 @@
 // OpenMath tests — `node test.js`. Fails (exit 1) if the explorer's seams break:
-// the math (Mandelbrot + Julia + Sierpinski + Koch), the no-stretch view, zoom anchoring, URL = state, and the page wiring + STATUS truth.
+// the math (Mandelbrot + Julia + Sierpinski + Koch + tree + fern), the no-stretch view, zoom anchoring, URL = state, and the page wiring + STATUS truth.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -229,6 +229,115 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   }
 }
 
+// --- Nature's fractals: the branching tree + Barnsley's fern ----------------------
+{
+  const T = R.TREE;
+  for (const [a, r] of [[T.a, T.r], [35, 0.75], [12, 0.62], [50, 0.68], [0, 0.5], [90, 0.8]]) {
+    for (let n = 0; n <= R.SHAPES.t.maxN; n++) {
+      const lv = R.tree(n, a, r), all = lv.reduce((s, l) => s + l.length / 4, 0);
+      ok(lv.length === n + 1 && all === Math.pow(2, n + 1) - 1 && R.count('t', n) === all, `tree a=${a} r=${r} step ${n} has 2^${n + 1} - 1 = ${Math.pow(2, n + 1) - 1} branches`);
+      let lenOk = true, total = 0;
+      lv.forEach((l, k) => {
+        if (l.length / 4 !== Math.pow(2, k)) lenOk = false;
+        for (let i = 0; i < l.length; i += 4) {
+          const len = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]);
+          total += len;
+          if (!near(len, Math.pow(r, k), 1e-9)) lenOk = false;
+        }
+      });
+      ok(lenOk, `tree a=${a} r=${r} step ${n}: level k has 2^k branches, each r^k long (shrinks by ${r} per level)`);
+      ok(near(total, R.treeLength(n, r), 1e-9) && near(total, Array.from({ length: n + 1 }, (_, k) => Math.pow(2 * r, k)).reduce((s, x) => s + x, 0), 1e-9), `tree a=${a} r=${r} step ${n}: total length = 1 + 2r + ... + (2r)^${n}`);
+    }
+    // Each child starts at its parent's end, turned by exactly +a / -a.
+    const lv = R.tree(4, a, r);
+    let attach = true;
+    for (let k = 1; k < lv.length; k++) for (let i = 0; i < lv[k].length; i += 4) {
+      const p = lv[k - 1], j = Math.floor(i / 8) * 4, c = lv[k];
+      const pa = Math.atan2(p[j + 3] - p[j + 1], p[j + 2] - p[j]), ca = Math.atan2(c[i + 3] - c[i + 1], c[i + 2] - c[i]);
+      let turn = (ca - pa) * 180 / Math.PI; turn = ((turn + 540) % 360) - 180;
+      if (!near(c[i], p[j + 2], 1e-12) || !near(c[i + 1], p[j + 3], 1e-12) || !near(Math.abs(turn), a, 1e-9)) attach = false;
+    }
+    ok(attach, `tree a=${a} r=${r}: every child grows from its parent's tip, turned by ${a} degrees`);
+    // Whole tree (its last step) fits on open at any width, no stretch; stepping never rescales it.
+    const fit = R.treeFit(a, r), full = [].concat(...R.tree(R.SHAPES.t.maxN, a, r));
+    for (const [w, h] of [[296, 370], [320, 400], [390, 488], [1440, 900]]) {
+      const v = R.homeOf({ f: 't', n: 5, a, r }), tl = R.pxToPoint(v, 0, 0, w, h), br = R.pxToPoint(v, w, h, w, h);
+      let fits = true;
+      for (let i = 0; i < full.length; i += 2) {
+        const x = (full[i] - fit.cx) * fit.s, y = (full[i + 1] - fit.cy) * fit.s;
+        if (!(x > tl.re && x < br.re && y < tl.im && y > br.im)) fits = false;
+      }
+      ok(fits && near((br.re - tl.re) / w, (tl.im - br.im) / h, 1e-12), `whole tree a=${a} r=${r} fits at ${w}x${h}, no stretch`);
+    }
+  }
+  // Self-similarity: the left subtree of step n is step n-1, scaled by r and turned by a, from the trunk tip.
+  {
+    const a = 30, r = 0.7, rad = a * Math.PI / 180, big = R.tree(5, a, r), small = R.tree(4, a, r);
+    const cos = Math.cos(rad), sin = Math.sin(rad);
+    const map = (x, y) => [0 + r * (x * cos - y * sin), 1 + r * (x * sin + y * cos)];
+    const have = new Set([].concat(...big.slice(1).map(l => { const o = []; for (let i = 0; i < l.length; i += 4) o.push([l[i], l[i + 1], l[i + 2], l[i + 3]].map(v => v.toFixed(9)).join()); return o; })));
+    let sim = true;
+    small.forEach(l => { for (let i = 0; i < l.length; i += 4) { const p = map(l[i], l[i + 1]), q = map(l[i + 2], l[i + 3]); if (!have.has([p[0], p[1], q[0], q[1]].map(v => v.toFixed(9)).join())) sim = false; } });
+    ok(sim, 'tree: each side branch is the whole tree one step smaller (self-similar)');
+  }
+  // Fern: four rules, probabilities sum to 1, every dot inside the known box, seeded + growing.
+  ok(R.FERN.length === 4 && near(R.FERN.reduce((s, m) => s + m.p, 0), 1, 1e-12), 'fern: four rules, weights sum to 1');
+  {
+    const [x0, y0, x1, y1] = R.FERN_BOX;
+    let inBox = true, grows = true, prev = null;
+    for (let n = 0; n <= R.SHAPES.b.maxN; n++) {
+      const p = R.fern(n);
+      ok(p.length === 2 * 10 * Math.pow(4, n) && R.count('b', n) === p.length / 2, `fern step ${n} has 10*4^${n} = ${10 * Math.pow(4, n)} dots`);
+      for (let i = 0; i < p.length; i += 2) if (!(p[i] > x0 && p[i] < x1 && p[i + 1] >= y0 && p[i + 1] < y1)) { inBox = false; }
+      if (prev && !prev.every((v, i) => v === p[i])) grows = false;
+      prev = Array.from(p);
+    }
+    ok(inBox, 'fern: every dot stays inside the known box -2.1820 < x < 2.6558, 0 <= y < 9.9983');
+    ok(grows, 'fern: step n is the start of step n+1 (one more step only adds dots)');
+    const b = R.bbox(R.fern(R.SHAPES.b.maxN));
+    ok(b[0] < -2.1 && b[2] > 2.55 && b[3] > 9.9, 'fern: the last step reaches out to the edges of its box (the whole fern is drawn)');
+    // Self-similarity: the "smaller fern" rule maps the fern into itself — its image of the dots lands on dots.
+    const pts = R.fern(6), m = R.FERN[1], grid = new Set(), cell = 0.05, key = (x, y) => Math.round(x / cell) + ',' + Math.round(y / cell);
+    for (let i = 0; i < pts.length; i += 2) grid.add(key(pts[i], pts[i + 1]));
+    let hit = 0, tot = 0;
+    for (let i = 0; i < pts.length; i += 2 * 37) { tot++; if (grid.has(key(m.a * pts[i] + m.b * pts[i + 1] + m.e, m.c * pts[i] + m.d * pts[i + 1] + m.f))) hit++; }
+    ok(hit / tot > 0.97, `fern: the whole fern, shrunk and leaned, lands on the fern (${(100 * hit / tot).toFixed(1)}%)`);
+    for (const [w, h] of [[296, 370], [390, 488], [1440, 900]]) {
+      const v = R.homeOf({ f: 'b', n: 4 }), tl = R.pxToPoint(v, 0, 0, w, h), br = R.pxToPoint(v, w, h, w, h), F = R.FERN_FIT;
+      const c = [[x0, y0], [x1, y1]].map(([x, y]) => [(x - F.cx) * F.s, (y - F.cy) * F.s]);
+      ok(c.every(([x, y]) => x > tl.re && x < br.re && y < tl.im && y > br.im) && near((br.re - tl.re) / w, (tl.im - br.im) / h, 1e-12), `whole fern fits at ${w}x${h}, no stretch`);
+    }
+  }
+  // URL = state for f=t / f=b and the tree knobs ta, tr.
+  {
+    const t = R.parseState('?f=t&n=7');
+    ok(t.f === 't' && t.n === 7 && t.a === R.TREE.a && t.r === R.TREE.r && R.isHome(t) && R.serializeState(t) === '?f=t&n=7', 'tree home URL with default knobs round-trips: ?f=t&n=7');
+    const b = R.parseState('?f=b&n=6');
+    ok(b.f === 'b' && b.n === 6 && R.serializeState(b) === '?f=b&n=6', 'fern URL round-trips: ?f=b&n=6');
+    for (const v of [{ f: 't', n: 9, a: 40, r: 0.75, x: 0.2, y: -0.3, z: 12.5 }, { f: 't', n: 12, a: 0, r: 0.45, x: 0, y: 0, z: 1 }, { f: 't', n: 0, a: 90, r: 0.8, x: -1.2, y: 1.1, z: 640 }, { f: 'b', n: 7, x: 0.4, y: -0.6, z: 30 }]) {
+      const s = R.serializeState(R.normalize(v)), back = R.parseState(s), u = R.unitsPerPx(v, 390, 488);
+      ok(back.f === v.f && back.n === v.n && (v.f !== 't' || (back.a === v.a && back.r === v.r)) && near(back.x, v.x, u / 4) && near(back.y, v.y, u / 4) && near(back.z, v.z, v.z * 1e-3), `rule URL round-trips: ${v.f} step ${v.n}${v.f === 't' ? ` a=${v.a} r=${v.r}` : ''} z=${v.z} (${s})`);
+    }
+    ok(R.serializeState(R.normalize({ f: 'k', n: 2, a: 40, r: 0.5, x: 0, y: 0, z: 1 })).indexOf('ta=') < 0, 'tree knobs are written only for the tree');
+    for (const bad of ['?f=t&n=3&ta=abc', '?f=t&n=3&ta=-5', '?f=t&n=3&ta=<b>', '?f=t&n=3&tr=x', '?f=t&n=3&tr=Infinity']) {
+      const s = R.parseState(bad);
+      ok(s.f === 't' && s.n === 3 && Number.isInteger(s.a) && s.a >= R.TREE.minA && s.a <= R.TREE.maxA && s.r >= R.TREE.minR && s.r <= R.TREE.maxR, 'bad tree knobs fall back inside range: ' + bad);
+    }
+    const big = R.parseState('?f=t&n=99&ta=99&tr=5');
+    ok(big.n === R.SHAPES.t.maxN && big.a === R.TREE.maxA && big.r === R.TREE.maxR, 'out-of-range tree query is clamped');
+    // One URL: Mandelbrot + Julia state beside the tree, each exhibit rewrites only its own keys.
+    const tv = R.normalize({ f: 't', n: 8, a: 35, r: 0.75, x: 0.1, y: 0.2, z: 4 });
+    const url = M.mergeSearch('?x=-0.5&y=0.1&z=8&j=1&cx=-0.8&cy=0.156&f=k&n=2&fx=0.3&fy=0&fz=3', R.KEYS, R.serializeState(tv));
+    const mm = M.parseState(url), rr = R.parseState(url);
+    ok(mm.j === 1 && mm.cx === -0.8 && mm.z === 8 && rr.f === 't' && rr.n === 8 && rr.a === 35 && rr.r === 0.75 && near(rr.z, 4, 1e-9), 'tree state lives beside Mandelbrot/Julia state in one URL: ' + url);
+    const back = M.mergeSearch(url, M.KEYS, M.serializeState({ x: -1, y: 0, z: 2 }));
+    ok(R.parseState(back).a === 35 && R.parseState(back).f === 't' && M.parseState(back).z === 2, 'moving the Mandelbrot view keeps the tree knobs: ' + back);
+    // Changing shape or step keeps the tree knobs; zoom and pan keep them too.
+    const z = R.zoomAt(tv, 10, 10, 3, 390, 488);
+    ok(z.a === 35 && z.r === 0.75 && z.f === 't' && z.n === 8 && R.withView(tv, { f: 's' }).a === 35, 'zoom, pan and shape changes keep the tree knobs');
+  }
+}
+
 // --- page wiring + public STATUS truth ----------------------------------------------
 {
   const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
@@ -243,12 +352,17 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(st && /Mandelbrot/.test(st[1]) && /Mandelbrot/.test(st[2]), 'STATUS (EN + 繁中) names the shipped exhibit');
   ok(st && /Julia/.test(st[1]) && /Julia/.test(st[2]) && !/Next: Julia/.test(st[1]) && !/下一步：Julia/.test(st[2]), 'STATUS (EN + 繁中) names Julia sets as shipped, not next');
   ok(st && /Sierpinski/.test(st[1]) && /Sierpinski/.test(st[2]) && /Koch/.test(st[1]) && /Koch/.test(st[2]) && !/Next: Sierpinski/.test(st[1]) && !/下一步：Sierpinski/.test(st[2]), 'STATUS (EN + 繁中) names Sierpinski + Koch as shipped, not next');
-  ok(st && /Next: nature/.test(st[1]) && /下一步：大自然/.test(st[2]), 'STATUS (EN + 繁中) names the next step: nature\'s fractals');
+  ok(st && /tree/.test(st[1]) && /fern/.test(st[1]) && /樹/.test(st[2]) && /蕨/.test(st[2]) && !/Next: nature/.test(st[1]) && !/下一步：大自然/.test(st[2]), 'STATUS (EN + 繁中) names nature\'s fractals (tree + fern) as shipped, not next');
+  ok(st && /Four exhibits live/.test(st[1]) && /四件展品已上線/.test(st[2]) && /Next: /.test(st[1]) && /下一步：/.test(st[2]), 'STATUS (EN + 繁中) counts four exhibits and names a next step');
+  for (const id of ['shapeT', 'shapeB', 'tctl', 'tAngle', 'tRatio', 'tAngleOut', 'tRatioOut']) ok(html.includes(`id="${id}"`), 'page has #' + id);
+  ok(/rx\.setShape\('t'\)/.test(html) && /rx\.setShape\('b'\)/.test(html) && /rx\.setTree\(/.test(html), 'tree / fern buttons and the bend + shrink controls are wired');
+  ok(/data-a="\d+" data-r="0\.\d+"/.test(html), 'tree presets (broccoli, lightning, river delta) carry their angle + shrink');
+  ok(/\.seg button,\.steps button,\.tctl button\{[^}]*height:44px/.test(html) && /\.knob input\{[^}]*height:44px/.test(html), 'tree controls (presets + sliders) are 44px touch targets');
   ok(/<canvas id="rule"[^>]*tabindex="0"/.test(html), 'page has the keyboard-focusable rule canvas');
   ok(/<script src="\/rule\.js"><\/script>/.test(html) && html.indexOf('src="/mandel.js"') < html.indexOf('src="/rule.js"') && html.indexOf('src="/rule.js"') < html.indexOf('R.mount('), 'rule.js loads after mandel.js and before it is mounted');
   for (const id of ['rstage', 'shapeS', 'shapeK', 'rSlider', 'rMore', 'rLess', 'rIn', 'rOut', 'rHome', 'rStep', 'rCount', 'rRule']) ok(html.includes(`id="${id}"`), 'page has #' + id);
   ok(/rx\.more\b/.test(html) && /rx\.setStep\(/.test(html) && /rx\.setShape\('k'\)/.test(html), 'step button, slider and shape toggle are wired');
-  ok(/\.seg button,\.steps button\{[^}]*height:44px/.test(html), 'rule controls are 44px touch targets');
+  ok(/\.seg button,\.steps button(,\.tctl button)?\{[^}]*height:44px/.test(html), 'rule controls are 44px touch targets');
   ok(html.includes('id="juliaBtn"') && /ex\.julia\b/.test(html), 'page has the "Julia here" button wired to the explorer');
   ok(html.includes('id="aim"') && html.includes('id="juliaNote"'), 'page has the centre cross and the Julia explainer');
   ok(/-webkit-touch-callout:none/.test(html), 'long-press does not open the browser callout');
