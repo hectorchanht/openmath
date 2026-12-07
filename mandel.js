@@ -372,13 +372,68 @@
     return null;
   }
 
-  // The ladder's URL key: md=1..5 (rung open), absent when closed. Not d (rule.js owns d).
-  var RUNGS = 5;
+  // Rung 6 (bulbs in between, Farey addition on the heart). Two heart bulbs p/q and r/s are neighbours
+  // when |p·s − q·r| = 1 (1/2 and 1/3, 2/5 and 1/3, …). Between neighbours the biggest bulb is their
+  // mediant (p+r)/(q+s): add the tops, add the bottoms. A pair is [p, q, r, s], the larger fraction first.
+  // Deepest pair: mediant loop ≤ 55 (Newton finds every nucleus up to there; test.js checks them all).
+  // Arms are counted on screen only up to loop 9 (countArms is exact there); past it the rule says q.
+  var FAREY_START = [1, 2, 1, 3], FAREY_MAX_Q = 55, ARMS_MAX_Q = 9;
+  function fareyPair(f) {
+    if (!f || f.length !== 4 || !f.every(function (v) { return v === Math.floor(v) && v >= 1; })) return null;
+    var p = f[0], q = f[1], r = f[2], s = f[3];
+    if (p >= q || r >= s || Math.abs(p * s - q * r) !== 1 || q + s > FAREY_MAX_Q) return null;
+    return p * s > r * q ? [p, q, r, s] : [r, s, p, q];
+  }
+  function mediant(f) { return [f[0] + f[2], f[1] + f[3]]; }
+  // The two ways to go between again: [larger, mediant] and [mediant, smaller] (null past the deepest).
+  function fareyNext(f) { var m = mediant(f); return [fareyPair([f[0], f[1], m[0], m[1]]), fareyPair([m[0], m[1], f[2], f[3]])]; }
+  // Guess its loop: q + s (right), q·s (multiply?) and the bigger one + 1 (next?) — always three different, small to big.
+  function fareyChoices(f) { return [f[1] + f[3], f[1] * f[3], Math.max(f[1], f[3]) + 1].sort(function (a, b) { return a - b; }); }
+  // A bulb for rung 6: up to loop 9 the full bulb (junction + counted arms); deeper only where it sits and its size.
+  var lightCache = {};
+  function fareyBulb(p, q) {
+    if (q <= ARMS_MAX_Q) return bulb(p, q);
+    var key = p + '/' + q;
+    if (lightCache[key]) return lightCache[key];
+    var root = cardioidPoint(p, q), nuc = bulbNucleus(p, q);
+    return (lightCache[key] = { p: p, q: q, root: root, nucleus: nuc, junction: null, size: Math.hypot(nuc[0] - root[0], nuc[1] - root[1]), arms: 0, angles: [] });
+  }
+  // The view for a pair: both neighbours' cardioid points plus the whole mediant bulb (and its junction
+  // where its arms are counted) inside the shorter half-span (≥ 1.3 / z units) at any width.
+  function fareyView(f) {
+    f = fareyPair(f); if (!f) return null;
+    var m = mediant(f), B = fareyBulb(m[0], m[1]), N = B.nucleus, r = B.size;
+    var P = [cardioidPoint(f[0], f[1]), cardioidPoint(f[2], f[3]), B.root, [N[0] - r, N[1] - r], [N[0] + r, N[1] + r]];
+    if (B.junction) P.push(B.junction);
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    P.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    var e = 1.4 * Math.max(x1 - x0, y1 - y0) / 2;
+    return normalize({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Number((1.3 / e).toPrecision(3)) });
+  }
+  // The pair's URL key: mf=p.q.r.s (only with md=6, once "Find the biggest between" has flown there).
+  function parseFarey(search) {
+    var s = parseQuery(search).mf;
+    if (!/^[1-9]\d?\.[1-9]\d?\.[1-9]\d?\.[1-9]\d?$/.test(s || '')) return null;
+    var f = fareyPair(s.split('.').map(Number));
+    return f && f.join('.') === s ? f : null;  // one spelling per pair: the larger fraction first
+  }
+
+  // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
+  // pair's view, not the whole set; any view the URL does name wins.
+  function viewFor(search) {
+    var v = parseState(search), f = parseLadder(search) === 6 && parseFarey(search);
+    return f && !v.j && isHome(v) ? fareyView(f) : v;
+  }
+
+  // The ladder's URL key: md=1..6 (rung open), absent when closed. Not d (rule.js owns d).
+  var RUNGS = 6;
   function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]$/.test(md || '') && +md <= RUNGS ? +md : 0; }
-  // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung.
-  function ownQuery(view, md) {
+  // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair).
+  function ownQuery(view, md, farey) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
+    var f = md === 6 && fareyPair(farey);
+    if (f) q += '&mf=' + f.join('.');
     return q;
   }
 
@@ -459,7 +514,7 @@
     return all.length ? '?' + all.join('&') : '';
   }
 
-  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md'];
+  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf'];
 
   function parseState(search) {
     var q = parseQuery(search);
@@ -504,7 +559,9 @@
     escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, legend: legend,
     loopLength: loopLength, sampleLoop: sampleLoop, loopIterFor: loopIterFor, nightColour: nightColour, NIGHT: NIGHT, TOP_BULB: TOP_BULB,
     cardioidPoint: cardioidPoint, bulbNucleus: bulbNucleus, antennaJunction: antennaJunction, countArms: countArms,
-    distanceTo: distanceTo, bulb: bulb, bulbAt: bulbAt, SPOKES: SPOKES, spokeView: spokeView, RUNGS: RUNGS
+    distanceTo: distanceTo, bulb: bulb, bulbAt: bulbAt, SPOKES: SPOKES, spokeView: spokeView, RUNGS: RUNGS,
+    FAREY_START: FAREY_START, FAREY_MAX_Q: FAREY_MAX_Q, ARMS_MAX_Q: ARMS_MAX_Q, fareyPair: fareyPair, mediant: mediant,
+    fareyNext: fareyNext, fareyChoices: fareyChoices, fareyBulb: fareyBulb, fareyView: fareyView, parseFarey: parseFarey, viewFor: viewFor
   };
 
   // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
@@ -614,7 +671,7 @@
     var shot = document.createElement('canvas');      // last finished picture
     var shotCtx = shot.getContext('2d', { alpha: false });
     var shotView = null;
-    var view = parseState(location.search);
+    var view = viewFor(location.search);
     var W = 0, H = 0, dpr = 1;
     var job = 0, raf = 0, urlTimer = 0;
     // The depth ladder: md = open rung (0 closed), pick = the picked point (complex), k = hops shown.
@@ -628,12 +685,20 @@
     function nightOn() { return md === 4 && night; }
     // Rung 5's Number the arms: the overlay numbers the arms at the junction (off: count them yourself).
     var armsOn = false;
+    // Rung 6: the neighbour pair (from the URL's mf once "Find the biggest between" has flown there; null
+    // before) and the learner's guess at the mediant's loop (null until guessed; a new pair clears it).
+    var farey = md === 6 ? parseFarey(location.search) : null, guessed = null;
+    function pairNow() { return farey || FAREY_START; }
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
     function centre() { return { re: view.x, im: view.y }; }
     // The first point a rung follows: the centre cross. Rung 4 over the whole Mandelbrot set starts on
     // the top bulb (loop 3) instead: the centre there is the cusp −0.75, an edge point that never settles.
     // Rung 5 opens on the top bulb too (loop 3, 1/3 of the way round), then follows the view a pill flies to.
-    function firstPick(m) { return (m === 4 || m === 5) && !view.j && isHome(view) ? { re: TOP_BULB[0], im: TOP_BULB[1] } : centre(); }
+    // Rung 6 follows the biggest bulb between the pair (its nucleus) once found.
+    function firstPick(m) {
+      if (m === 6 && farey) { var mf = mediant(farey), N = bulbNucleus(mf[0], mf[1]); return { re: N[0], im: N[1] }; }
+      return (m === 4 || m === 5) && !view.j && isHome(view) ? { re: TOP_BULB[0], im: TOP_BULB[1] } : centre();
+    }
     function startK() { return md === 2 && view.j ? 0 : 1; }  // rung 2 spins the picked z itself
     function ladderState() {
       if (!pick) pick = firstPick(md);
@@ -650,6 +715,12 @@
         // The bulb on the heart that holds the picked point (Mandelbrot only): p/q, nucleus, junction, arms.
         if (pick.bulb === undefined) pick.bulb = j ? null : bulbAt(pick.re, pick.im);
         L.bulb = pick.bulb;
+      }
+      if (md === 6) {
+        // The pair, the biggest bulb between (once found), the guess, and the two ways to go between again.
+        var f = pairNow(), mf = mediant(f);
+        L.farey = { j: j, pair: f, found: !!farey, a: fareyBulb(f[0], f[1]), b: fareyBulb(f[2], f[3]),
+          m: farey ? fareyBulb(mf[0], mf[1]) : null, mq: mf, guess: guessed, choices: fareyChoices(f), next: fareyNext(f) };
       }
       if (md === 3) {
         // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
@@ -695,12 +766,36 @@
       function px(re, im) { var p = complexToPx(view, re, im, W, H); return [p.px * dpr, p.py * dpr]; }
       var o = px(0, 0), u = unitsPerPx(view, W, H) / dpr;
       // The circle |z| = 2 (rung 1: past it, z flies off) or |z| = 1 (rung 2: inside it squaring shrinks).
-      if (md !== 5) {
+      if (md < 5) {
         octx.beginPath(); octx.arc(o[0], o[1], (md === 2 ? 1 : 2) / u, 0, 2 * Math.PI);
         octx.setLineDash([4 * dpr, 5 * dpr]); octx.strokeStyle = 'rgba(242,240,234,.4)'; octx.lineWidth = 1 * dpr; octx.stroke(); octx.setLineDash([]);
       }
+      // Number the arms round a junction, counter-clockwise (screen y points down: flip the angle).
+      function numberArms(B, jn, JR) {
+        octx.textAlign = 'center'; octx.textBaseline = 'middle';
+        B.angles.slice().sort(function (a, b) { return a - b; }).forEach(function (a, i) {
+          var ex = Math.cos(a), ey = -Math.sin(a);
+          octx.beginPath(); octx.moveTo(jn[0] + ex * JR, jn[1] + ey * JR); octx.lineTo(jn[0] + ex * (JR + 14 * dpr), jn[1] + ey * (JR + 14 * dpr));
+          octx.strokeStyle = '#ffd27a'; octx.lineWidth = 2 * dpr; octx.stroke();
+          var nx = jn[0] + ex * (JR + 26 * dpr), ny = jn[1] + ey * (JR + 26 * dpr);
+          octx.beginPath(); octx.arc(nx, ny, 11 * dpr, 0, 2 * Math.PI); octx.fillStyle = '#f5a623'; octx.fill();
+          octx.font = '700 ' + 13 * dpr + 'px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
+          octx.fillStyle = '#0b0b10'; octx.fillText(String(i + 1), nx, ny + 0.5 * dpr);
+        });
+        octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+      }
+      // Where bulb p/q meets the heart: a dot, its label just inside the heart (away from the bulb).
+      function rootMark(B, text, col) {
+        var rt = px(B.root[0], B.root[1]), I = cardioidPoint(B.p, B.q, 0.9), ip = px(I[0], I[1]);
+        var ox = ip[0] - rt[0], oy = ip[1] - rt[1], ol = Math.hypot(ox, oy) || 1;
+        octx.beginPath(); octx.arc(rt[0], rt[1], 5 * dpr, 0, 2 * Math.PI);
+        octx.fillStyle = col; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
+        octx.textAlign = 'center'; octx.textBaseline = 'middle';
+        label(text, rt[0] + ox / ol * 20 * dpr, rt[1] + oy / ol * 20 * dpr, col);
+        octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+      }
       var pk = px(pick.re, pick.im);
-      octx.beginPath(); octx.arc(pk[0], pk[1], 9 * dpr, 0, 2 * Math.PI); octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 2 * dpr; octx.stroke();
+      if (md !== 6) { octx.beginPath(); octx.arc(pk[0], pk[1], 9 * dpr, 0, 2 * Math.PI); octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 2 * dpr; octx.stroke(); }
       if (md === 5) {
         var B = L.bulb;
         if (B) {
@@ -715,22 +810,31 @@
           octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
           octx.beginPath(); octx.arc(jn[0], jn[1], JR, 0, 2 * Math.PI);
           octx.setLineDash([4 * dpr, 4 * dpr]); octx.strokeStyle = '#f5a623'; octx.lineWidth = 2 * dpr; octx.stroke(); octx.setLineDash([]);
-          if (L.armsOn) {
-            // Number the arms round the junction, counter-clockwise (screen y points down: flip the angle).
-            octx.textAlign = 'center'; octx.textBaseline = 'middle';
-            B.angles.slice().sort(function (a, b) { return a - b; }).forEach(function (a, i) {
-              var ex = Math.cos(a), ey = -Math.sin(a);
-              octx.beginPath(); octx.moveTo(jn[0] + ex * JR, jn[1] + ey * JR); octx.lineTo(jn[0] + ex * (JR + 14 * dpr), jn[1] + ey * (JR + 14 * dpr));
-              octx.strokeStyle = '#ffd27a'; octx.lineWidth = 2 * dpr; octx.stroke();
-              var nx = jn[0] + ex * (JR + 26 * dpr), ny = jn[1] + ey * (JR + 26 * dpr);
-              octx.beginPath(); octx.arc(nx, ny, 11 * dpr, 0, 2 * Math.PI); octx.fillStyle = '#f5a623'; octx.fill();
-              octx.font = '700 ' + 13 * dpr + 'px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
-              octx.fillStyle = '#0b0b10'; octx.fillText(String(i + 1), nx, ny + 0.5 * dpr);
-            });
-            octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
-          }
+          if (L.armsOn) numberArms(B, jn, JR);
         }
         label(L.loop > 0 ? '↻ ' + L.loop : L.escaped >= 0 ? '#' + L.escaped : '…', pk[0] + 12 * dpr, pk[1] - 12 * dpr, '#ffd27a');
+      } else if (md === 6) {
+        var F = L.farey;
+        if (!F.j) {
+          // The two neighbours: where each meets the heart, labelled p/q.
+          rootMark(F.a, F.a.p + '/' + F.a.q, '#f2f0ea');
+          rootMark(F.b, F.b.p + '/' + F.b.q, '#f2f0ea');
+          if (F.m) {
+            // The biggest between: an amber ring round the whole bulb, "?" until the loop is guessed.
+            var M6 = F.m, mn = px(M6.nucleus[0], M6.nucleus[1]);
+            // Clear of the bulb's own orange fringe: 1.4 bulb-radii out, on a dark under-stroke.
+            octx.beginPath(); octx.arc(mn[0], mn[1], Math.max(1.4 * M6.size / u, 12 * dpr) + 6 * dpr, 0, 2 * Math.PI);
+            octx.strokeStyle = 'rgba(11,11,16,.85)'; octx.lineWidth = 5 * dpr; octx.stroke();
+            octx.setLineDash([6 * dpr, 4 * dpr]); octx.strokeStyle = '#f5a623'; octx.lineWidth = 2.5 * dpr; octx.stroke(); octx.setLineDash([]);
+            rootMark(M6, F.guess ? M6.p + '/' + M6.q : '?', '#ffd27a');
+            if (F.guess && M6.junction) {
+              var j6 = px(M6.junction[0], M6.junction[1]), JR6 = 16 * dpr;
+              octx.beginPath(); octx.arc(j6[0], j6[1], JR6, 0, 2 * Math.PI);
+              octx.setLineDash([4 * dpr, 4 * dpr]); octx.strokeStyle = '#f5a623'; octx.lineWidth = 2 * dpr; octx.stroke(); octx.setLineDash([]);
+              if (L.armsOn) numberArms(M6, j6, JR6);
+            }
+          }
+        }
       } else if (md === 4) {
         // The way in (faint), then the loop it settles into: amber dots joined round, numbered by hop order.
         var A = L.approach.map(function (q) { return px(q[0], q[1]); });
@@ -859,7 +963,7 @@
       raf = requestAnimationFrame(step);
     }
 
-    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md)) + location.hash; }
+    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey)) + location.hash; }
 
     // push: a mode switch (Mandelbrot <-> Julia) is a new history entry, so Back returns.
     function set(next, settle, push) {
@@ -914,10 +1018,12 @@
     window.addEventListener('popstate', function () {
       var m = parseLadder(location.search), changed = m !== md, was = paintKey();
       md = m;
+      farey = md === 6 ? parseFarey(location.search) : null; guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
-      set(parseState(location.search), true);
-      if (md === 5) pick = firstPick(5);  // Back / Forward between bulbs: follow the view the URL names
-      if (changed || md === 5) { k = startK(); ladderChanged(); }
+      set(viewFor(location.search), true);
+      // Back / Forward between bulbs (rung 5) or pairs (rung 6): follow the view / pair the URL names.
+      if (md === 5 || md === 6) pick = firstPick(md);
+      if (changed || md === 5 || md === 6) { k = startK(); ladderChanged(); }
     });
 
     function pickAt(p) { pick = { re: p.re, im: p.im, mine: true }; k = startK(); ladderChanged(); }
@@ -929,6 +1035,8 @@
       if (!md || (m >= 4 && !(pick && pick.mine))) pick = firstPick(m);  // a point you tapped is kept
       var was = paintKey();
       md = m; k = startK();
+      farey = null; guessed = null;  // rung 6 opens on 1/2 and 1/3, not found yet
+      if (m === 6) armsOn = false;
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
       ladderChanged();
@@ -967,6 +1075,18 @@
         pick = { re: v.x, im: v.y };
         k = startK(); ladderChanged();
       },
+      // Rung 6: fly to the biggest bulb between a neighbour pair (default: the pair on show) — a new history
+      // entry, URL = the view + md=6 + mf=the pair. The loop is hidden again until guessed; arms unnumbered.
+      findBetween: function (f) {
+        f = fareyPair(f || pairNow());
+        if (!f || md !== 6) return;
+        farey = f; guessed = null; armsOn = false;
+        set(fareyView(f), true, true);
+        pick = firstPick(6);
+        k = startK(); ladderChanged();
+      },
+      // Rung 6: the learner's guess at the loop of the biggest bulb between (reveals p/q either way).
+      guess: function (n) { if (md !== 6 || !farey || !(n > 0)) return; guessed = n; ladderChanged(); },
       // Rung 5: number the arms at the junction on / off (count first, then check).
       setArms: function (on) { on = !!on; if (on === armsOn) return; armsOn = on; ladderChanged(); },
       ladder: function () { return md ? ladderState() : { md: 0 }; },

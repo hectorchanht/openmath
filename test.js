@@ -438,7 +438,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.ownQuery(M.HOME, md) === '?md=' + md && M.parseState('?md=' + md).z === M.HOME.z, 'md alone at the whole set: ?md=' + md);
   }
   ok(M.ownQuery(M.HOME, 0) === '' && M.mergeSearch('?md=2&f=k', M.KEYS, M.ownQuery(M.HOME, 0)) === '?f=k', 'closing the ladder drops md and keeps the rest');
-  for (const bad of ['?md=6', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
+  for (const bad of ['?md=7', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
 }
 
 // --- the explorer's ladder, rung 3: count the hops (where every colour comes from) ------
@@ -491,7 +491,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=2')));
   ok(M.parseLadder(url2) === 3 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=3 and Julia: ' + url2);
   ok(M.ownQuery(M.HOME, 3) === '?md=3', 'md=3 alone at the whole set');
-  for (const bad of ['?md=6', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=7', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
 }
 
 // --- the explorer's ladder, rung 4: the night side (every dark bulb is a loop length) ------
@@ -556,7 +556,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=1')));
   ok(M.parseLadder(url2) === 4 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=4 and Julia: ' + url2);
   ok(M.ownQuery(M.HOME, 4) === '?md=4', 'md=4 alone at the whole set');
-  for (const bad of ['?md=6', '?md=04', '?md=4.0', '?md=four', '?md=-4']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=7', '?md=04', '?md=4.0', '?md=four', '?md=-4']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
 }
 
 // --- the explorer's ladder, rung 5: spokes (each bulb's antenna has as many arms as its loop) ------
@@ -624,7 +624,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   }
   ok(M.spokeView(6) === null, 'no pill for loop 6: spokeView(6) is null');
   // URL: md=5 round-trips beside the rule state and the Julia state; bad md closes.
-  ok(M.RUNGS === 5, 'the explorer ladder has 5 rungs');
+  ok(M.RUNGS === 6, 'the explorer ladder has 6 rungs');
   const jq = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
   const url = M.mergeSearch('?f=k&n=4&d=1', M.KEYS, M.ownQuery(jq, 5)), q = M.parseQuery(url), back = M.parseState(url);
   ok(M.parseLadder(url) === 5 && q.f === 'k' && q.n === '4' && q.d === '1' && back.j === 1 && back.cx === -0.8 && near(back.y, -0.2, 1e-12), 'md=5 round-trips beside the rule state and the Julia state: ' + url);
@@ -633,9 +633,105 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(M.parseLadder(url2) === 5 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=5 and Julia: ' + url2);
   const fly = M.mergeSearch('?f=t&d=2', M.KEYS, M.ownQuery(M.spokeView(3), 5));
   ok(M.parseLadder(fly) === 5 && M.loopLength(0, 0, M.parseState(fly).x, M.parseState(fly).y, 6000) === 3 && R.parseState(fly).d === 2, 'a fly-to link (md=5 + the bulb view) round-trips beside the rule state: ' + fly);
-  ok(M.ownQuery(M.HOME, 5) === '?md=5' && M.ownQuery(M.HOME, 6) === '' && M.ownQuery(M.HOME, 4.5) === '', 'md=5 alone at the whole set; no md for 6 or 4.5');
-  for (const bad of ['?md=6', '?md=05', '?md=5.0', '?md=five', '?md=-5', '?md=9', '?md=10', '?md= 5']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
-  for (const md of [1, 2, 3, 4, 5]) ok(M.parseLadder('?md=' + md) === md, 'md=' + md + ' opens rung ' + md);
+  ok(M.ownQuery(M.HOME, 5) === '?md=5' && M.ownQuery(M.HOME, 7) === '' && M.ownQuery(M.HOME, 4.5) === '', 'md=5 alone at the whole set; no md for 7 or 4.5');
+  for (const bad of ['?md=7', '?md=05', '?md=5.0', '?md=five', '?md=-5', '?md=9', '?md=10', '?md= 5']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const md of [1, 2, 3, 4, 5, 6]) ok(M.parseLadder('?md=' + md) === md, 'md=' + md + ' opens rung ' + md);
+}
+
+// --- the explorer's ladder, rung 6: bulbs in between (Farey addition: add the tops, add the bottoms) ------
+{
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  const hop = (x, y, cx, cy) => [x * x - y * y + cx, 2 * x * y + cy];
+  // Every heart bulb is the mediant of exactly one neighbour pair: walk the Stern–Brocot tree from (1/1, 0/1)
+  // down to loop 55 and check every pair it passes (p, r ≥ 1: the 0/1 and 1/1 ends are the cusp).
+  const pairs = [];
+  (function walk(p, q, r, s) {
+    const m = [p + r, q + s];
+    if (m[1] > M.FAREY_MAX_Q) return;
+    if (p >= 1 && r >= 1 && p < q && r < s) pairs.push([p, q, r, s]);
+    walk(p, q, m[0], m[1]); walk(m[0], m[1], r, s);
+  })(1, 1, 0, 1);
+  ok(pairs.length > 400 && pairs.every((f) => Math.abs(f[0] * f[3] - f[1] * f[2]) === 1), 'neighbour pairs (|ps − qr| = 1) down to loop 55: ' + pairs.length);
+  let pairOk = true, nucOk = true, sideOk = true;
+  for (const g of pairs) {
+    const f = M.fareyPair(g), m = f && M.mediant(f);
+    if (!f || f[0] * f[3] <= f[1] * f[2] || M.fareyPair([g[2], g[3], g[0], g[1]]).join() !== f.join()) { pairOk = false; console.error('  pair off', g); continue; }
+    // The mediant's nucleus: z = 0 back at 0 after exactly q + s hops (and no fewer).
+    const [nx, ny] = M.bulbNucleus(m[0], m[1]);
+    let z = [0, 0], back = 0;
+    for (let i = 1; i <= m[1]; i++) { z = hop(z[0], z[1], nx, ny); if (Math.hypot(z[0], z[1]) < 1e-7) { back = i; break; } }
+    if (back !== f[1] + f[3]) { nucOk = false; console.error('  mediant nucleus off', f, back); }
+    // It sits on the heart between them: its cardioid angle lies strictly between theirs, and its nucleus is
+    // nearer its own cardioid point than either neighbour's.
+    const R0 = M.cardioidPoint(m[0], m[1]), A = M.cardioidPoint(f[0], f[1]), C = M.cardioidPoint(f[2], f[3]);
+    const dn = (P) => Math.hypot(P[0] - nx, P[1] - ny);
+    if (!(m[0] / m[1] < f[0] / f[1] && m[0] / m[1] > f[2] / f[3]) || !(dn(R0) < dn(A) && dn(R0) < dn(C))) { sideOk = false; console.error('  mediant not between', f); }
+  }
+  ok(pairOk, 'fareyPair keeps every neighbour pair, larger fraction first, in either order');
+  ok(nucOk, 'every mediant nucleus (loop ≤ 55) loops q + s: z = 0 is back at 0 after exactly q + s hops');
+  ok(sideOk, 'every mediant sits on the heart between its neighbours (angle between theirs; nucleus nearest its own cardioid point)');
+  // Brute force loop length along the walks the panel offers (1/2–1/3, the Fibonacci side, the far side).
+  for (const f of [[1, 2, 1, 3], [2, 5, 1, 3], [2, 5, 3, 8], [5, 13, 3, 8], [5, 13, 8, 21], [13, 34, 8, 21], [1, 2, 2, 5], [1, 2, 3, 7]]) {
+    const m = M.mediant(f), N = M.bulbNucleus(m[0], m[1]), Rm = M.cardioidPoint(m[0], m[1]), h = [(N[0] + Rm[0]) / 2, (N[1] + Rm[1]) / 2];
+    ok(M.loopLength(0, 0, N[0], N[1], 60000) === m[1] && M.loopLength(0, 0, h[0], h[1], 200000) === m[1], `between ${f[0]}/${f[1]} and ${f[2]}/${f[3]}: the mediant ${m[0]}/${m[1]} bulb loops ${m[1]} (nucleus and half-way in)`);
+  }
+  // The biggest between: among every bulb strictly between the neighbours with loop ≤ 2(q + s) (cap 40),
+  // the mediant is the biggest (by size = |nucleus − cardioid point|, the same as bulb().size).
+  const size = (p, q) => { const N = M.bulbNucleus(p, q), R0 = M.cardioidPoint(p, q); return Math.hypot(N[0] - R0[0], N[1] - R0[1]); };
+  for (const f of [[1, 2, 1, 3], [2, 5, 1, 3], [2, 5, 3, 8], [5, 13, 3, 8], [1, 2, 2, 5], [1, 3, 1, 4], [3, 4, 2, 3], [1, 4, 1, 5]]) {
+    const m = M.mediant(f), sm = size(m[0], m[1]), cap = Math.min(40, 2 * m[1]);
+    let biggest = true, n = 0;
+    for (let q = 2; q <= cap; q++) for (let p = 1; p < q; p++) {
+      if (gcd(p, q) !== 1 || (p === m[0] && q === m[1]) || !(p / q < f[0] / f[1] && p / q > f[2] / f[3])) continue;
+      n++; if (size(p, q) >= sm) { biggest = false; console.error('  bigger than the mediant', p + '/' + q, f); }
+    }
+    ok(biggest && n > 0, `between ${f[0]}/${f[1]} and ${f[2]}/${f[3]}: ${m[0]}/${m[1]} is the biggest of ${n + 1} bulbs with loop ≤ ${cap}`);
+    if (m[1] <= M.ARMS_MAX_Q) ok(near(M.fareyBulb(m[0], m[1]).size, sm, 1e-15) && M.fareyBulb(m[0], m[1]) === M.bulb(m[0], m[1]), `fareyBulb(${m[0]}/${m[1]}) is the rung 5 bulb (same size)`);
+  }
+  // Arms: the mediant's antenna splits into q + s arms (counted on screen) for the first steps: 2/5, 3/8, 3/7.
+  for (const f of [[1, 2, 1, 3], [2, 5, 1, 3], [1, 2, 2, 5]]) {
+    const m = M.mediant(f), b = M.fareyBulb(m[0], m[1]);
+    ok(b.arms === f[1] + f[3] && b.angles.length === b.arms, `${m[0]}/${m[1]}: ${b.arms} arms counted = ${f[1]} + ${f[3]}`);
+  }
+  let armsOk = true;
+  for (let q = 2; q <= M.ARMS_MAX_Q; q++) for (let p = 1; p < q; p++) if (gcd(p, q) === 1 && M.fareyBulb(p, q).arms !== q) { armsOk = false; console.error('  arms off', p + '/' + q); }
+  ok(armsOk, 'every bulb up to loop ' + M.ARMS_MAX_Q + ' (where the panel counts arms on screen) has q counted arms');
+  ok(M.fareyBulb(5, 13).arms === 0 && M.fareyBulb(5, 13).junction === null, 'past loop 9 the arms are not counted on screen (the rule says q): 5/13');
+  // Go between again: the two new neighbour pairs; the Fibonacci side gives 2/5 → 3/8 → 5/13 → 8/21 → 13/34 → 21/55.
+  let fw = M.FAREY_START.slice(), fib = [];
+  while (fw) { fib.push(M.mediant(fw).join('/')); const nx = M.fareyNext(fw); fw = fw[1] < fw[3] ? nx[1] : nx[0]; }
+  ok(fib.join(' ') === '2/5 3/8 5/13 8/21 13/34 21/55', 'the Fibonacci side of the walk: ' + fib.join(' '));
+  ok(M.fareyNext([1, 2, 1, 3]).map((g) => g.join('.')).join(' ') === '1.2.2.5 2.5.1.3', 'go between again from 1/2–1/3: 1/2–2/5 or 2/5–1/3');
+  ok(M.fareyNext([13, 34, 8, 21]).every((g) => g === null), 'the walk stops past loop 55');
+  ok(M.fareyChoices([1, 2, 1, 3]).join() === '4,5,6' && pairs.every((g) => new Set(M.fareyChoices(g)).size === 3 && M.fareyChoices(g).includes(g[1] + g[3])), 'guess the loop: three different choices, one is q + s (1/2–1/3: 4, 5, 6)');
+  // The view: through the URL, both neighbours' cardioid points and the whole mediant bulb sit inside the frame at any width.
+  for (const g of [[1, 2, 1, 3], [2, 5, 1, 3], [2, 5, 3, 8], [5, 13, 3, 8], [13, 34, 8, 21], [1, 2, 3, 7], [1, 3, 1, 4]]) {
+    const v = M.parseState(M.serializeState(M.fareyView(g))), m = M.mediant(g), B = M.fareyBulb(m[0], m[1]), half = 1.3 / v.z;
+    const inside = (P) => Math.abs(P[0] - v.x) < half && Math.abs(P[1] - v.y) < half;
+    const pts = [M.cardioidPoint(g[0], g[1]), M.cardioidPoint(g[2], g[3]), B.root, B.nucleus].concat(B.junction ? [B.junction] : []);
+    ok(pts.every(inside) && B.size * v.z > 0.01, `fly between ${g[0]}/${g[1]} and ${g[2]}/${g[3]}: both neighbours and the ${m[0]}/${m[1]} bulb in frame (z = ${v.z})`);
+  }
+  ok(M.fareyView([1, 2, 1, 4]) === null, 'no view for a pair that is not neighbours (1/2, 1/4)');
+  // URL: md=6&mf= round-trips beside the rule state and the Julia state; bad md / mf close / drop.
+  const v6 = M.fareyView([2, 5, 1, 3]);
+  const url = M.mergeSearch('?f=k&n=4&d=1', M.KEYS, M.ownQuery(v6, 6, [1, 3, 2, 5])), q = M.parseQuery(url);
+  ok(M.parseLadder(url) === 6 && q.mf === '2.5.1.3' && M.parseFarey(url).join() === '2,5,1,3' && R.parseState(url).d === 1 && R.parseState(url).f === 'k' && M.parseState(url).z === v6.z, 'md=6&mf=2.5.1.3 round-trips beside the rule state: ' + url);
+  const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=2')));
+  ok(M.parseLadder(url2) === 6 && M.parseFarey(url2).join() === '2,5,1,3' && R.parseState(url2).d === 2, 'the rule exhibit rewriting its keys keeps md=6 and mf: ' + url2);
+  const jq = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
+  const url3 = M.mergeSearch('?d=1&f=s', M.KEYS, M.ownQuery(jq, 6));
+  ok(M.parseLadder(url3) === 6 && M.parseState(url3).j === 1 && M.parseState(url3).cx === -0.8 && M.parseFarey(url3) === null && R.parseState(url3).d === 1, 'md=6 round-trips beside the Julia state and the rule ladder: ' + url3);
+  ok(M.ownQuery(M.HOME, 6) === '?md=6' && M.ownQuery(M.HOME, 5, [1, 2, 1, 3]) === '?md=5' && M.ownQuery(M.HOME, 6, [1, 2, 1, 4]) === '?md=6', 'mf only with md=6, only for neighbours');
+  const closed = M.mergeSearch(url, M.KEYS, M.ownQuery(M.HOME, 0, [2, 5, 1, 3]));
+  ok(M.parseLadder(closed) === 0 && !('mf' in M.parseQuery(closed)) && R.parseState(closed).f === 'k', 'closing the ladder drops md and mf, keeps the rule state: ' + closed);
+  for (const bad of ['?mf=1.2.1.4', '?mf=1.3.1.2', '?mf=1.2.1.3.1', '?mf=01.2.1.3', '?mf=2.2.1.3', '?mf=1.2.0.1', '?mf=21.55.13.34', '?mf=a.b.c.d', '?mf=-1.2.1.3', '?mf=1.2.1.3 ', '?mf='])
+    ok(M.parseFarey(bad) === null, 'bad mf is dropped: ' + bad);
+  const vf = M.viewFor('?md=6&mf=2.5.3.8'), fv = M.fareyView([2, 5, 3, 8]);
+  ok(vf.x === fv.x && vf.y === fv.y && vf.z === fv.z, 'a rung 6 link with a pair but no view opens on that pair\'s view, not the whole set');
+  ok(M.isHome(M.viewFor('?md=5&mf=2.5.3.8')) && M.isHome(M.viewFor('?md=6&mf=1.2.1.4')) && M.viewFor('?md=6&mf=2.5.3.8&x=-1&y=0&z=2').x === -1 && M.viewFor('?md=6&mf=2.5.3.8&j=1&cx=-0.8&cy=0.156').j === 1, 'viewFor: only md=6 with a good pair; a view in the URL (Mandelbrot or Julia) wins');
+  ok(M.parseFarey('?mf=1.2.1.3').join() === '1,2,1,3' && M.parseFarey('?mf=13.34.8.21').join() === '13,34,8,21', 'good mf parses (up to loop 55)');
+  for (const bad of ['?md=7', '?md=06', '?md=6.0', '?md=six']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  ok(M.KEYS.includes('mf') && !R.KEYS.includes('mf') && !M.KEYS.some((k) => R.KEYS.includes(k)), 'mf is the explorer\'s own key; no key shared with rule.js');
 }
 
 // --- page wiring + public STATUS truth ----------------------------------------------
@@ -705,7 +801,18 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/<div class="rung" id="mRung5" hidden>/.test(html) && /id="mArmsBtn" aria-pressed="false"/.test(html), 'rung 5 starts hidden; the arms start unnumbered (count first)');
   ok(html.indexOf('id="mArmsBtn"') > html.indexOf('<div class="rtools">', html.indexOf('id="mRung5"')) && html.indexOf('class="fly"') > html.indexOf('<div class="rtools"', html.indexOf('id="mRung5"')), 'fly-to pills and Number the arms are 44px rtools pills');
   ok(st && /Spokes/.test(st[1]) && /arms/.test(st[1]) && /p\/q of the way round/.test(st[1]) && /觸鬚/.test(st[2]) && /分叉/.test(st[2]) && /p\/q 嘅位置/.test(st[2]) && !/Next: spokes/i.test(st[1]) && !/下一步：觸鬚/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 5 (Spokes), not as next');
-  ok(st && /Next: bulbs in between/.test(st[1]) && /下一步：中間嘅泡泡/.test(st[2]), 'STATUS (EN + 繁中) names step 10 as next: bulbs in between');
+  // Rung 6: bulbs in between — its own panel after rung 5, Find the biggest between, guess, arms, go between again.
+  for (const id of ['mRung6', 'mRung6Btn', 'mFareyIntro', 'mFindBtn', 'mFareySay', 'mGuess', 'mFArmsSay', 'mFArmsBtn', 'mAgain']) ok(html.includes(`id="${id}"`), 'page has #' + id);
+  ok(html.indexOf('id="mRung6Btn"') > html.indexOf('id="mRung5Btn"') && html.indexOf('id="mRung6Btn"') < html.indexOf('id="mRung1"'), 'rung 6 pill sits after rung 5 in the ladder\'s pill row');
+  ok(/ex\.setLadder\(6\)/.test(html) && /ex\.findBetween\(/.test(html) && /ex\.guess\(/.test(html) && /L\.farey/.test(html) && /F\.choices/.test(html) && /F\.next/.test(html), 'rung 6 pill, Find the biggest between, the guess, the reveal and Go between again are wired to mandel.js');
+  ok(/<div class="rung" id="mRung6" hidden>/.test(html) && /id="mGuess" hidden/.test(html) && /id="mFArmsBtn" aria-pressed="false"/.test(html), 'rung 6 starts hidden; guesses hidden until found; arms start unnumbered');
+  const r6 = html.indexOf('id="mRung6"');
+  ok(['mFindBtn', 'mGuess', 'mFArmsBtn', 'mAgain'].every((id) => html.indexOf(`id="${id}"`) > html.indexOf('<div class="rtools"', r6) && html.lastIndexOf('<div class="rtools"', html.indexOf(`id="${id}"`)) > r6), 'rung 6 buttons are 44px rtools pills');
+  ok(/data-en="6 · Bulbs in between" data-zh="6 · 中間嘅泡泡"/.test(html), 'rung 6 pill is EN + 繁中');
+  ok(/\.rtools\[hidden\][^{]*\{display:none\}/.test(html) && /\.rung p\[hidden\][^{]*\{display:none\}/.test(html), 'a hidden pill row / line really hides (.rtools is display:flex, which beats the hidden attribute)');
+  ok(st && /Also: Spokes/.test(st[1]) && /仲有：觸鬚/.test(st[2]), 'STATUS (EN + 繁中) keeps rung 5 (Spokes) as shipped');
+  ok(st && /New: Bulbs in between/.test(st[1]) && /add the tops, add the bottoms/.test(st[1]) && /Fibonacci/.test(st[1]) && /新：中間嘅泡泡/.test(st[2]) && /上面加上面、下面加下面/.test(st[2]) && /Fibonacci/.test(st[2]) && !/Next: bulbs in between/i.test(st[1]) && !/下一步：中間嘅泡泡/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 6 (Bulbs in between), not as next');
+  ok(st && /Next: bulbs on bulbs/.test(st[1]) && /下一步：泡泡上面嘅泡泡/.test(st[2]), 'STATUS (EN + 繁中) names step 11 as next: bulbs on bulbs');
   // Every bilingual element carries both languages.
   const pairs = html.match(/data-en="[^"]*"/g).length, zhs = html.match(/data-zh="[^"]*"/g).length;
   ok(pairs === zhs, 'every data-en has a data-zh');
