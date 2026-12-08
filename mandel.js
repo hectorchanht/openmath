@@ -613,6 +613,95 @@
   // Is this view the Julia set of that bulb (c exactly its nucleus)?
   function jbOpen(view, m) { var J = juliaBulb(m); return !!(J && view.j && view.cx === J.c[0] && view.cy === J.c[1]); }
 
+  // Rung 9 (rays): outside a connected Julia set every point has an angle seen from far away (the external
+  // angle: the angle of its Böttcher coordinate φ(z), where φ(z²+c) = φ(z)² and φ(z) ≈ z far out). A ray is
+  // all the points with one angle. One hop squares φ, so it doubles the angle: the ray of angle t goes to the
+  // ray of angle 2t (mod 1). For the bulb p/q on the heart, q rays land on the pinch (the alpha fixed point);
+  // the hop sends them round among themselves, p/q of the way round, like the pieces between them. Their
+  // angles are k/(2^q − 1): one block of q binary digits repeating, and doubling rotates the block.
+  var RAY_LIST = [{ p: 1, q: 2 }, { p: 1, q: 3 }, { p: 1, q: 4 }, { p: 2, q: 5 }], RAY_START = { p: 1, q: 3 };
+  function rayState(m) {
+    if (!m || m.b) return null;
+    for (var i = 0; i < RAY_LIST.length; i++) if (RAY_LIST[i].p === m.p && RAY_LIST[i].q === m.q) return { p: m.p, q: m.q };
+    return null;
+  }
+  // URL key: mr=p.q (a heart bulb), only with md=9.
+  function parseRay(search) {
+    var m = /^([1-9])\.([1-9])$/.exec(parseQuery(search).mr || '');
+    return m ? rayState({ p: +m[1], q: +m[2] }) : null;
+  }
+  function rayKey(m) { m = rayState(m); return m ? m.p + '.' + m.q : ''; }
+  // The q angles landing on bulb p/q's pinch, as numerators over N = 2^q − 1, smallest first: the one orbit of
+  // doubling (k → 2k mod N) with q members whose sorted order it turns p places round (rotation number p/q).
+  function rayAngles(p, q) {
+    var N = Math.pow(2, q) - 1;
+    for (var k = 1; k < N; k++) {
+      var orb = [k], x = (2 * k) % N;
+      while (x !== k && orb.length <= q) { orb.push(x); x = (2 * x) % N; }
+      if (orb.length !== q || orb.some(function (v) { return v < k; })) continue;
+      var s = orb.slice().sort(function (a, b) { return a - b; });
+      if (s.every(function (v, i) { return (2 * v) % N === s[(i + p) % q]; })) return { N: N, ks: s };
+    }
+    return null;
+  }
+  // The binary digits of k/N (N = 2^q − 1): the q-digit block of k, repeating for ever.
+  function rayBinary(k, q) { var s = k.toString(2); while (s.length < q) s = '0' + s; return s; }
+  // Trace the ray of angle k/N into the Julia set of c (Newton on the Böttcher coordinate): S points per level
+  // of potential; the point at depth t (potential log R / 2^t) solves f^n(z) = R^{2^{n−t}}·e^{2πi·2^n·k/N},
+  // n = ⌈t⌉, from the last point. Far out (|w| ≥ R = 100) φ(w) ≈ w, so the target is the right Böttcher value.
+  // Stops after `levels` levels (bulbRays: 48 per hop of the loop, since the ray closes in on its landing point
+  // by the pinch multiplier once per q hops); the last point is next to where the ray lands.
+  var RAY_R = 100, RAY_S = 8, RAY_LEVELS = 48;
+  function traceRay(k, N, c, levels, S) {
+    levels = levels || RAY_LEVELS; S = S || RAY_S;
+    var R = RAY_R, a0 = 2 * Math.PI * k / N, z = [R * Math.cos(a0), R * Math.sin(a0)], pts = [z];
+    for (var j = 1; j <= levels * S; j++) {
+      var t = j / S, n = Math.ceil(t), kn = k, i;
+      for (i = 0; i < n; i++) kn = (2 * kn) % N;
+      var r = Math.pow(R, Math.pow(2, n - t)), an = 2 * Math.PI * kn / N, w = [r * Math.cos(an), r * Math.sin(an)];
+      for (var it = 0; it < 32; it++) {
+        var x = z, d = [1, 0];
+        for (i = 0; i < n; i++) { d = cmul([2 * x[0], 2 * x[1]], d); var xx = cmul(x, x); x = [xx[0] + c[0], xx[1] + c[1]]; }
+        var st = cdiv(x[0] - w[0], x[1] - w[1], d[0], d[1]);
+        z = csub(z, st);
+        if (Math.hypot(st[0], st[1]) < 1e-14 * Math.max(1, Math.hypot(z[0], z[1]))) break;
+      }
+      pts.push(z);
+    }
+    return pts;
+  }
+  // One bulb's rays, worked out once: c (the nucleus, rung 8's), the pinch (alpha), the angles (k/N, smallest
+  // first, with their binary blocks) and each ray traced, in the same order.
+  var rayCache = {};
+  function bulbRays(m) {
+    m = rayState(m); if (!m) return null;
+    var key = rayKey(m);
+    if (rayCache[key]) return rayCache[key];
+    var J = juliaBulb(m), A = rayAngles(m.p, m.q);
+    return (rayCache[key] = { p: m.p, q: m.q, c: J.c, alpha: alphaPoint(J.c), N: A.N, ks: A.ks, J: J,
+      bits: A.ks.map(function (k) { return rayBinary(k, m.q); }),
+      rays: A.ks.map(function (k) { return traceRay(k, A.N, J.c, RAY_LEVELS * m.q); }) });
+  }
+  // The two questions: double an angle that stays under a full turn (the biggest such), then double the one
+  // that goes past it (the biggest angle: 2t − 1). Each { k: the angle asked, ans: 2k mod N, choices }.
+  // Choices are fraction strings 'a/b': the answer, the bottom doubled instead (k/2N), the full turn kept
+  // (2k/N, only past a turn), one more on top ((k+1)/N), or no change (k/N): three different, small to big.
+  function rayQuiz(m) {
+    m = rayState(m); if (!m) return [];
+    var A = rayAngles(m.p, m.q), N = A.N, ks = A.ks;
+    var under = ks.filter(function (k) { return 2 * k < N; }), k1 = under[under.length - 1], k2 = ks[ks.length - 1];
+    return [k1, k2].map(function (k) {
+      var ans = (2 * k) % N, out = [[ans, N]];
+      [[k, 2 * N], 2 * k > N ? [2 * k, N] : null, k + 1 < N ? [k + 1, N] : null, [k, N]].forEach(function (f) {
+        if (f && out.length < 3 && !out.some(function (o) { return o[0] * f[1] === f[0] * o[1]; })) out.push(f);
+      });
+      out.sort(function (a, b) { return a[0] / a[1] - b[0] / b[1]; });
+      return { k: k, ans: ans + '/' + N, choices: out.map(function (f) { return f[0] + '/' + f[1]; }) };
+    });
+  }
+  function rayView(m) { m = rayState(m); return m ? jbView(m) : null; }
+  function rayOpen(view, m) { m = rayState(m); return !!m && jbOpen(view, m); }
+
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
   // pair's view, not the whole set; a rung 7 link likewise opens on its bulb. Any view the URL names wins.
   function viewFor(search) {
@@ -621,18 +710,20 @@
     return f ? fareyView(f) : m ? bobView(m) : v;
   }
 
-  // The ladder's URL key: md=1..8 (rung open), absent when closed. Not d (rule.js owns d).
-  var RUNGS = 8;
+  // The ladder's URL key: md=1..9 (rung open), absent when closed. Not d (rule.js owns d).
+  var RUNGS = 9;
   function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]$/.test(md || '') && +md <= RUNGS ? +md : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair,
-  // rung 7's bulb on a bulb, rung 8's bulb).
-  function ownQuery(view, md, farey, bob, jb) {
+  // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb).
+  function ownQuery(view, md, farey, bob, jb, ray) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
     var f = md === 6 && fareyPair(farey), b = md === 7 && bobKey(bob), jk = md === 8 && jbKey(jb);
     if (f) q += '&mf=' + f.join('.');
     if (b) q += '&mb=' + b;
     if (jk) q += '&mj=' + jk;
+    var rk = md === 9 && rayKey(ray);
+    if (rk) q += '&mr=' + rk;
     return q;
   }
 
@@ -713,7 +804,7 @@
     return all.length ? '?' + all.join('&') : '';
   }
 
-  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb', 'mj'];
+  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb', 'mj', 'mr'];
 
   function parseState(search) {
     var q = parseQuery(search);
@@ -765,7 +856,9 @@
     bobState: bobState, bobChoices: bobChoices, parseBob: parseBob, bobKey: bobKey, bobView: bobView,
     JB_LIST: JB_LIST, JB_START: JB_START, jbState: jbState, parseJb: parseJb, jbKey: jbKey, alphaPoint: alphaPoint,
     pinchCycle: pinchCycle, juliaDistance: juliaDistance, countPieces: countPieces, juliaBulb: juliaBulb,
-    jbChoices: jbChoices, jbView: jbView, jbOpen: jbOpen
+    jbChoices: jbChoices, jbView: jbView, jbOpen: jbOpen,
+    RAY_LIST: RAY_LIST, RAY_START: RAY_START, rayState: rayState, parseRay: parseRay, rayKey: rayKey, rayAngles: rayAngles,
+    rayBinary: rayBinary, traceRay: traceRay, bulbRays: bulbRays, rayQuiz: rayQuiz, rayView: rayView, rayOpen: rayOpen
   };
 
   // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
@@ -900,6 +993,10 @@
     // set is open when the view is the Julia set of exactly its nucleus.
     var jb = md === 8 ? parseJb(location.search) : null;
     function jbNow() { return jb || JB_START; }
+    // Rung 9: the bulb picked (from the URL's mr; null = the 1/3 bulb, the rabbit, not picked yet), how many hops
+    // the rays have taken (each doubles every angle: the followed ray moves on), and the answers to its two questions.
+    var ray = md === 9 ? parseRay(location.search) : null, rayH = 0, rayAns = [null, null];
+    function rayNow() { return ray || RAY_START; }
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
     function centre() { return { re: view.x, im: view.y }; }
     // The first point a rung follows: the centre cross. Rung 4 over the whole Mandelbrot set starts on
@@ -945,6 +1042,14 @@
         // The bulb, its Julia set (loop points, pinches, pieces at each), whether it is open, the guess.
         var jm = jbNow();
         L.jb = { j: j, m: jm, B: juliaBulb(jm), open: jbOpen(view, jm), picked: !!jb, guess: guessed, choices: jbChoices(jm) };
+      }
+      if (md === 9) {
+        // The bulb, its Julia set (rung 8's: ring, loop, pinch) and its rays: angles, binary blocks, the traced
+        // rays, the followed ray after rayH hops (each hop doubles its angle), the two questions and the answers.
+        var rm = rayNow(), RB = bulbRays(rm), fk = RB.ks[0];
+        for (var h = 0; h < rayH; h++) fk = (2 * fk) % RB.N;
+        L.jb = { j: j, m: rm, B: RB.J, open: rayOpen(view, rm), picked: !!ray, guess: null, choices: [] };
+        L.ray = { j: j, m: rm, R: RB, open: L.jb.open, picked: !!ray, h: rayH, follow: RB.ks.indexOf(fk), quiz: rayQuiz(rm), ans: rayAns.slice() };
       }
       if (md === 3) {
         // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
@@ -1086,7 +1191,7 @@
           }
           octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
         }
-      } else if (md === 8) {
+      } else if (md === 8 || md === 9) {
         var JB = L.jb, J8 = JB.B;
         if (!JB.j) {
           // Mandelbrot: an amber ring round the bulb picked, labelled, with its loop.
@@ -1115,6 +1220,28 @@
             octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 2.5 * dpr; octx.stroke();
             if (JB.guess) numberArms(P8, pp, PR);
           });
+          if (md === 9) {
+            // Rung 9: the q rays from far outside down onto the pinch, each labelled with its angle where it
+            // comes into the picture; the ray being followed (one hop = double its angle) in amber, on top.
+            var RY = L.ray, R9 = RY.R, cw = over.width, ch = over.height, order = R9.rays.map(function (r, i) { return i; });
+            order.sort(function (a, b) { return (a === RY.follow) - (b === RY.follow); });
+            order.forEach(function (i) {
+              var me = i === RY.follow, P9 = R9.rays[i].map(function (z) { return px(z[0], z[1]); }), lab = null;
+              octx.beginPath();
+              P9.forEach(function (q, n) { if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+              octx.strokeStyle = 'rgba(11,11,16,.8)'; octx.lineWidth = (me ? 6 : 4) * dpr; octx.stroke();
+              octx.strokeStyle = me ? '#f5a623' : 'rgba(242,240,234,.8)'; octx.lineWidth = (me ? 3 : 1.5) * dpr; octx.stroke();
+              // Its label: where the ray crosses a ring round the pinch (clear of the picture's edges and its
+              // buttons), neighbours alternating between two rings so close rays' labels do not overlap.
+              var ap = px(R9.alpha[0], R9.alpha[1]), rr = (i % 2 ? 0.36 : 0.26) * Math.min(cw, ch);
+              for (var n = 0; n < P9.length && !lab; n++) if (Math.hypot(P9[n][0] - ap[0], P9[n][1] - ap[1]) < rr) lab = P9[n];
+              if (lab) {
+                octx.textAlign = 'center'; octx.textBaseline = 'middle';
+                label(R9.ks[i] + '/' + R9.N, lab[0], lab[1], me ? '#ffd27a' : '#f2f0ea');
+                octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+              }
+            });
+          }
         }
       } else if (md === 4) {
         // The way in (faint), then the loop it settles into: amber dots joined round, numbered by hop order.
@@ -1244,7 +1371,7 @@
       raf = requestAnimationFrame(step);
     }
 
-    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb)) + location.hash; }
+    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray)) + location.hash; }
 
     // push: a mode switch (Mandelbrot <-> Julia) is a new history entry, so Back returns.
     function set(next, settle, push) {
@@ -1301,6 +1428,7 @@
       md = m;
       farey = md === 6 ? parseFarey(location.search) : null; bob = md === 7 ? parseBob(location.search) : null;
       jb = md === 8 ? parseJb(location.search) : null;
+      ray = md === 9 ? parseRay(location.search) : null; rayH = 0; rayAns = [null, null];
       guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
       set(viewFor(location.search), true);
@@ -1321,6 +1449,7 @@
       farey = null; guessed = null;  // rung 6 opens on 1/2 and 1/3, not found yet
       bob = null;                    // rung 7 opens on parent 1/2, no child flown to yet
       jb = null;                     // rung 8 opens on the 1/3 bulb (the rabbit), not picked yet
+      ray = null; rayH = 0; rayAns = [null, null];  // rung 9 too, rays not moved, questions not answered
       if (m === 6) armsOn = false;
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
@@ -1397,6 +1526,34 @@
         jb = jbNow(); guessed = null;
         set(jbView(jb), true, true);
         k = startK(); ladderChanged();
+      },
+      // Rung 9: pick a bulb (a new history entry, URL mr=p.q). If a Julia set is on show, the new bulb's Julia
+      // set (and its rays) opens in its place; on the Mandelbrot set the bulb is ringed. Hops and answers clear.
+      rayPick: function (m) {
+        m = rayState(m);
+        if (!m || md !== 9) return;
+        ray = m; rayH = 0; rayAns = [null, null];
+        if (view.j) set(rayView(m), true, true);
+        else { clearTimeout(urlTimer); history.pushState(null, '', urlFor(view)); }
+        ladderChanged();
+      },
+      // Rung 9: open the Julia set of the bulb picked, with its rays (URL = j=1&cx=&cy= + md=9&mr=).
+      rayOpenJulia: function () {
+        if (md !== 9) return;
+        ray = rayNow(); rayH = 0; rayAns = [null, null];
+        set(rayView(ray), true, true);
+        ladderChanged();
+      },
+      // Rung 9: one more hop (dh = 1: every angle doubles, the followed ray moves on) or back to the start (dh = 0).
+      rayHop: function (dh) {
+        if (md !== 9 || !rayOpen(view, rayNow())) return;
+        rayH = dh ? rayH + 1 : 0; ladderChanged();
+      },
+      // Rung 9: answer question i (0: double an angle under a full turn, 1: past it) with a fraction 'a/b'.
+      // The second question opens once the first is answered.
+      rayGuess: function (i, f) {
+        if (md !== 9 || !rayOpen(view, rayNow()) || (i !== 0 && i !== 1) || (i === 1 && !rayAns[0]) || rayAns[i] || typeof f !== 'string') return;
+        rayAns[i] = f; ladderChanged();
       },
       // Rung 6 / 7: the learner's guess at the loop of the bulb on show; rung 8: at the pieces meeting at
       // its pinch (reveals the answer either way).
