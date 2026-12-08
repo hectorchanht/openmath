@@ -433,8 +433,12 @@
   // The point of parent p/q where its loop's multiplier is r·e^{2πi·a/b} (r = 1: on its rim, where
   // child a/b touches it). Newton on (z, c): f_c^q(z) = z and (f_c^q)'(z) = λ, walked out from the
   // parent's nucleus (z = 0, λ = 0) in small steps of r so it never jumps to another bulb.
-  function rimPoint(p, q, a, b, r) {
-    var c = bulbNucleus(p, q), z = [0, 0], th = 2 * Math.PI * a / b, S = 40;
+  function rimPoint(p, q, a, b, r) { return cycleWalk(q, bulbNucleus(p, q), a / b, r).c; }
+  // The walk behind rimPoint, from any nucleus c0 of loop n (z = 0 in its loop, multiplier 0): Newton on (z, c)
+  // with f_c^n(z) = z and multiplier r·e^{2πi·t}, r stepped out from 0. Returns { c, z }: the parameter and a
+  // point of its loop. t = 0, r = 1 is the component's own root (rung 11), where the loop's multiplier is 1.
+  function cycleWalk(q, c0, t, r) {
+    var c = c0.slice(), z = [0, 0], th = 2 * Math.PI * t, S = 40;
     for (var s = 1; s <= S; s++) {
       var lam = [r * s / S * Math.cos(th), r * s / S * Math.sin(th)];
       for (var it = 0; it < 30; it++) {
@@ -453,7 +457,7 @@
         if (Math.hypot(dz[0], dz[1], dc[0], dc[1]) < 1e-15) break;
       }
     }
-    return c;
+    return { c: c, z: z };
   }
   // A nucleus of loop n (z = 0 comes back to 0 after exactly n hops): Newton on f_c^n(0) = 0 from (cx, cy).
   function nucleusNear(n, cx, cy) {
@@ -751,6 +755,8 @@
         c = csub(c, st);
         if (Math.hypot(st[0], st[1]) < 1e-14 * Math.max(1, Math.hypot(c[0], c[1]))) break;
       }
+      // Past what 64-bit numbers can hold (a ray closing in fast on a tip), stop: the ray so far is kept.
+      if (!isFinite(c[0]) || !isFinite(c[1])) break;
       pts.push(c);
     }
     return pts;
@@ -796,22 +802,143 @@
     return normalize({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Number((1.3 / e).toPrecision(3)) });
   }
 
+  // Rung 11 (where does a ray land?): every parameter ray k/N lands somewhere on the set. Doubling the angle
+  // decides where. An odd bottom: the angle comes back after n doublings (n = how many times 2 must be
+  // multiplied by itself to leave 1 over N), and the ray lands on the root of a component of loop n: a bulb, or the
+  // cusp of a small copy of the whole set. An even bottom: the angle takes a few doublings (a head) before it
+  // starts going round, and the ray lands on a point whose orbit of 0 does the same: a Misiurewicz point, a tip
+  // of the antennas or a point where arms meet (1/2 → −2, 1/6 → i, 1/4 → −0.2282 + 1.1151i, 5/12 → −1.5437).
+  // Bottoms 2..16 (not 13: its loop-12 components are too thin to trace here); tops in lowest terms.
+  var LAND_NS = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 16];
+  var LAND_LIST = [[1, 3], [1, 7], [3, 7], [1, 15], [1, 6], [1, 4], [5, 12], [1, 2]].map(function (f) { return { k: f[0], n: f[1] }; });
+  var LAND_START = { k: 1, n: 6 }, LAND_PRE_DEPTH = 24;
+  function landState(m) {
+    if (!m || !(m.k >= 1) || m.k >= m.n || m.k !== Math.floor(m.k) || LAND_NS.indexOf(m.n) < 0 || gcd(m.k, m.n) !== 1) return null;
+    return { k: m.k, n: m.n };
+  }
+  // URL key: ma=k.N (the angle), only with md=11.
+  function parseLand(search) {
+    var m = /^([1-9]\d?)\.([1-9]\d?)$/.exec(parseQuery(search).ma || '');
+    return m ? landState({ k: +m[1], n: +m[2] }) : null;
+  }
+  function landKey(m) { m = landState(m); return m ? m.k + '.' + m.n : ''; }
+  // Step the top (dk = ±1: the next top in lowest terms, stopping at the ends) or the bottom (dn = ±1: the next
+  // bottom offered, the top moved to the nearest one in lowest terms at the same place round).
+  function landStep(m, dk, dn) {
+    m = landState(m) || LAND_START;
+    if (dk) {
+      for (var k = m.k + dk; k >= 1 && k < m.n; k += dk) if (gcd(k, m.n) === 1) return { k: k, n: m.n };
+      return m;
+    }
+    var i = LAND_NS.indexOf(m.n) + dn, n = LAND_NS[i];
+    if (!n) return m;
+    var best = null;
+    for (var j = 1; j < n; j++) if (gcd(j, n) === 1 && (!best || Math.abs(j / n - m.k / m.n) < Math.abs(best / n - m.k / m.n))) best = j;
+    return { k: best, n: n };
+  }
+  // The doubling chain of k/N: the tops 2^i·k mod N until one comes round again. pre = how many doublings before
+  // the angle starts going round (the head), per = how many it takes to come round (the block). bits: one binary
+  // digit per doubling (1 when the angle is past a half turn), head then block; chain: each angle in lowest terms.
+  function angleOrbit(k, N) {
+    var seen = {}, ks = [], x = k;
+    while (!(x in seen)) { seen[x] = ks.length; ks.push(x); x = (2 * x) % N; }
+    var pre = seen[x], bits = ks.map(function (v) { return 2 * v >= N ? '1' : '0'; }).join('');
+    return { pre: pre, per: ks.length - pre, head: bits.slice(0, pre), block: bits.slice(pre),
+      chain: ks.concat([x]).map(function (v) { var g = gcd(v, N) || N; return [v / g, N / g]; }) };
+  }
+  // z_m(c) and its d/dc (z_0 = 0).
+  function zAt(c, m) {
+    var x = 0, y = 0, dx = 0, dy = 0;
+    for (var i = 0; i < m; i++) { var ndx = 2 * (x * dx - y * dy) + 1; dy = 2 * (x * dy + y * dx); dx = ndx; var nx = x * x - y * y + c[0]; y = 2 * x * y + c[1]; x = nx; }
+    return [x, y, dx, dy];
+  }
+  // A Misiurewicz point near c: Newton on z_{pre+1+per}(c) = z_{pre+1}(c) (after pre hops of c, it goes round in per).
+  function misiurewicz(pre, per, c) {
+    c = c.slice();
+    for (var it = 0; it < 100; it++) {
+      var a = zAt(c, pre + 1 + per), b = zAt(c, pre + 1), st = cdiv(a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3]);
+      c = csub(c, st);
+      if (!(Math.hypot(st[0], st[1]) >= 1e-15)) break;
+    }
+    return c;
+  }
+  // Where the ray k/N lands, worked out once: the traced ray, the doubling chain, and
+  //  periodic (odd bottom): kind 'root', loop = per, the component's nucleus (Newton on z_per = 0, started just past
+  //    the ray's end, going on the way it came in), its root (cycleWalk out to multiplier 1), its size, and whether it
+  //    is a bulb on a bigger loop (at the root its loop folds onto a shorter one) or a small copy's cardioid;
+  //  preperiodic (even bottom): kind 'tip', the Misiurewicz point from the ray's end, and how many rays of the same
+  //    head and block land on it (1: a tip; more: arms meet there).
+  var landCache = {};
+  function landing(m) {
+    m = landState(m); if (!m) return null;
+    var key = landKey(m);
+    if (landCache[key]) return landCache[key];
+    var O = angleOrbit(m.k, m.n), ray = traceParamRay(m.k, m.n, O.pre ? LAND_PRE_DEPTH : PRAY_DEPTH), e = ray[ray.length - 1];
+    var L = { k: m.k, n: m.n, pre: O.pre, per: O.per, head: O.head, block: O.block, chain: O.chain, ray: ray };
+    if (O.pre) {
+      L.kind = 'tip'; L.point = misiurewicz(O.pre, O.per, e);
+      var D = Math.pow(2, O.pre) * (Math.pow(2, O.per) - 1), rays = [];
+      for (var j = 1; j < D; j++) {
+        var g = gcd(j, D), Oj = angleOrbit(j / g, D / g);
+        if (Oj.pre !== O.pre || Oj.per !== O.per) continue;
+        var rj = j / g === m.k && D / g === m.n ? ray : traceParamRay(j / g, D / g, LAND_PRE_DEPTH), cj = misiurewicz(O.pre, O.per, rj[rj.length - 1]);
+        if (Math.hypot(cj[0] - L.point[0], cj[1] - L.point[1]) < 1e-9) rays.push([j / g, D / g]);
+      }
+      L.rays = rays;
+    } else {
+      var pr = ray[Math.max(0, ray.length - 40)], nuc = null, n = O.per;
+      for (var f = 0.5; f <= 16 && !nuc; f *= 2) {
+        var cn = nucleusNear(n, e[0] + (e[0] - pr[0]) * f, e[1] + (e[1] - pr[1]) * f);
+        if (isFinite(cn[0]) && isFinite(cn[1]) && loopLength(0, 0, cn[0], cn[1], 4000) === n) nuc = cn;
+      }
+      if (!nuc) return (landCache[key] = null);
+      var W = cycleWalk(n, nuc, 0, 1), z = W.z, sat = 0;
+      L.kind = 'root'; L.loop = n; L.nucleus = nuc; L.point = W.c; L.size = Math.hypot(W.c[0] - nuc[0], W.c[1] - nuc[1]);
+      // A bulb: at its root the loop folds onto a shorter loop (f^d(z) = z for a d dividing n). A copy: it does not.
+      for (var d = 1; d < n && !sat; d++) {
+        if (n % d) continue;
+        var w = z;
+        for (var i = 0; i < d; i++) w = [w[0] * w[0] - w[1] * w[1] + W.c[0], 2 * w[0] * w[1] + W.c[1]];
+        // Newton is slow at a bulb's root (two loops meet there), so z is only close: within a few % of the
+        // component's size for a bulb; a copy's shorter loops stay a whole unit or so away.
+        if (Math.hypot(w[0] - z[0], w[1] - z[1]) < 0.2 * L.size) sat = d;
+      }
+      L.parent = sat; L.copy = !sat;
+    }
+    return (landCache[key] = L);
+  }
+  // The view for an angle: its landing point. A root: the whole component and its root in frame (as rung 10's
+  // view; a small copy's heart reaches about 3 sizes past its nucleus, away from its cusp, like the big heart's
+  // 0.25 → 0 → −0.75); a tip: a fixed window, 0.24 wide, round the point.
+  function landView(m) {
+    var L = landing(m); if (!L) return null;
+    var P = [L.point];
+    if (L.kind === 'root') {
+      var N = L.nucleus, s = L.size, dx = (N[0] - L.point[0]) / s, dy = (N[1] - L.point[1]) / s, far = L.copy ? 3 : 1, wide = L.copy ? 1.3 : 1;
+      P.push([N[0] + far * s * dx, N[1] + far * s * dy], [N[0] - wide * s * dy, N[1] + wide * s * dx], [N[0] + wide * s * dy, N[1] - wide * s * dx]);
+    }
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    P.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    var e = L.kind === 'root' ? 1.4 * Math.max(x1 - x0, y1 - y0) / 2 : 0.12;
+    return normalize({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Number((1.3 / e).toPrecision(3)) });
+  }
+
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
   // pair's view, not the whole set; a rung 7 link likewise opens on its bulb. Any view the URL names wins.
   function viewFor(search) {
     var v = parseState(search), md = parseLadder(search), f = md === 6 && parseFarey(search), m = md === 7 && parseBob(search);
-    var w = md === 10 && parseWake(search);
+    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search);
     if (v.j || !isHome(v)) return v;
-    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : v;
+    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : v;
   }
 
-  // The ladder's URL key: md=1..10 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
+  // The ladder's URL key: md=1..11 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
   // no leading zero (md=01, md=1x, md=10.0 close it).
-  var RUNGS = 10;
+  var RUNGS = 11;
   function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]\d?$/.test(md || '') && +md <= RUNGS ? +md : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair,
-  // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb, rung 10's bulb).
-  function ownQuery(view, md, farey, bob, jb, ray, wake) {
+  // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb, rung 10's bulb, rung 11's angle).
+  function ownQuery(view, md, farey, bob, jb, ray, wake, land) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
     var f = md === 6 && fareyPair(farey), b = md === 7 && bobKey(bob), jk = md === 8 && jbKey(jb);
@@ -822,6 +949,8 @@
     if (rk) q += '&mr=' + rk;
     var wk = md === 10 && wakeKey(wake);
     if (wk) q += '&mw=' + wk;
+    var ak = md === 11 && landKey(land);
+    if (ak) q += '&ma=' + ak;
     return q;
   }
 
@@ -902,7 +1031,7 @@
     return all.length ? '?' + all.join('&') : '';
   }
 
-  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb', 'mj', 'mr', 'mw'];
+  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb', 'mj', 'mr', 'mw', 'ma'];
 
   function parseState(search) {
     var q = parseQuery(search);
@@ -959,7 +1088,9 @@
     rayBinary: rayBinary, traceRay: traceRay, bulbRays: bulbRays, rayQuiz: rayQuiz, rayView: rayView, rayOpen: rayOpen,
     WAKE_LIST: WAKE_LIST, WAKE_START: WAKE_START, wakeState: wakeState, parseWake: parseWake, wakeKey: wakeKey, wakeAngles: wakeAngles,
     traceParamRay: traceParamRay, PRAY_DEPTH: PRAY_DEPTH, wakeOutline: wakeOutline, inOutline: inOutline, bulbWake: bulbWake,
-    inWake: inWake, wakeView: wakeView
+    inWake: inWake, wakeView: wakeView, cycleWalk: cycleWalk,
+    LAND_NS: LAND_NS, LAND_LIST: LAND_LIST, LAND_START: LAND_START, landState: landState, parseLand: parseLand, landKey: landKey,
+    landStep: landStep, angleOrbit: angleOrbit, misiurewicz: misiurewicz, landing: landing, landView: landView
   };
 
   // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
@@ -1102,6 +1233,10 @@
     // the answer to "which two land on the root?" (numerators over 2^q − 1; two tapped = answered).
     var wake = md === 10 ? parseWake(location.search) : null, wakeSel = [];
     function wakeNow() { return wake || WAKE_START; }
+    // Rung 11: the angle picked (from the URL's ma; null = 1/6, not picked yet) and the guess at what it lands on
+    // ('root' or 'tip'; null until guessed; a new angle clears it).
+    var land = md === 11 ? parseLand(location.search) : null, landGuess = null;
+    function landNow() { return land || LAND_START; }
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
     function centre() { return { re: view.x, im: view.y }; }
     // The first point a rung follows: the centre cross. Rung 4 over the whole Mandelbrot set starts on
@@ -1161,6 +1296,12 @@
         // rung 9's q angles to choose from, the angles tapped so far, and whether the two tapped are the pair.
         var wm = wakeNow(), WB = bulbWake(wm), ws = wakeSel.slice().sort(function (a, b) { return a - b; });
         L.wake = { j: j, m: wm, W: WB, picked: !!wake, sel: ws, done: ws.length === 2, right: ws.length === 2 && ws[0] === WB.k1 && ws[1] === WB.k2 };
+      }
+      if (md === 11) {
+        // The angle, where its ray lands (the traced ray, the doubling chain, the root or tip), and the guess.
+        var lm = landNow(), LA = landing(lm);
+        L.land = { j: j, m: lm, A: LA, picked: !!land, guess: landGuess, right: !!landGuess && landGuess === LA.kind,
+          prevK: landStep(lm, -1, 0), nextK: landStep(lm, 1, 0), prevN: landStep(lm, 0, -1), nextN: landStep(lm, 0, 1) };
       }
       if (md === 3) {
         // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
@@ -1386,6 +1527,39 @@
           octx.beginPath(); octx.arc(rt10[0], rt10[1], 5 * dpr, 0, 2 * Math.PI);
           octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
         }
+      } else if (md === 11) {
+        var LK = L.land, A11 = LK.A;
+        if (!LK.j) {
+          // Rung 11: the ray (dark under-stroke, amber on top) from far out to where it lands (white dot), labelled
+          // k/N where it comes inside a ring round that point. Once guessed: a root's component ringed, its loop
+          // beside its root; a tip labelled with the rays that land there.
+          var cw11 = over.width, ch11 = over.height, lp = px(A11.point[0], A11.point[1]), P11 = A11.ray.map(function (c) { return px(c[0], c[1]); });
+          octx.beginPath();
+          P11.forEach(function (q, n) { if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+          octx.lineTo(lp[0], lp[1]);
+          octx.strokeStyle = 'rgba(11,11,16,.8)'; octx.lineWidth = 6 * dpr; octx.stroke();
+          octx.strokeStyle = '#f5a623'; octx.lineWidth = 3 * dpr; octx.stroke();
+          var mg11 = 30 * dpr, rr11 = 0.3 * Math.min(cw11, ch11), lab11 = null;
+          for (var n11 = 0; n11 < P11.length && !lab11; n11++) {
+            var Q11 = P11[n11];
+            if (Math.hypot(Q11[0] - lp[0], Q11[1] - lp[1]) < rr11 && Q11[0] > mg11 && Q11[0] < cw11 - mg11 && Q11[1] > mg11 && Q11[1] < ch11 - mg11) lab11 = Q11;
+          }
+          octx.textAlign = 'center'; octx.textBaseline = 'middle';
+          if (lab11) label(A11.k + '/' + A11.n, lab11[0], lab11[1], '#ffd27a');
+          if (LK.guess && A11.kind === 'root') {
+            var cn11 = px(A11.nucleus[0], A11.nucleus[1]), cr11 = Math.max(1.15 * A11.size / u, 12 * dpr) + 6 * dpr;
+            octx.beginPath(); octx.arc(cn11[0], cn11[1], cr11, 0, 2 * Math.PI);
+            octx.strokeStyle = 'rgba(11,11,16,.85)'; octx.lineWidth = 5 * dpr; octx.stroke();
+            octx.setLineDash([6 * dpr, 4 * dpr]); octx.strokeStyle = '#f5a623'; octx.lineWidth = 2.5 * dpr; octx.stroke(); octx.setLineDash([]);
+            var ux11 = cn11[0] - lp[0], uy11 = cn11[1] - lp[1], ul11 = Math.hypot(ux11, uy11) || 1;
+            label('↻ ' + A11.loop, lp[0] - ux11 / ul11 * 24 * dpr, lp[1] - uy11 / ul11 * 24 * dpr, '#ffd27a');  // just outside, past the root
+          } else if (LK.guess) {
+            label(A11.rays.map(function (f) { return f[0] + '/' + f[1]; }).join(' · '), lp[0], lp[1] + 22 * dpr, '#f2f0ea');
+          }
+          octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+          octx.beginPath(); octx.arc(lp[0], lp[1], 5 * dpr, 0, 2 * Math.PI);
+          octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
+        }
       } else if (md === 4) {
         // The way in (faint), then the loop it settles into: amber dots joined round, numbered by hop order.
         var A = L.approach.map(function (q) { return px(q[0], q[1]); });
@@ -1514,7 +1688,7 @@
       raf = requestAnimationFrame(step);
     }
 
-    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray, wake)) + location.hash; }
+    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray, wake, land)) + location.hash; }
 
     // push: a mode switch (Mandelbrot <-> Julia) is a new history entry, so Back returns.
     function set(next, settle, push) {
@@ -1573,6 +1747,7 @@
       jb = md === 8 ? parseJb(location.search) : null;
       ray = md === 9 ? parseRay(location.search) : null; rayH = 0; rayAns = [null, null];
       wake = md === 10 ? parseWake(location.search) : null; wakeSel = [];
+      land = md === 11 ? parseLand(location.search) : null; landGuess = null;
       guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
       set(viewFor(location.search), true);
@@ -1595,6 +1770,7 @@
       jb = null;                     // rung 8 opens on the 1/3 bulb (the rabbit), not picked yet
       ray = null; rayH = 0; rayAns = [null, null];  // rung 9 too, rays not moved, questions not answered
       wake = null; wakeSel = [];     // rung 10 opens on the 1/3 bulb's wake over the whole set, nothing tapped
+      land = null; landGuess = null; // rung 11 opens on the ray 1/6 over the view on show, not guessed
       if (m === 6) armsOn = false;
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
@@ -1713,6 +1889,21 @@
       wakeGuess: function (k) {
         if (md !== 10 || view.j || wakeSel.length >= 2 || wakeSel.indexOf(k) >= 0 || bulbWake(wakeNow()).ks.indexOf(k) < 0) return;
         wakeSel.push(k); ladderChanged();
+      },
+      // Rung 11: pick an angle (a new history entry, URL md=11&ma=k.N): fly to where its ray lands; the guess clears.
+      landPick: function (m) {
+        m = landState(m);
+        if (!m || md !== 11 || !landing(m)) return;
+        land = m; landGuess = null;
+        set(landView(m), true, true);
+        ladderChanged();
+      },
+      // Rung 11: step the top (dk = ±1) or the bottom (dn = ±1) of the angle on show, then fly there as landPick.
+      landStep: function (dk, dn) { if (md === 11) this.landPick(landStep(landNow(), dk || 0, dn || 0)); },
+      // Rung 11: guess what the ray lands on, 'root' (a bulb's or small copy's) or 'tip' (of the antennas): reveals.
+      landGuess: function (g) {
+        if (md !== 11 || view.j || landGuess || (g !== 'root' && g !== 'tip')) return;
+        landGuess = g; ladderChanged();
       },
       // Rung 6 / 7: the learner's guess at the loop of the bulb on show; rung 8: at the pieces meeting at
       // its pinch (reveals the answer either way).
