@@ -923,22 +923,121 @@
     return normalize({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Number((1.3 / e).toPrecision(3)) });
   }
 
+  // Rung 12 (which ray is its partner?): every root of a loop-n component has exactly two rays landing on it,
+  // both of period n (doubling brings each back after n hops), except the heart's cusp 1/4, where only 0 lands.
+  // The partner is found without tracing (period 10 has 1022 angles): Lavaurs' algorithm. Put every angle of
+  // period 2, 3, … on a circle; for each period in turn, join its angles in order of size, the smallest still
+  // free to the next one free that can be reached without crossing any arc drawn before. Each arc joins the two
+  // rays of one root. Offered: rung 11's odd bottoms (3, 5, 7, 9, 11, 15), tops in lowest terms.
+  var PAIR_NS = LAND_NS.filter(function (n) { return n % 2 === 1; });
+  var PAIR_LIST = [[1, 3], [1, 7], [3, 7], [1, 15], [1, 5], [2, 5]].map(function (f) { return { k: f[0], n: f[1] }; });
+  var PAIR_START = { k: 1, n: 7 };
+  function pairState(m) { m = landState(m); return m && m.n % 2 === 1 ? m : null; }
+  // URL key: mp=k.N (the angle), only with md=12.
+  function parsePair(search) {
+    var m = /^([1-9]\d?)\.([1-9]\d?)$/.exec(parseQuery(search).mp || '');
+    return m ? pairState({ k: +m[1], n: +m[2] }) : null;
+  }
+  function pairKey(m) { m = pairState(m); return m ? m.k + '.' + m.n : ''; }
+  // Step the top (in lowest terms) or the bottom (odd bottoms only), as rung 11's landStep.
+  function pairStep(m, dk, dn) {
+    m = pairState(m) || PAIR_START;
+    if (dk) return landStep(m, dk, 0);
+    var n = PAIR_NS[PAIR_NS.indexOf(m.n) + dn];
+    if (!n) return m;
+    var best = null;
+    for (var j = 1; j < n; j++) if (gcd(j, n) === 1 && (!best || Math.abs(j / n - m.k / m.n) < Math.abs(best / n - m.k / m.n))) best = j;
+    return { k: best, n: n };
+  }
+  // The period of j/(2^p − 1) under doubling: the fewest doublings that bring it back.
+  function periodOf(j, D) { var x = j; for (var d = 1; d <= 64; d++) { x = (2 * x) % D; if (x === j) return d; } return 0; }
+  // Do the chords a–b and c–d of the circle cross (all four angles different)?
+  function chordsCross(a, b, c, d) {
+    var lo = Math.min(a, b), hi = Math.max(a, b);
+    return (lo < c && c < hi) !== (lo < d && d < hi);
+  }
+  // Lavaurs' arcs for every period up to n: lav.arcs (all, as [j1/D, j2/D] turn fractions, period by period) and
+  // lav.pair[p] (numerator over 2^p − 1 → its partner's numerator). Built once, period by period, as needed.
+  var lav = { upTo: 1, arcs: [], pair: [] };
+  function lavaurs(n) {
+    for (var p = lav.upTo + 1; p <= n; p++) {
+      var D = Math.pow(2, p) - 1, js = [], partner = {}, i, i2;
+      for (var j = 1; j < D; j++) if (periodOf(j, D) === p) js.push(j);
+      for (i = 0; i < js.length; i++) {
+        if (js[i] in partner) continue;
+        for (i2 = i + 1; i2 < js.length; i2++) {
+          if (js[i2] in partner) continue;
+          var a = js[i] / D, b = js[i2] / D, free = true;
+          for (var e = 0; e < lav.arcs.length && free; e++) free = !chordsCross(a, b, lav.arcs[e][0], lav.arcs[e][1]);
+          if (free) break;
+        }
+        if (i2 >= js.length) throw new Error('lavaurs: no partner for ' + js[i] + '/' + D);
+        partner[js[i]] = js[i2]; partner[js[i2]] = js[i];
+        lav.arcs.push([js[i] / D, js[i2] / D]);
+      }
+      lav.pair[p] = partner; lav.upTo = p;
+    }
+    return lav;
+  }
+  // The partner of k/N (odd N, so it goes round with no head): the other ray landing on the same root.
+  // { per, D, j, j2 (numerators over D = 2^per − 1), k2, n2 (the partner in lowest terms) }.
+  function partnerOf(k, N) {
+    if (!(N % 2) || !(k >= 1) || k >= N) return null;
+    var per = angleOrbit(k, N).per, D = Math.pow(2, per) - 1, j = k * D / N;
+    if (per < 2 || j !== Math.round(j)) return null;
+    var j2 = lavaurs(per).pair[per][j], g = gcd(j2, D);
+    return { per: per, D: D, j: j, j2: j2, k2: j2 / g, n2: D / g };
+  }
+  // The guesses offered: the partner, the mirror angle 1 − θ (the root opposite, a common slip), and the angles of
+  // the same period next to θ on each side; if a period has too few (period 2: only 1/3 and 2/3), the nearest
+  // angles of one period more. At most four, smallest first, each [k, N] in lowest terms.
+  function pairChoices(m) {
+    m = pairState(m); if (!m) return [];
+    var P = partnerOf(m.k, m.n), out = [], th = m.k / m.n;
+    function add(j, D) { var g = gcd(j, D), f = [j / g, D / g]; if (out.length < 4 && f[0] * m.n !== m.k * f[1] && !out.some(function (o) { return o[0] * f[1] === f[0] * o[1]; })) out.push(f); }
+    add(P.j2, P.D); add(m.n - m.k, m.n);
+    for (var per = P.per; out.length < 3 && per <= P.per + 1; per++) {
+      var D = Math.pow(2, per) - 1, js = [];
+      for (var j = 1; j < D; j++) if (periodOf(j, D) === per) js.push(j);
+      js.sort(function (a, b) { return Math.abs(a / D - th) - Math.abs(b / D - th); });
+      js.forEach(function (j) { if (out.length < 3 || (per === P.per && out.length < 4)) add(j, D); });
+    }
+    return out.sort(function (a, b) { return a[0] / a[1] - b[0] / b[1]; });
+  }
+  // One angle's pair, worked out once: rung 11's landing (the root, the traced ray), the partner, its ray traced,
+  // the two in order of size (lo < hi), both blocks in binary, the wake between them and its width (hi − lo).
+  var pairCache = {};
+  function pairing(m) {
+    m = pairState(m); if (!m) return null;
+    var key = pairKey(m);
+    if (key in pairCache) return pairCache[key];
+    var L = landing(m), P = partnerOf(m.k, m.n);
+    if (!L || !P) return (pairCache[key] = null);
+    var ray2 = traceParamRay(P.k2, P.n2), first = m.k / m.n < P.k2 / P.n2;
+    var lo = first ? [m.k, m.n] : [P.k2, P.n2], hi = first ? [P.k2, P.n2] : [m.k, m.n], rays = first ? [L.ray, ray2] : [ray2, L.ray];
+    return (pairCache[key] = { k: m.k, n: m.n, k2: P.k2, n2: P.n2, per: P.per, D: P.D, j: P.j, j2: P.j2, L: L, root: L.point, ray2: ray2,
+      lo: lo, hi: hi, rays: rays, block: angleOrbit(m.k, m.n).block, block2: angleOrbit(P.k2, P.n2).block,
+      width: Math.abs(P.j2 - P.j) / P.D, widthTop: Math.abs(P.j2 - P.j), outline: wakeOutline(rays[0], rays[1], L.point, lo[0] / lo[1], hi[0] / hi[1]) });
+  }
+  function inPairWake(m, c) { var W = pairing(m); return !!W && inOutline(W.outline, c); }
+  function pairView(m) { return pairState(m) ? landView(m) : null; }
+
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
   // pair's view, not the whole set; a rung 7 link likewise opens on its bulb. Any view the URL names wins.
   function viewFor(search) {
     var v = parseState(search), md = parseLadder(search), f = md === 6 && parseFarey(search), m = md === 7 && parseBob(search);
-    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search);
+    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search);
     if (v.j || !isHome(v)) return v;
-    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : v;
+    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : pr ? pairView(pr) : v;
   }
 
-  // The ladder's URL key: md=1..11 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
+  // The ladder's URL key: md=1..12 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
   // no leading zero (md=01, md=1x, md=10.0 close it).
-  var RUNGS = 11;
+  var RUNGS = 12;
   function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]\d?$/.test(md || '') && +md <= RUNGS ? +md : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair,
-  // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb, rung 10's bulb, rung 11's angle).
-  function ownQuery(view, md, farey, bob, jb, ray, wake, land) {
+  // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb, rung 10's bulb, rung 11's angle, rung 12's angle).
+  function ownQuery(view, md, farey, bob, jb, ray, wake, land, pair) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
     var f = md === 6 && fareyPair(farey), b = md === 7 && bobKey(bob), jk = md === 8 && jbKey(jb);
@@ -951,6 +1050,8 @@
     if (wk) q += '&mw=' + wk;
     var ak = md === 11 && landKey(land);
     if (ak) q += '&ma=' + ak;
+    var pk = md === 12 && pairKey(pair);
+    if (pk) q += '&mp=' + pk;
     return q;
   }
 
@@ -1031,7 +1132,7 @@
     return all.length ? '?' + all.join('&') : '';
   }
 
-  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb', 'mj', 'mr', 'mw', 'ma'];
+  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb', 'mj', 'mr', 'mw', 'ma', 'mp'];
 
   function parseState(search) {
     var q = parseQuery(search);
@@ -1090,7 +1191,10 @@
     traceParamRay: traceParamRay, PRAY_DEPTH: PRAY_DEPTH, wakeOutline: wakeOutline, inOutline: inOutline, bulbWake: bulbWake,
     inWake: inWake, wakeView: wakeView, cycleWalk: cycleWalk,
     LAND_NS: LAND_NS, LAND_LIST: LAND_LIST, LAND_START: LAND_START, landState: landState, parseLand: parseLand, landKey: landKey,
-    landStep: landStep, angleOrbit: angleOrbit, misiurewicz: misiurewicz, landing: landing, landView: landView
+    landStep: landStep, angleOrbit: angleOrbit, misiurewicz: misiurewicz, landing: landing, landView: landView,
+    PAIR_NS: PAIR_NS, PAIR_LIST: PAIR_LIST, PAIR_START: PAIR_START, pairState: pairState, parsePair: parsePair, pairKey: pairKey,
+    pairStep: pairStep, periodOf: periodOf, chordsCross: chordsCross, lavaurs: lavaurs, partnerOf: partnerOf, pairChoices: pairChoices,
+    pairing: pairing, inPairWake: inPairWake, pairView: pairView
   };
 
   // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
@@ -1237,6 +1341,10 @@
     // ('root' or 'tip'; null until guessed; a new angle clears it).
     var land = md === 11 ? parseLand(location.search) : null, landGuess = null;
     function landNow() { return land || LAND_START; }
+    // Rung 12: the angle picked (from the URL's mp; null = 1/7, not picked yet) and the partner guessed ([k, N];
+    // null until guessed; a new angle clears it).
+    var pair = md === 12 ? parsePair(location.search) : null, pairGuess = null;
+    function pairNow() { return pair || PAIR_START; }
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
     function centre() { return { re: view.x, im: view.y }; }
     // The first point a rung follows: the centre cross. Rung 4 over the whole Mandelbrot set starts on
@@ -1302,6 +1410,12 @@
         var lm = landNow(), LA = landing(lm);
         L.land = { j: j, m: lm, A: LA, picked: !!land, guess: landGuess, right: !!landGuess && landGuess === LA.kind,
           prevK: landStep(lm, -1, 0), nextK: landStep(lm, 1, 0), prevN: landStep(lm, 0, -1), nextN: landStep(lm, 0, 1) };
+      }
+      if (md === 12) {
+        // The angle, its pair (rung 11's root and ray, the partner and its ray, the wake), the guesses and the guess.
+        var pm = pairNow(), PA = pairing(pm), pg = pairGuess;
+        L.pair = { j: j, m: pm, P: PA, picked: !!pair, choices: pairChoices(pm), guess: pg, right: !!pg && pg[0] === PA.k2 && pg[1] === PA.n2,
+          prevK: pairStep(pm, -1, 0), nextK: pairStep(pm, 1, 0), prevN: pairStep(pm, 0, -1), nextN: pairStep(pm, 0, 1) };
       }
       if (md === 3) {
         // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
@@ -1560,6 +1674,37 @@
           octx.beginPath(); octx.arc(lp[0], lp[1], 5 * dpr, 0, 2 * Math.PI);
           octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
         }
+      } else if (md === 12) {
+        var PK = L.pair, P12 = PK.P;
+        if (!PK.j) {
+          // Rung 12: the angle's ray (amber) landing on its root (white dot), labelled k/N; the partner's label "?"
+          // until guessed. Once guessed: everything outside the wake dimmed (as rung 10), the partner's ray drawn too.
+          var cw12 = over.width, ch12 = over.height, rt12 = px(P12.root[0], P12.root[1]), mg12 = 30 * dpr;
+          if (PK.guess) {
+            octx.beginPath(); octx.rect(0, 0, cw12, ch12);
+            P12.outline.forEach(function (c, i) { var q = px(c[0], c[1]); if (i) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+            octx.closePath(); octx.fillStyle = 'rgba(11,11,16,.55)'; octx.fill('evenodd');
+          }
+          var shown12 = PK.guess ? [[P12.ray2, P12.k2 + '/' + P12.n2, 0.34], [P12.L.ray, P12.k + '/' + P12.n, 0.24]] : [[P12.L.ray, P12.k + '/' + P12.n, 0.24]];
+          octx.textAlign = 'center'; octx.textBaseline = 'middle';
+          shown12.forEach(function (s12) {
+            var Q12 = s12[0].map(function (c) { return px(c[0], c[1]); }), lab12 = null, rr12 = s12[2] * Math.min(cw12, ch12);
+            octx.beginPath();
+            Q12.forEach(function (q, n) { if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+            octx.lineTo(rt12[0], rt12[1]);
+            octx.strokeStyle = 'rgba(11,11,16,.8)'; octx.lineWidth = 6 * dpr; octx.stroke();
+            octx.strokeStyle = '#f5a623'; octx.lineWidth = 3 * dpr; octx.stroke();
+            for (var n12 = 0; n12 < Q12.length && !lab12; n12++) {
+              var q12 = Q12[n12];
+              if (Math.hypot(q12[0] - rt12[0], q12[1] - rt12[1]) < rr12 && q12[0] > mg12 && q12[0] < cw12 - mg12 && q12[1] > mg12 && q12[1] < ch12 - mg12) lab12 = q12;
+            }
+            if (lab12) label(s12[1], lab12[0], lab12[1], '#ffd27a');
+          });
+          if (!PK.guess) label('+ ?', rt12[0], rt12[1] - 22 * dpr, '#f2f0ea');
+          octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+          octx.beginPath(); octx.arc(rt12[0], rt12[1], 5 * dpr, 0, 2 * Math.PI);
+          octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
+        }
       } else if (md === 4) {
         // The way in (faint), then the loop it settles into: amber dots joined round, numbered by hop order.
         var A = L.approach.map(function (q) { return px(q[0], q[1]); });
@@ -1688,7 +1833,7 @@
       raf = requestAnimationFrame(step);
     }
 
-    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray, wake, land)) + location.hash; }
+    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray, wake, land, pair)) + location.hash; }
 
     // push: a mode switch (Mandelbrot <-> Julia) is a new history entry, so Back returns.
     function set(next, settle, push) {
@@ -1748,6 +1893,7 @@
       ray = md === 9 ? parseRay(location.search) : null; rayH = 0; rayAns = [null, null];
       wake = md === 10 ? parseWake(location.search) : null; wakeSel = [];
       land = md === 11 ? parseLand(location.search) : null; landGuess = null;
+      pair = md === 12 ? parsePair(location.search) : null; pairGuess = null;
       guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
       set(viewFor(location.search), true);
@@ -1771,6 +1917,7 @@
       ray = null; rayH = 0; rayAns = [null, null];  // rung 9 too, rays not moved, questions not answered
       wake = null; wakeSel = [];     // rung 10 opens on the 1/3 bulb's wake over the whole set, nothing tapped
       land = null; landGuess = null; // rung 11 opens on the ray 1/6 over the view on show, not guessed
+      pair = null; pairGuess = null; // rung 12 opens on the ray 1/7 over the view on show, not guessed
       if (m === 6) armsOn = false;
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
@@ -1904,6 +2051,23 @@
       landGuess: function (g) {
         if (md !== 11 || view.j || landGuess || (g !== 'root' && g !== 'tip')) return;
         landGuess = g; ladderChanged();
+      },
+      // Rung 12: pick an odd-bottom angle (a new history entry, URL md=12&mp=k.N): fly to its root; the guess clears.
+      pairPick: function (m) {
+        m = pairState(m);
+        if (!m || md !== 12 || !pairing(m)) return;
+        pair = m; pairGuess = null;
+        set(pairView(m), true, true);
+        ladderChanged();
+      },
+      // Rung 12: step the top (dk = ±1) or the bottom (dn = ±1, odd bottoms only), then fly there as pairPick.
+      pairStep: function (dk, dn) { if (md === 12) this.pairPick(pairStep(pairNow(), dk || 0, dn || 0)); },
+      // Rung 12: guess the partner, one of the choices offered ([k, N]): reveals the pair and the wake.
+      pairGuess: function (f) {
+        if (md !== 12 || view.j || pairGuess || !f) return;
+        var ok = pairChoices(pairNow()).some(function (c) { return c[0] === f[0] && c[1] === f[1]; });
+        if (!ok) return;
+        pairGuess = [f[0], f[1]]; ladderChanged();
       },
       // Rung 6 / 7: the learner's guess at the loop of the bulb on show; rung 8: at the pieces meeting at
       // its pinch (reveals the answer either way).
