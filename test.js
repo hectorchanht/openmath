@@ -438,7 +438,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.ownQuery(M.HOME, md) === '?md=' + md && M.parseState('?md=' + md).z === M.HOME.z, 'md alone at the whole set: ?md=' + md);
   }
   ok(M.ownQuery(M.HOME, 0) === '' && M.mergeSearch('?md=2&f=k', M.KEYS, M.ownQuery(M.HOME, 0)) === '?f=k', 'closing the ladder drops md and keeps the rest');
-  for (const bad of ['?md=8', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
+  for (const bad of ['?md=9', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
 }
 
 // --- the explorer's ladder, rung 3: count the hops (where every colour comes from) ------
@@ -491,7 +491,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=2')));
   ok(M.parseLadder(url2) === 3 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=3 and Julia: ' + url2);
   ok(M.ownQuery(M.HOME, 3) === '?md=3', 'md=3 alone at the whole set');
-  for (const bad of ['?md=8', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=9', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
 }
 
 // --- the explorer's ladder, rung 4: the night side (every dark bulb is a loop length) ------
@@ -556,7 +556,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=1')));
   ok(M.parseLadder(url2) === 4 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=4 and Julia: ' + url2);
   ok(M.ownQuery(M.HOME, 4) === '?md=4', 'md=4 alone at the whole set');
-  for (const bad of ['?md=8', '?md=04', '?md=4.0', '?md=four', '?md=-4']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=9', '?md=04', '?md=4.0', '?md=four', '?md=-4']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
 }
 
 // --- the explorer's ladder, rung 5: spokes (each bulb's antenna has as many arms as its loop) ------
@@ -624,7 +624,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   }
   ok(M.spokeView(6) === null, 'no pill for loop 6: spokeView(6) is null');
   // URL: md=5 round-trips beside the rule state and the Julia state; bad md closes.
-  ok(M.RUNGS === 7, 'the explorer ladder has 7 rungs');
+  ok(M.RUNGS === 8, 'the explorer ladder has 8 rungs');
   const jq = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
   const url = M.mergeSearch('?f=k&n=4&d=1', M.KEYS, M.ownQuery(jq, 5)), q = M.parseQuery(url), back = M.parseState(url);
   ok(M.parseLadder(url) === 5 && q.f === 'k' && q.n === '4' && q.d === '1' && back.j === 1 && back.cx === -0.8 && near(back.y, -0.2, 1e-12), 'md=5 round-trips beside the rule state and the Julia state: ' + url);
@@ -633,8 +633,8 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(M.parseLadder(url2) === 5 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=5 and Julia: ' + url2);
   const fly = M.mergeSearch('?f=t&d=2', M.KEYS, M.ownQuery(M.spokeView(3), 5));
   ok(M.parseLadder(fly) === 5 && M.loopLength(0, 0, M.parseState(fly).x, M.parseState(fly).y, 6000) === 3 && R.parseState(fly).d === 2, 'a fly-to link (md=5 + the bulb view) round-trips beside the rule state: ' + fly);
-  ok(M.ownQuery(M.HOME, 5) === '?md=5' && M.ownQuery(M.HOME, 8) === '' && M.ownQuery(M.HOME, 4.5) === '', 'md=5 alone at the whole set; no md for 8 or 4.5');
-  for (const bad of ['?md=8', '?md=05', '?md=5.0', '?md=five', '?md=-5', '?md=9', '?md=10', '?md= 5']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  ok(M.ownQuery(M.HOME, 5) === '?md=5' && M.ownQuery(M.HOME, 9) === '' && M.ownQuery(M.HOME, 4.5) === '', 'md=5 alone at the whole set; no md for 9 or 4.5');
+  for (const bad of ['?md=05', '?md=5.0', '?md=five', '?md=-5', '?md=9', '?md=10', '?md= 5']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   for (const md of [1, 2, 3, 4, 5, 6, 7]) ok(M.parseLadder('?md=' + md) === md, 'md=' + md + ' opens rung ' + md);
 }
 
@@ -730,7 +730,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(vf.x === fv.x && vf.y === fv.y && vf.z === fv.z, 'a rung 6 link with a pair but no view opens on that pair\'s view, not the whole set');
   ok(M.isHome(M.viewFor('?md=5&mf=2.5.3.8')) && M.isHome(M.viewFor('?md=6&mf=1.2.1.4')) && M.viewFor('?md=6&mf=2.5.3.8&x=-1&y=0&z=2').x === -1 && M.viewFor('?md=6&mf=2.5.3.8&j=1&cx=-0.8&cy=0.156').j === 1, 'viewFor: only md=6 with a good pair; a view in the URL (Mandelbrot or Julia) wins');
   ok(M.parseFarey('?mf=1.2.1.3').join() === '1,2,1,3' && M.parseFarey('?mf=13.34.8.21').join() === '13,34,8,21', 'good mf parses (up to loop 55)');
-  for (const bad of ['?md=8', '?md=06', '?md=6.0', '?md=six']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=9', '?md=06', '?md=6.0', '?md=six']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(M.KEYS.includes('mf') && !R.KEYS.includes('mf') && !M.KEYS.some((k) => R.KEYS.includes(k)), 'mf is the explorer\'s own key; no key shared with rule.js');
 }
 
@@ -791,8 +791,79 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const vb = M.viewFor('?md=7&mb=1.2.1.3'), bv = M.bobView({ p: 1, q: 2, b: 3 });
   ok(vb.x === bv.x && vb.y === bv.y && vb.z === bv.z, 'a rung 7 link with a bulb but no view opens on that bulb\'s view, not the whole set');
   ok(M.isHome(M.viewFor('?md=6&mb=1.2.1.3')) && M.isHome(M.viewFor('?md=7&mb=1.4')) && M.viewFor('?md=7&mb=1.2.1.3&x=-1&y=0&z=2').x === -1 && M.viewFor('?md=7&mb=1.2.1.3&j=1&cx=-0.8&cy=0.156').j === 1, 'viewFor: only md=7 with a good mb; a view in the URL (Mandelbrot or Julia) wins');
-  for (const bad of ['?md=8', '?md=07', '?md=7.0', '?md=seven', '?md=-7', '?md=17']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=9', '?md=07', '?md=7.0', '?md=seven', '?md=-7', '?md=17']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(M.KEYS.includes('mb') && !R.KEYS.includes('mb') && !M.KEYS.some((k) => R.KEYS.includes(k)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((k) => R.KEYS.includes(k) && !M.KEYS.includes(k)), 'mb is the explorer\'s own key; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
+}
+
+// --- the explorer's ladder, rung 8: each bulb's Julia set (the loop shows as pinches) --------------
+{
+  const backAt = (c) => { let x = 0, y = 0; for (let i = 1; i <= 200; i++) { const t = x * x - y * y + c[0]; y = 2 * x * y + c[1]; x = t; if (Math.hypot(x, y) < 1e-9) return i; } return 0; };
+  const hop = (z, c) => [z[0] * z[0] - z[1] * z[1] + c[0], 2 * z[0] * z[1] + c[1]];
+  const turn = (l) => { const t = Math.atan2(l[1], l[0]) / (2 * Math.PI); return t < 0 ? t + 1 : t; };
+  ok(M.JB_LIST.map((m) => M.jbKey(m)).join() === '1.2,1.3,1.4,2.5,1.2.1.3,1.3.1.2', 'rung 8 offers heart bulbs 1/2, 1/3, 1/4, 2/5 and the bulbs on bulbs 1/3 on 1/2, 1/2 on 1/3');
+  for (const m of M.JB_LIST) {
+    const J = M.juliaBulb(m), tag = 'rung 8 ' + (m.b ? `1/${m.b} on ${m.p}/${m.q}` : `${m.p}/${m.q}`), n = m.q * (m.b || 1), c = J.c;
+    // c is the bulb's nucleus (rung 5 / rung 7's own), and it stays exactly that through the URL.
+    const N = M.bobBulb(m.p, m.q, m.b).nucleus;
+    ok(c[0] === N[0] && c[1] === N[1] && J.loop === n && backAt(c) === n, `${tag}: c is the bulb's nucleus (z = 0 back at 0 after exactly ${n} hops)`);
+    const v = M.parseState(M.serializeState(M.jbView(m)));
+    ok(v.j === 1 && v.cx === c[0] && v.cy === c[1] && M.isHome(v) && M.jbOpen(v, m), `${tag}: the Julia view's c survives the URL exactly (whole Julia set on show)`);
+    ok(M.loopLength(0, 0, v.cx, v.cy, 6000) === n && M.orbitLoop(0, 0, v.cx, v.cy) === n, `${tag}: after the URL round-trip c loops ${n} (loopLength and brute force)`);
+    // The attracting loop: n different points, z = 0 among them, each hop to the next, back after n.
+    const L = J.loopPts;
+    ok(L.length === n && L[0][0] === 0 && L[0][1] === 0 && L.every((p, i) => !i || Math.hypot(p[0] - hop(L[i - 1], c)[0], p[1] - hop(L[i - 1], c)[1]) < 1e-12) && Math.hypot(...hop(L[n - 1], c)) < 1e-9, `${tag}: the attracting loop has ${n} points, z = 0 → … → back to 0`);
+    ok(L.every((p, i) => L.every((r, j) => i === j || Math.hypot(p[0] - r[0], p[1] - r[1]) > 1e-3)), `${tag}: its ${n} points are all different`);
+    ok(L.every((p) => M.sampleLoop(M.jbView(m), p[0] + 1e-4, p[1], 300) === n), `${tag}: Julia pixels next to each loop point settle into the same loop of ${n} (the night painter agrees)`);
+    // The pinches: heart bulb → the alpha fixed point; bulb on a bulb → the parent's old loop of q (back after exactly q hops).
+    const P = J.pinches.map((x) => x.at), k = m.b ? m.q : 1;
+    ok(P.length === k && P.every((p, i) => { let z = p; for (let s = 1; s <= k; s++) { z = hop(z, c); if (s < k && Math.hypot(z[0] - p[0], z[1] - p[1]) < 1e-6) return false; } return Math.hypot(z[0] - p[0], z[1] - p[1]) < 1e-10; }), `${tag}: ${k} pinch${k > 1 ? 'es' : ''}, back after exactly ${k} hop${k > 1 ? 's' : ''}`);
+    if (!m.b) {
+      const a = M.alphaPoint(c), f = hop(a, c);
+      ok(Math.hypot(f[0] - a[0], f[1] - a[1]) < 1e-12 && Math.hypot(P[0][0] - a[0], P[0][1] - a[1]) < 1e-10 && a[0] < 0.5, `${tag}: the pinch is the alpha fixed point z = (1 − √(1 − 4c))/2`);
+    }
+    // Its multiplier turns p/q (heart) or 1/b (on a bulb): exactly at the bulb's root, nearly at its centre, where it repels (on the Julia set).
+    const want = m.b ? 1 / m.b : m.p / m.q, lam = J.lam;
+    ok(Math.abs(turn(lam) - want) < 0.002 && Math.hypot(...lam) > 1, `${tag}: the pinch's multiplier turns ${want.toFixed(4)} of the way round (2π·${m.b ? '1/' + m.b : m.p + '/' + m.q}; got ${turn(lam).toFixed(5)}), |λ| = ${Math.hypot(...lam).toFixed(3)} > 1`);
+    const root = M.bobBulb(m.p, m.q, m.b).root, rl = m.b ? M.pinchCycle(m.q, M.bobBulb(m.p, m.q).nucleus, root).lam : [2 * M.alphaPoint(root)[0], 2 * M.alphaPoint(root)[1]];
+    ok(Math.abs(turn(rl) - want) < 1e-6 && Math.abs(Math.hypot(...rl) - 1) < 1e-6, `${tag}: at the bulb's root the multiplier is exactly e^{2πi·${want.toFixed(4)}}`);
+    // Pieces at each pinch, counted by walking circles round it on the Julia set: q on the heart, b on a bulb; pinches × pieces = loop.
+    const want2 = m.b || m.q;
+    ok(J.pieces === want2 && J.pinches.every((x) => x.n === want2 && x.angles.length === want2), `${tag}: ${want2} pieces meet at every pinch (circle walk: ${J.pinches.map((x) => x.n)})`);
+    // On other circles too: at least 5 of 6 radii (4% .. 15% of the way to the nearest loop point) agree; a thin hair may fool one.
+    const other = J.pinches.map((x) => [0.04, 0.05, 0.07, 0.09, 0.11, 0.15].filter((f) => M.countPieces(x.at[0], x.at[1], c[0], c[1], f * x.near).n === want2).length);
+    ok(other.every((h) => h >= 5), `${tag}: the count holds on other circles too (${other.map((h) => h + '/6')})`);
+    ok(P.length * J.pieces === n, `${tag}: ${P.length} pinch${P.length > 1 ? 'es' : ''} × ${J.pieces} pieces = loop ${n}`);
+    // Each pinch has exactly `pieces` loop points nearest it (one in each piece).
+    const owners = P.map(() => 0);
+    L.forEach((l) => { let b = 0; P.forEach((p, i) => { if (Math.hypot(l[0] - p[0], l[1] - p[1]) < Math.hypot(l[0] - P[b][0], l[1] - P[b][1])) b = i; }); owners[b]++; });
+    ok(owners.every((o) => o === want2), `${tag}: ${want2} loop points round each pinch (${owners})`);
+    const ch = M.jbChoices(m);
+    ok(ch.length === 3 && new Set(ch).size === 3 && ch.includes(want2) && ch.every((x, i) => !i || x > ch[i - 1]), `${tag}: guess the pieces: three different choices, small to big, one is ${want2} (${ch})`);
+  }
+  ok(M.juliaBulb({ p: 1, q: 2 }).c[0] === -1 && Math.abs(M.juliaBulb({ p: 1, q: 3 }).c[0] + 0.1226) < 1e-4, 'the 1/2 bulb\'s Julia set is the basilica (c = −1); the 1/3 bulb\'s is the rabbit (c ≈ −0.1226 + 0.7449i)');
+  ok(M.juliaBulb({ p: 1, q: 5 }) === null && M.jbState({ p: 1, q: 2, b: 4 }) === null && M.jbView(null) === null, 'bulbs not offered are refused');
+  // Not open: a Julia view with another c, or the Mandelbrot set.
+  ok(!M.jbOpen(M.normalize({ x: 0, y: 0, z: 0.62, j: 1, cx: -0.8, cy: 0.156 }), { p: 1, q: 3 }) && !M.jbOpen(M.HOME, { p: 1, q: 3 }), 'a Julia set with another c (or the Mandelbrot set) is not the bulb\'s');
+  // URL: md=8&mj= round-trips beside the rule state, the Julia state and rungs 6 / 7.
+  const jv = M.jbView({ p: 1, q: 2, b: 3 });
+  const url = M.mergeSearch('?f=t&n=6&ta=40&d=2', M.KEYS, M.ownQuery(jv, 8, [1, 2, 1, 3], { p: 1, q: 3, b: 2 }, { p: 1, q: 2, b: 3 })), q = M.parseQuery(url);
+  ok(M.parseLadder(url) === 8 && q.mj === '1.2.1.3' && !('mf' in q) && !('mb' in q) && M.jbOpen(M.parseState(url), M.parseJb(url)) && R.parseState(url).f === 't' && R.parseState(url).a === 40 && R.parseState(url).d === 2, 'md=8&mj=1.2.1.3 round-trips beside the rule state and the Julia state (no mf / mb): ' + url);
+  const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=3&d=1')));
+  ok(M.parseLadder(url2) === 8 && M.jbKey(M.parseJb(url2)) === '1.2.1.3' && M.parseState(url2).cx === jv.cx && R.parseState(url2).d === 1, 'the rule exhibit rewriting its keys keeps md=8, mj and c: ' + url2);
+  const url3 = M.mergeSearch(url, M.KEYS, M.ownQuery(M.bobView({ p: 1, q: 3, b: 2 }), 7, null, { p: 1, q: 3, b: 2 }, { p: 1, q: 2 }));
+  ok(M.parseLadder(url3) === 7 && M.parseQuery(url3).mb === '1.3.1.2' && !('mj' in M.parseQuery(url3)) && !M.parseState(url3).j, 'switching to rung 7 swaps mj for mb: ' + url3);
+  const url4 = M.mergeSearch(url, M.KEYS, M.ownQuery(M.fareyView([1, 2, 1, 3]), 6, [1, 2, 1, 3], null, { p: 1, q: 2 }));
+  ok(M.parseLadder(url4) === 6 && M.parseQuery(url4).mf === '1.2.1.3' && !('mj' in M.parseQuery(url4)), 'switching to rung 6 swaps mj for mf: ' + url4);
+  const url5 = M.mergeSearch('?f=k', M.KEYS, M.ownQuery(M.HOME, 8, null, null, { p: 2, q: 5 }));
+  ok(url5 === '?md=8&mj=2.5&f=k' && M.parseJb(url5).q === 5 && M.isHome(M.viewFor(url5)), 'a bulb picked on the whole set: ?md=8&mj=2.5 (opens on the whole set, ringed): ' + url5);
+  const closed = M.mergeSearch(url, M.KEYS, M.ownQuery(jv, 0, null, null, { p: 1, q: 2, b: 3 }));
+  ok(M.parseLadder(closed) === 0 && !('mj' in M.parseQuery(closed)) && M.parseState(closed).j === 1 && R.parseState(closed).f === 't', 'closing the ladder drops md and mj, keeps the Julia view and the rule state: ' + closed);
+  ok(M.parseJb('?mj=1.3&md=7') !== null && M.ownQuery(jv, 7, null, null, { p: 1, q: 3 }).indexOf('mj') < 0, 'mj is written only with md=8');
+  for (const bad of ['?mj=1.5', '?mj=3.5', '?mj=1.2.1.4', '?mj=1.4.1.2', '?mj=1.2.2.3', '?mj=1.2.1', '?mj=01.2', '?mj=1.3.1.2.1', '?mj=a.b', '?mj=1.3 ', '?mj='])
+    ok(M.parseJb(bad) === null, 'bad mj is dropped: ' + bad);
+  ok(M.parseLadder('?md=8') === 8, 'md=8 opens rung 8');
+  for (const bad of ['?md=9', '?md=08', '?md=8.0', '?md=eight', '?md=-8', '?md=18']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  ok(M.KEYS.includes('mj') && !R.KEYS.includes('mj') && !M.KEYS.some((k) => R.KEYS.includes(k)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((k) => R.KEYS.includes(k) && !M.KEYS.includes(k)), 'mj is the explorer\'s own key; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
 }
 
 // --- page wiring + public STATUS truth ----------------------------------------------
@@ -882,8 +953,19 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(['mParent', 'mKid', 'mBGuess'].every((id) => html.indexOf(`id="${id}"`) > r7 && /class="rtools"/.test(html.slice(html.lastIndexOf('<div', html.indexOf(`id="${id}"`)), html.indexOf(`id="${id}"`)))), 'rung 7 buttons are 44px rtools pills');
   ok(/data-p="1" data-q="2"/.test(html) && /data-p="1" data-q="3"/.test(html) && [2, 3, 4, 5].every((b) => html.indexOf(`data-b="${b}"`) > r7), 'rung 7 offers parents 1/2, 1/3 and children 1/2 .. 1/5 (matching mandel.js)');
   ok(/data-en="Pick a parent bulb" data-zh="揀一個母泡泡"/.test(html) && /data-en="Fly to a bulb on it[^"]*" data-zh="飛去佢上面嘅一個泡泡/.test(html), 'rung 7 labels are EN + 繁中');
-  ok(st && /New: Bulbs on bulbs/.test(st[1]) && /loops multiply/.test(st[1]) && /2 × 3 = 6/.test(st[1]) && /新：泡泡上面嘅泡泡/.test(st[2]) && /循環會相乘/.test(st[2]) && /2 × 3 = 6/.test(st[2]) && !/Next: bulbs on bulbs/i.test(st[1]) && !/下一步：泡泡上面嘅泡泡/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 7 (Bulbs on bulbs), not as next');
-  ok(st && /Next: each bulb's Julia set/.test(st[1]) && /下一步：每個泡泡嘅 Julia 集合/.test(st[2]), 'STATUS (EN + 繁中) names step 12 as next: each bulb\'s Julia set');
+  ok(st && /Also: Bulbs on bulbs/.test(st[1]) && /loops multiply/.test(st[1]) && /2 × 3 = 6/.test(st[1]) && /仲有：泡泡上面嘅泡泡/.test(st[2]) && /循環會相乘/.test(st[2]) && /2 × 3 = 6/.test(st[2]) && !/Next: bulbs on bulbs/i.test(st[1]) && !/下一步：泡泡上面嘅泡泡/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 7 (Bulbs on bulbs), not as next');
+  // Rung 8: each bulb's Julia set — its own panel after rung 7: pick a bulb, open its Julia set, guess the pieces at the pinch.
+  ok(html.indexOf('id="mRung8Btn"') > html.indexOf('id="mRung7Btn"') && html.indexOf('id="mRung8Btn"') < html.indexOf('id="mRung1"'), 'rung 8 pill sits after rung 7 in the ladder\'s pill row');
+  ok(/data-en="8 · Each bulb's Julia set" data-zh="8 · 每個泡泡嘅 Julia 集合"/.test(html), 'rung 8 pill is EN + 繁中');
+  ok(/ex\.setLadder\(8\)/.test(html) && /ex\.jbPick\(/.test(html) && /ex\.jbOpenJulia\(\)/.test(html) && /L\.jb/.test(html) && /J\.choices/.test(html) && /if\(d===8\)\{jbs\(L\)/.test(html) && /mjg\.addEventListener\('click'/.test(html), 'rung 8 pill, Pick a bulb, Open its Julia set, the guess and the reveal are wired to mandel.js');
+  ok(/<div class="rung" id="mRung8" hidden>/.test(html) && /id="mJGuess" hidden/.test(html), 'rung 8 starts hidden; guesses hidden until its Julia set is open');
+  const r8 = html.indexOf('id="mRung8"');
+  ok(['mJbPick', 'mJbOpen', 'mJGuess'].every((id) => html.indexOf(`id="${id}"`) > r8 && /class="rtools"/.test(html.slice(html.lastIndexOf('<div', html.indexOf(`id="${id}"`)), html.indexOf(`id="${id}"`)))), 'rung 8 buttons are 44px rtools pills');
+  const pills = [...html.slice(r8).matchAll(/class="fly" data-p="(\d)" data-q="(\d)"(?: data-b="(\d)")?/g)].slice(0, 6).map((x) => x[1] + '.' + x[2] + (x[3] ? '.1.' + x[3] : ''));
+  ok(pills.join() === M.JB_LIST.map((m) => M.jbKey(m)).join(), 'rung 8 offers exactly mandel.js\'s bulbs (' + pills + ')');
+  ok(/data-en="Pick a bulb" data-zh="揀一個泡泡"/.test(html) && /data-en="Open its Julia set" data-zh="打開佢嘅 Julia 集合"/.test(html) && /data-en="1\/3 on 1\/2 · loop 6" data-zh="1\/2 上面嘅 1\/3 · 循環 6"/.test(html), 'rung 8 labels are EN + 繁中');
+  ok(st && /New: Each bulb's Julia set/.test(st[1]) && /pinch/.test(st[1]) && /basilica/.test(st[1]) && /Douady rabbit/.test(st[1]) && /2 pinches × 3 pieces = 6/.test(st[1]) && /新：每個泡泡嘅 Julia 集合/.test(st[2]) && /夾位/.test(st[2]) && /兔仔/.test(st[2]) && /2 個夾位 × 3 塊 = 6/.test(st[2]) && !/Next: each bulb's Julia set/i.test(st[1]) && !/下一步：每個泡泡嘅 Julia 集合/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 8 (Each bulb\'s Julia set), not as next');
+  ok(st && /Next: rays/.test(st[1]) && /下一步：射線/.test(st[2]), 'STATUS (EN + 繁中) names step 13 as next: rays');
   // Every bilingual element carries both languages.
   const pairs = html.match(/data-en="[^"]*"/g).length, zhs = html.match(/data-zh="[^"]*"/g).length;
   ok(pairs === zhs, 'every data-en has a data-zh');

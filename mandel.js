@@ -317,9 +317,14 @@
   // only when a clear gap (over 40%) lies between them, so one wobbly arm is never counted twice.
   // { n, angles: each arm's direction (radians, complex plane) } ; n = 0 if no gap was found.
   function countArms(jx, jy, r, samples, maxIter) {
-    var N = samples || 720, it = maxIter || 4000, D = [], mx = 0, i;
+    var it = maxIter || 4000;
+    return crossings(jx, jy, r, samples, function (x, y) { return distanceTo(x, y, it); });
+  }
+  // The circle walk itself, for any distance estimate dist(x, y) (0 = in the set).
+  function crossings(jx, jy, r, samples, dist) {
+    var N = samples || 720, D = [], mx = 0, i;
     for (i = 0; i < N; i++) {
-      var a = 2 * Math.PI * i / N, v = distanceTo(jx + r * Math.cos(a), jy + r * Math.sin(a), it);
+      var a = 2 * Math.PI * i / N, v = dist(jx + r * Math.cos(a), jy + r * Math.sin(a));
       D.push(v); if (v > mx) mx = v;
     }
     var st = -1;
@@ -509,6 +514,105 @@
     return normalize({ x: N[0], y: N[1], z: Number((1.3 / e).toPrecision(3)) });
   }
 
+  // Rung 8 (each bulb's Julia set): hold c still at a bulb's centre (its nucleus) and look at its Julia set.
+  // It pinches: pieces of the set touch at single points. For a bulb p/q on the heart the pinch is the
+  // alpha fixed point z = (1 − √(1 − 4c))/2: q pieces meet there, one point of the attracting loop in each,
+  // and every hop turns z p/q of the way round it (its multiplier turns p/q: exactly e^{2πi·p/q} at the
+  // bulb's root, where it touches the heart). For the child 1/b on parent p/q the pinches are the q points
+  // of the parent's old loop (now repelling): b pieces meet at each, q pinches × b pieces = loop q·b.
+  var JB_LIST = [{ p: 1, q: 2 }, { p: 1, q: 3 }, { p: 1, q: 4 }, { p: 2, q: 5 }, { p: 1, q: 2, b: 3 }, { p: 1, q: 3, b: 2 }];
+  var JB_START = { p: 1, q: 3 };  // the Douady rabbit
+  function jbState(m) {
+    if (!m) return null;
+    for (var i = 0; i < JB_LIST.length; i++) {
+      var J = JB_LIST[i];
+      if (J.p === m.p && J.q === m.q && (J.b || null) === (m.b || null)) return J.b ? { p: J.p, q: J.q, b: J.b } : { p: J.p, q: J.q };
+    }
+    return null;
+  }
+  // URL key: mj=p.q (a bulb on the heart) or mj=p.q.1.b (the child 1/b on it), only with md=8.
+  function parseJb(search) {
+    var s = parseQuery(search).mj, m = /^([1-9])\.([1-9])(?:\.1\.([1-9]))?$/.exec(s || '');
+    return m ? jbState({ p: +m[1], q: +m[2], b: m[3] ? +m[3] : null }) : null;
+  }
+  function jbKey(m) { m = jbState(m); return m ? m.p + '.' + m.q + (m.b ? '.1.' + m.b : '') : ''; }
+  // The alpha fixed point of z → z² + c (the one that is not the right-hand end of the set).
+  function alphaPoint(c) {
+    var x = 1 - 4 * c[0], y = -4 * c[1], r = Math.hypot(x, y), sx = Math.sqrt((r + x) / 2), sy = Math.sqrt(Math.max(0, (r - x) / 2));
+    if (y < 0) sy = -sy;
+    return [(1 - sx) / 2, -sy / 2];
+  }
+  // The loop of n points that is z = 0's own loop at c0 (a nucleus), followed as c slides to c1 (Newton on
+  // f_c^n(z) = z, small steps so it never jumps to another loop). { pts: n points, lam: its multiplier (f^n)' }.
+  function pinchCycle(n, c0, c1) {
+    var z = [0, 0], S = 64, s, it, i, x, d, xx;
+    for (s = 1; s <= S; s++) {
+      var c = [c0[0] + (c1[0] - c0[0]) * s / S, c0[1] + (c1[1] - c0[1]) * s / S];
+      for (it = 0; it < 50; it++) {
+        x = z; d = [1, 0];
+        for (i = 0; i < n; i++) { d = cmul([2 * x[0], 2 * x[1]], d); xx = cmul(x, x); x = [xx[0] + c[0], xx[1] + c[1]]; }
+        var st = cdiv(x[0] - z[0], x[1] - z[1], d[0] - 1, d[1]);
+        z = csub(z, st);
+        if (Math.hypot(st[0], st[1]) < 1e-15) break;
+      }
+    }
+    var pts = [z], lam = [1, 0];
+    for (i = 1; i < n; i++) { x = pts[i - 1]; xx = cmul(x, x); pts.push([xx[0] + c1[0], xx[1] + c1[1]]); }
+    pts.forEach(function (p) { lam = cmul(lam, [2 * p[0], 2 * p[1]]); });
+    return { pts: pts, lam: lam };
+  }
+  // How far z is from the Julia set of c (distance estimate |z| log|z| / |dz_n/dz_0|), 0 when it never escapes.
+  function juliaDistance(zx, zy, cx, cy, maxIter) {
+    var x = zx, y = zy, dx = 1, dy = 0;
+    for (var i = 0; i < maxIter; i++) {
+      var nx = 2 * (x * dx - y * dy), ny = 2 * (x * dy + y * dx); dx = nx; dy = ny;
+      var t = x * x - y * y + cx; y = 2 * x * y + cy; x = t;
+      if (x * x + y * y > 1e6) { var r = Math.hypot(x, y); return r * Math.log(r) / Math.hypot(dx, dy); }
+    }
+    return 0;
+  }
+  // Count the pieces of the filled Julia set that meet at a pinch: rung 5's circle walk (countArms' hysteresis)
+  // round (jx, jy), with the Julia distance estimate. { n, angles }.
+  function countPieces(jx, jy, cx, cy, r, samples, maxIter) {
+    var it = maxIter || 4000;
+    return crossings(jx, jy, r, samples, function (x, y) { return juliaDistance(x, y, cx, cy, it); });
+  }
+  // One bulb's Julia set, worked out once: c (the nucleus), its loop (the attracting loop's points: z = 0
+  // comes back after exactly loop hops), the pinches, how many pieces meet at each, the pinch loop's
+  // multiplier. Pieces are counted on four small circles round each pinch (5% .. 12.5% of the way to the
+  // nearest loop point); a thin hair of the set can add a crossing on one circle, so the count most circles
+  // agree on wins.
+  var jbCache = {}, PIECE_RADII = [0.05, 0.075, 0.1, 0.125];
+  function juliaBulb(m) {
+    m = jbState(m); if (!m) return null;
+    var key = jbKey(m);
+    if (jbCache[key]) return jbCache[key];
+    var B = bobBulb(m.p, m.q, m.b), c = B.nucleus, n = B.loop;
+    var P = m.b ? pinchCycle(m.q, B.parent.nucleus, c) : pinchCycle(1, [0, 0], c);
+    var loopPts = orbit(0, 0, c[0], c[1], n - 1).pts;
+    var pieces = P.pts.map(function (pp) {
+      var d = Infinity;
+      loopPts.forEach(function (l) { d = Math.min(d, Math.hypot(l[0] - pp[0], l[1] - pp[1])); });
+      var runs = PIECE_RADII.map(function (f) { return countPieces(pp[0], pp[1], c[0], c[1], f * d); }), best = runs[0], votes = {};
+      runs.forEach(function (A) { votes[A.n] = (votes[A.n] || 0) + 1; });
+      runs.forEach(function (A) { if (votes[A.n] > votes[best.n] || (votes[A.n] === votes[best.n] && A.n < best.n)) best = A; });
+      return { at: pp, n: best.n, angles: best.angles, near: d };
+    });
+    return (jbCache[key] = { p: m.p, q: m.q, b: m.b || 0, c: c, loop: n, loopPts: loopPts, pinches: pieces,
+      pieces: m.b || m.q, lam: P.lam, size: B.size, bulb: B });
+  }
+  // Guess the pieces at a pinch: the answer (q, or b on a bulb on a bulb), the loop, the parent's loop, ± 1 — three different, small to big.
+  function jbChoices(m) {
+    m = jbState(m); if (!m) return [];
+    var a = m.b || m.q, out = [];
+    [a, m.q * (m.b || 1), m.q, a - 1, a + 1, a + 2].forEach(function (k) { if (out.length < 3 && k >= 2 && out.indexOf(k) < 0) out.push(k); });
+    return out.sort(function (x, y) { return x - y; });
+  }
+  // The Julia view of a bulb: its whole Julia set, c = the bulb's nucleus (kept exact in the URL).
+  function jbView(m) { var J = juliaBulb(m); return J ? homeOf(normalize({ j: 1, cx: J.c[0], cy: J.c[1] })) : null; }
+  // Is this view the Julia set of that bulb (c exactly its nucleus)?
+  function jbOpen(view, m) { var J = juliaBulb(m); return !!(J && view.j && view.cx === J.c[0] && view.cy === J.c[1]); }
+
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
   // pair's view, not the whole set; a rung 7 link likewise opens on its bulb. Any view the URL names wins.
   function viewFor(search) {
@@ -517,16 +621,18 @@
     return f ? fareyView(f) : m ? bobView(m) : v;
   }
 
-  // The ladder's URL key: md=1..7 (rung open), absent when closed. Not d (rule.js owns d).
-  var RUNGS = 7;
+  // The ladder's URL key: md=1..8 (rung open), absent when closed. Not d (rule.js owns d).
+  var RUNGS = 8;
   function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]$/.test(md || '') && +md <= RUNGS ? +md : 0; }
-  // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair).
-  function ownQuery(view, md, farey, bob) {
+  // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair,
+  // rung 7's bulb on a bulb, rung 8's bulb).
+  function ownQuery(view, md, farey, bob, jb) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
-    var f = md === 6 && fareyPair(farey), b = md === 7 && bobKey(bob);
+    var f = md === 6 && fareyPair(farey), b = md === 7 && bobKey(bob), jk = md === 8 && jbKey(jb);
     if (f) q += '&mf=' + f.join('.');
     if (b) q += '&mb=' + b;
+    if (jk) q += '&mj=' + jk;
     return q;
   }
 
@@ -607,7 +713,7 @@
     return all.length ? '?' + all.join('&') : '';
   }
 
-  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb'];
+  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb', 'mj'];
 
   function parseState(search) {
     var q = parseQuery(search);
@@ -656,7 +762,10 @@
     FAREY_START: FAREY_START, FAREY_MAX_Q: FAREY_MAX_Q, ARMS_MAX_Q: ARMS_MAX_Q, fareyPair: fareyPair, mediant: mediant,
     fareyNext: fareyNext, fareyChoices: fareyChoices, fareyBulb: fareyBulb, fareyView: fareyView, parseFarey: parseFarey, viewFor: viewFor,
     BOB_PARENTS: BOB_PARENTS, BOB_KIDS: BOB_KIDS, BOB_START: BOB_START, rimPoint: rimPoint, nucleusNear: nucleusNear, bobBulb: bobBulb,
-    bobState: bobState, bobChoices: bobChoices, parseBob: parseBob, bobKey: bobKey, bobView: bobView
+    bobState: bobState, bobChoices: bobChoices, parseBob: parseBob, bobKey: bobKey, bobView: bobView,
+    JB_LIST: JB_LIST, JB_START: JB_START, jbState: jbState, parseJb: parseJb, jbKey: jbKey, alphaPoint: alphaPoint,
+    pinchCycle: pinchCycle, juliaDistance: juliaDistance, countPieces: countPieces, juliaBulb: juliaBulb,
+    jbChoices: jbChoices, jbView: jbView, jbOpen: jbOpen
   };
 
   // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
@@ -787,6 +896,10 @@
     // Rung 7: the parent picked and the child flown to (from the URL's mb; null = parent 1/2, not flown yet).
     var bob = md === 7 ? parseBob(location.search) : null;
     function bobNow() { return bob || BOB_START; }
+    // Rung 8: the bulb picked (from the URL's mj; null = the 1/3 bulb, the rabbit, not picked yet). Its Julia
+    // set is open when the view is the Julia set of exactly its nucleus.
+    var jb = md === 8 ? parseJb(location.search) : null;
+    function jbNow() { return jb || JB_START; }
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
     function centre() { return { re: view.x, im: view.y }; }
     // The first point a rung follows: the centre cross. Rung 4 over the whole Mandelbrot set starts on
@@ -827,6 +940,11 @@
         var bn = bobNow(), par = bobBulb(bn.p, bn.q);
         L.bob = { j: j, p: bn.p, q: bn.q, b: bn.b || 0, parent: par, flown: !!bn.b, child: bn.b ? bobBulb(bn.p, bn.q, bn.b) : null,
           kids: BOB_KIDS.map(function (b) { return bobBulb(bn.p, bn.q, b); }), guess: guessed, choices: bn.b ? bobChoices(bn.q, bn.b) : [] };
+      }
+      if (md === 8) {
+        // The bulb, its Julia set (loop points, pinches, pieces at each), whether it is open, the guess.
+        var jm = jbNow();
+        L.jb = { j: j, m: jm, B: juliaBulb(jm), open: jbOpen(view, jm), picked: !!jb, guess: guessed, choices: jbChoices(jm) };
       }
       if (md === 3) {
         // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
@@ -968,6 +1086,36 @@
           }
           octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
         }
+      } else if (md === 8) {
+        var JB = L.jb, J8 = JB.B;
+        if (!JB.j) {
+          // Mandelbrot: an amber ring round the bulb picked, labelled, with its loop.
+          var bn8 = px(J8.c[0], J8.c[1]), br8 = Math.max(1.4 * J8.size / u, 12 * dpr) + 6 * dpr;
+          octx.beginPath(); octx.arc(bn8[0], bn8[1], br8, 0, 2 * Math.PI);
+          octx.strokeStyle = 'rgba(11,11,16,.85)'; octx.lineWidth = 5 * dpr; octx.stroke();
+          octx.setLineDash([6 * dpr, 4 * dpr]); octx.strokeStyle = '#f5a623'; octx.lineWidth = 2.5 * dpr; octx.stroke(); octx.setLineDash([]);
+          octx.textAlign = 'center'; octx.textBaseline = 'middle';
+          label(J8.p + '/' + J8.q + (J8.b ? ' ▸ 1/' + J8.b : '') + ' · ↻ ' + J8.loop, bn8[0], bn8[1] - br8 - 14 * dpr, '#ffd27a');
+          octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+        } else if (JB.open) {
+          // Its Julia set: the attracting loop (amber dots joined round, in hop order) and the pinches (white
+          // rings); once guessed, the pieces at each pinch are numbered.
+          var C8 = J8.loopPts.map(function (q) { return px(q[0], q[1]); });
+          octx.beginPath();
+          C8.forEach(function (q, i) { if (i) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+          octx.closePath(); octx.strokeStyle = J8.b ? 'rgba(245,166,35,.3)' : 'rgba(245,166,35,.75)'; octx.lineWidth = (J8.b ? 1 : 1.5) * dpr; octx.stroke();
+          C8.forEach(function (q) {
+            octx.beginPath(); octx.arc(q[0], q[1], 5 * dpr, 0, 2 * Math.PI);
+            octx.fillStyle = '#ffd27a'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
+          });
+          J8.pinches.forEach(function (P8) {
+            var pp = px(P8.at[0], P8.at[1]), PR = 9 * dpr;
+            octx.beginPath(); octx.arc(pp[0], pp[1], PR, 0, 2 * Math.PI);
+            octx.strokeStyle = 'rgba(11,11,16,.85)'; octx.lineWidth = 5 * dpr; octx.stroke();
+            octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 2.5 * dpr; octx.stroke();
+            if (JB.guess) numberArms(P8, pp, PR);
+          });
+        }
       } else if (md === 4) {
         // The way in (faint), then the loop it settles into: amber dots joined round, numbered by hop order.
         var A = L.approach.map(function (q) { return px(q[0], q[1]); });
@@ -1096,7 +1244,7 @@
       raf = requestAnimationFrame(step);
     }
 
-    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob)) + location.hash; }
+    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb)) + location.hash; }
 
     // push: a mode switch (Mandelbrot <-> Julia) is a new history entry, so Back returns.
     function set(next, settle, push) {
@@ -1152,6 +1300,7 @@
       var m = parseLadder(location.search), changed = m !== md, was = paintKey();
       md = m;
       farey = md === 6 ? parseFarey(location.search) : null; bob = md === 7 ? parseBob(location.search) : null;
+      jb = md === 8 ? parseJb(location.search) : null;
       guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
       set(viewFor(location.search), true);
@@ -1171,6 +1320,7 @@
       md = m; k = startK();
       farey = null; guessed = null;  // rung 6 opens on 1/2 and 1/3, not found yet
       bob = null;                    // rung 7 opens on parent 1/2, no child flown to yet
+      jb = null;                     // rung 8 opens on the 1/3 bulb (the rabbit), not picked yet
       if (m === 6) armsOn = false;
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
@@ -1231,9 +1381,27 @@
         k = startK(); ladderChanged();
       },
       bobChild: function (b) { var n = bobNow(); this.bobTo({ p: n.p, q: n.q, b: b }); },
-      // Rung 6 / 7: the learner's guess at the loop of the bulb on show (reveals the answer either way).
+      // Rung 8: pick a bulb (a new history entry, URL mj=p.q[.1.b]). If a Julia set is on show, the new
+      // bulb's Julia set opens in its place; on the Mandelbrot set the bulb is ringed. The guess is cleared.
+      jbPick: function (m) {
+        m = jbState(m);
+        if (!m || md !== 8) return;
+        jb = m; guessed = null;
+        if (view.j) set(jbView(m), true, true);
+        else { clearTimeout(urlTimer); history.pushState(null, '', urlFor(view)); }
+        k = startK(); ladderChanged();
+      },
+      // Rung 8: open the Julia set of the bulb picked (a new history entry: URL = j=1&cx=&cy= + md=8&mj=).
+      jbOpenJulia: function () {
+        if (md !== 8) return;
+        jb = jbNow(); guessed = null;
+        set(jbView(jb), true, true);
+        k = startK(); ladderChanged();
+      },
+      // Rung 6 / 7: the learner's guess at the loop of the bulb on show; rung 8: at the pieces meeting at
+      // its pinch (reveals the answer either way).
       guess: function (n) {
-        if (!(n > 0) || !((md === 6 && farey) || (md === 7 && bob && bob.b))) return;
+        if (!(n > 0) || !((md === 6 && farey) || (md === 7 && bob && bob.b) || (md === 8 && jbOpen(view, jbNow())))) return;
         guessed = n; ladderChanged();
       },
       // Rung 5: number the arms at the junction on / off (count first, then check).
