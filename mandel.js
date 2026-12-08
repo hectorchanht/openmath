@@ -702,20 +702,116 @@
   function rayView(m) { m = rayState(m); return m ? jbView(m) : null; }
   function rayOpen(view, m) { m = rayState(m); return !!m && jbOpen(view, m); }
 
+  // Rung 10 (rays on the Mandelbrot set): every c outside the set has an angle too, the angle of Φ(c) = φ_c(c)
+  // (the Böttcher coordinate of c in its own Julia set; Φ(c) ≈ c far out). A parameter ray is all the c with one
+  // angle. Of the q rays landing on bulb p/q's pinch in its Julia set (rung 9), exactly two land on the bulb's
+  // root on the Mandelbrot set: the two neighbours closest together (the gap between them holds the critical
+  // value c). Between those two rays lies the whole bulb, antenna and all: its wake, 1/(2^q − 1) of a turn wide.
+  var WAKE_LIST = RAY_LIST, WAKE_START = { p: 1, q: 3 };
+  function wakeState(m) { return rayState(m); }
+  // URL key: mw=p.q (a heart bulb), only with md=10.
+  function parseWake(search) {
+    var m = /^([1-9])\.([1-9])$/.exec(parseQuery(search).mw || '');
+    return m ? wakeState({ p: +m[1], q: +m[2] }) : null;
+  }
+  function wakeKey(m) { return rayKey(m); }
+  // The two angles landing on the root: the neighbouring pair of rung 9's q angles with the smallest gap
+  // (going round from the smaller to the bigger). { N, k1, k2, ks }: the angles k1/N < k2/N, all q of them.
+  function wakeAngles(p, q) {
+    var A = rayAngles(p, q); if (!A) return null;
+    var ks = A.ks, N = A.N, best = -1, gap = Infinity;
+    for (var i = 0; i < ks.length; i++) {
+      var g = i + 1 < ks.length ? ks[i + 1] - ks[i] : ks[0] + N - ks[i];
+      if (g < gap) { gap = g; best = i; }
+    }
+    var a = ks[best], b = ks[(best + 1) % ks.length];
+    return { N: N, k1: Math.min(a, b), k2: Math.max(a, b), ks: ks };
+  }
+  // Trace the parameter ray of angle k/N into the Mandelbrot set: rung 9's Newton on the Böttcher coordinate,
+  // moved to the parameter plane (z_0 = c, z → z² + c, d/dc: dz → 2z·dz + 1). The point at depth t solves
+  // z_n(c) = R^{2^{n−t}}·e^{2πi·2^n·k/N}, n = ⌈t⌉, from the last point. A parameter ray lands on its root slowly
+  // (the root is parabolic: about 1/t away at depth t), so after depth 16 the steps grow 2% a time (never past
+  // one level, so Newton keeps hold of the ray) down to depth `depth` (PRAY_DEPTH: within ~1.5 px at the bulb's view).
+  var PRAY_DEPTH = 1600;
+  function traceParamRay(k, N, depth, S) {
+    depth = depth || PRAY_DEPTH; S = S || RAY_S;
+    var R = RAY_R, a0 = 2 * Math.PI * k / N, c = [R * Math.cos(a0), R * Math.sin(a0)], pts = [c], t = 0, kn = k, nk = 0;
+    while (t < depth) {
+      t = t < 16 ? (Math.round(t * S) + 1) / S : Math.min(t * 1.02, t + 1, depth);
+      var n = Math.ceil(t - 1e-12), i;
+      for (; nk < n; nk++) kn = (2 * kn) % N;
+      var r = Math.pow(R, Math.pow(2, n - t)), an = 2 * Math.PI * kn / N, w = [r * Math.cos(an), r * Math.sin(an)];
+      for (var it = 0; it < 64; it++) {
+        var cx = c[0], cy = c[1], x = cx, y = cy, dx = 1, dy = 0;
+        for (i = 0; i < n; i++) {
+          var ndx = 2 * (x * dx - y * dy) + 1; dy = 2 * (x * dy + y * dx); dx = ndx;
+          var nx = x * x - y * y + cx; y = 2 * x * y + cy; x = nx;
+        }
+        var st = cdiv(x - w[0], y - w[1], dx, dy);
+        c = csub(c, st);
+        if (Math.hypot(st[0], st[1]) < 1e-14 * Math.max(1, Math.hypot(c[0], c[1]))) break;
+      }
+      pts.push(c);
+    }
+    return pts;
+  }
+  // The wake as a closed outline: ray k1 from far out to the root, ray k2 back out, then the far circle
+  // (radius RAY_R) from angle k2/N back to k1/N, through the angles between them.
+  function wakeOutline(r1, r2, root, a1, a2) {
+    var P = r1.slice(), i;
+    P.push(root);
+    for (i = r2.length - 1; i >= 0; i--) P.push(r2[i]);
+    for (i = 1; i < 64; i++) { var a = 2 * Math.PI * (a2 + (a1 - a2) * i / 64); P.push([RAY_R * Math.cos(a), RAY_R * Math.sin(a)]); }
+    return P;
+  }
+  // Is c inside the closed outline P (even-odd)?
+  function inOutline(P, c) {
+    var inside = false;
+    for (var i = 0, j = P.length - 1; i < P.length; j = i++) {
+      var a = P[i], b = P[j];
+      if ((a[1] > c[1]) !== (b[1] > c[1]) && c[0] < (b[0] - a[0]) * (c[1] - a[1]) / (b[1] - a[1]) + a[0]) inside = !inside;
+    }
+    return inside;
+  }
+  // One bulb's wake, worked out once: the bulb (rung 5's: root = cardioidPoint, nucleus, junction), rung 9's q
+  // angles, the two landing on the root, both traced, the outline between them and its width (a turn fraction).
+  var wakeCache = {};
+  function bulbWake(m) {
+    m = wakeState(m); if (!m) return null;
+    var key = wakeKey(m);
+    if (wakeCache[key]) return wakeCache[key];
+    var A = wakeAngles(m.p, m.q), B = bulb(m.p, m.q), r1 = traceParamRay(A.k1, A.N), r2 = traceParamRay(A.k2, A.N);
+    return (wakeCache[key] = { p: m.p, q: m.q, N: A.N, ks: A.ks, k1: A.k1, k2: A.k2, width: (A.k2 - A.k1) / A.N,
+      root: B.root, nucleus: B.nucleus, junction: B.junction, size: B.size, rays: [r1, r2],
+      outline: wakeOutline(r1, r2, B.root, A.k1 / A.N, A.k2 / A.N) });
+  }
+  function inWake(m, c) { var W = bulbWake(m); return !!W && inOutline(W.outline, c); }
+  // The view for a bulb's wake: the root, the whole bulb and its antenna's junction in frame (as rung 6's view).
+  function wakeView(m) {
+    var W = bulbWake(m); if (!W) return null;
+    var N = W.nucleus, r = W.size, P = [W.root, [N[0] - r, N[1] - r], [N[0] + r, N[1] + r], W.junction];
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    P.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    var e = 1.4 * Math.max(x1 - x0, y1 - y0) / 2;
+    return normalize({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Number((1.3 / e).toPrecision(3)) });
+  }
+
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
   // pair's view, not the whole set; a rung 7 link likewise opens on its bulb. Any view the URL names wins.
   function viewFor(search) {
     var v = parseState(search), md = parseLadder(search), f = md === 6 && parseFarey(search), m = md === 7 && parseBob(search);
+    var w = md === 10 && parseWake(search);
     if (v.j || !isHome(v)) return v;
-    return f ? fareyView(f) : m ? bobView(m) : v;
+    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : v;
   }
 
-  // The ladder's URL key: md=1..9 (rung open), absent when closed. Not d (rule.js owns d).
-  var RUNGS = 9;
-  function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]$/.test(md || '') && +md <= RUNGS ? +md : 0; }
+  // The ladder's URL key: md=1..10 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
+  // no leading zero (md=01, md=1x, md=10.0 close it).
+  var RUNGS = 10;
+  function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]\d?$/.test(md || '') && +md <= RUNGS ? +md : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair,
-  // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb).
-  function ownQuery(view, md, farey, bob, jb, ray) {
+  // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb, rung 10's bulb).
+  function ownQuery(view, md, farey, bob, jb, ray, wake) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
     var f = md === 6 && fareyPair(farey), b = md === 7 && bobKey(bob), jk = md === 8 && jbKey(jb);
@@ -724,6 +820,8 @@
     if (jk) q += '&mj=' + jk;
     var rk = md === 9 && rayKey(ray);
     if (rk) q += '&mr=' + rk;
+    var wk = md === 10 && wakeKey(wake);
+    if (wk) q += '&mw=' + wk;
     return q;
   }
 
@@ -804,7 +902,7 @@
     return all.length ? '?' + all.join('&') : '';
   }
 
-  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb', 'mj', 'mr'];
+  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb', 'mj', 'mr', 'mw'];
 
   function parseState(search) {
     var q = parseQuery(search);
@@ -858,7 +956,10 @@
     pinchCycle: pinchCycle, juliaDistance: juliaDistance, countPieces: countPieces, juliaBulb: juliaBulb,
     jbChoices: jbChoices, jbView: jbView, jbOpen: jbOpen,
     RAY_LIST: RAY_LIST, RAY_START: RAY_START, rayState: rayState, parseRay: parseRay, rayKey: rayKey, rayAngles: rayAngles,
-    rayBinary: rayBinary, traceRay: traceRay, bulbRays: bulbRays, rayQuiz: rayQuiz, rayView: rayView, rayOpen: rayOpen
+    rayBinary: rayBinary, traceRay: traceRay, bulbRays: bulbRays, rayQuiz: rayQuiz, rayView: rayView, rayOpen: rayOpen,
+    WAKE_LIST: WAKE_LIST, WAKE_START: WAKE_START, wakeState: wakeState, parseWake: parseWake, wakeKey: wakeKey, wakeAngles: wakeAngles,
+    traceParamRay: traceParamRay, PRAY_DEPTH: PRAY_DEPTH, wakeOutline: wakeOutline, inOutline: inOutline, bulbWake: bulbWake,
+    inWake: inWake, wakeView: wakeView
   };
 
   // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
@@ -997,6 +1098,10 @@
     // the rays have taken (each doubles every angle: the followed ray moves on), and the answers to its two questions.
     var ray = md === 9 ? parseRay(location.search) : null, rayH = 0, rayAns = [null, null];
     function rayNow() { return ray || RAY_START; }
+    // Rung 10: the bulb picked (from the URL's mw; null = the 1/3 bulb, not picked yet) and the angles tapped as
+    // the answer to "which two land on the root?" (numerators over 2^q − 1; two tapped = answered).
+    var wake = md === 10 ? parseWake(location.search) : null, wakeSel = [];
+    function wakeNow() { return wake || WAKE_START; }
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
     function centre() { return { re: view.x, im: view.y }; }
     // The first point a rung follows: the centre cross. Rung 4 over the whole Mandelbrot set starts on
@@ -1050,6 +1155,12 @@
         for (var h = 0; h < rayH; h++) fk = (2 * fk) % RB.N;
         L.jb = { j: j, m: rm, B: RB.J, open: rayOpen(view, rm), picked: !!ray, guess: null, choices: [] };
         L.ray = { j: j, m: rm, R: RB, open: L.jb.open, picked: !!ray, h: rayH, follow: RB.ks.indexOf(fk), quiz: rayQuiz(rm), ans: rayAns.slice() };
+      }
+      if (md === 10) {
+        // The bulb, its wake (the two parameter rays landing on its root, traced, and the outline between them),
+        // rung 9's q angles to choose from, the angles tapped so far, and whether the two tapped are the pair.
+        var wm = wakeNow(), WB = bulbWake(wm), ws = wakeSel.slice().sort(function (a, b) { return a - b; });
+        L.wake = { j: j, m: wm, W: WB, picked: !!wake, sel: ws, done: ws.length === 2, right: ws.length === 2 && ws[0] === WB.k1 && ws[1] === WB.k2 };
       }
       if (md === 3) {
         // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
@@ -1243,6 +1354,38 @@
             });
           }
         }
+      } else if (md === 10) {
+        var WK = L.wake, W10 = WK.W;
+        if (!WK.j) {
+          // Rung 10: the wake shaded (from far out down to the root, between the two rays), the two rays (dark
+          // under-stroke, amber on top), the root (white dot), each ray labelled "?" until answered, then k/N.
+          var cw10 = over.width, ch10 = over.height, rt10 = px(W10.root[0], W10.root[1]);
+          // Shade by dimming everything outside the wake (the picture is mostly amber: a tint would not show).
+          octx.beginPath(); octx.rect(0, 0, cw10, ch10);
+          W10.outline.forEach(function (c, i) { var q = px(c[0], c[1]); if (i) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+          octx.closePath(); octx.fillStyle = 'rgba(11,11,16,.55)'; octx.fill('evenodd');
+          W10.rays.forEach(function (r, i) {
+            var P10 = r.map(function (c) { return px(c[0], c[1]); }), lab = null, rr = (i ? 0.34 : 0.26) * Math.min(cw10, ch10);
+            octx.beginPath();
+            P10.forEach(function (q, n) { if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+            octx.lineTo(rt10[0], rt10[1]);
+            octx.strokeStyle = 'rgba(11,11,16,.8)'; octx.lineWidth = 6 * dpr; octx.stroke();
+            octx.strokeStyle = '#f5a623'; octx.lineWidth = 3 * dpr; octx.stroke();
+            // Label where the ray first comes inside a ring round the root, and inside the picture (clear of its edges).
+            var mg = 30 * dpr;
+            for (var n = 0; n < P10.length && !lab; n++) {
+              var Q10 = P10[n];
+              if (Math.hypot(Q10[0] - rt10[0], Q10[1] - rt10[1]) < rr && Q10[0] > mg && Q10[0] < cw10 - mg && Q10[1] > mg && Q10[1] < ch10 - mg) lab = Q10;
+            }
+            if (lab) {
+              octx.textAlign = 'center'; octx.textBaseline = 'middle';
+              label(WK.done ? (i ? W10.k2 : W10.k1) + '/' + W10.N : '?', lab[0], lab[1], '#ffd27a');
+              octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+            }
+          });
+          octx.beginPath(); octx.arc(rt10[0], rt10[1], 5 * dpr, 0, 2 * Math.PI);
+          octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
+        }
       } else if (md === 4) {
         // The way in (faint), then the loop it settles into: amber dots joined round, numbered by hop order.
         var A = L.approach.map(function (q) { return px(q[0], q[1]); });
@@ -1371,7 +1514,7 @@
       raf = requestAnimationFrame(step);
     }
 
-    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray)) + location.hash; }
+    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray, wake)) + location.hash; }
 
     // push: a mode switch (Mandelbrot <-> Julia) is a new history entry, so Back returns.
     function set(next, settle, push) {
@@ -1429,6 +1572,7 @@
       farey = md === 6 ? parseFarey(location.search) : null; bob = md === 7 ? parseBob(location.search) : null;
       jb = md === 8 ? parseJb(location.search) : null;
       ray = md === 9 ? parseRay(location.search) : null; rayH = 0; rayAns = [null, null];
+      wake = md === 10 ? parseWake(location.search) : null; wakeSel = [];
       guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
       set(viewFor(location.search), true);
@@ -1450,6 +1594,7 @@
       bob = null;                    // rung 7 opens on parent 1/2, no child flown to yet
       jb = null;                     // rung 8 opens on the 1/3 bulb (the rabbit), not picked yet
       ray = null; rayH = 0; rayAns = [null, null];  // rung 9 too, rays not moved, questions not answered
+      wake = null; wakeSel = [];     // rung 10 opens on the 1/3 bulb's wake over the whole set, nothing tapped
       if (m === 6) armsOn = false;
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
@@ -1554,6 +1699,20 @@
       rayGuess: function (i, f) {
         if (md !== 9 || !rayOpen(view, rayNow()) || (i !== 0 && i !== 1) || (i === 1 && !rayAns[0]) || rayAns[i] || typeof f !== 'string') return;
         rayAns[i] = f; ladderChanged();
+      },
+      // Rung 10: pick a bulb (a new history entry, URL md=10&mw=p.q): fly to its wake; the answer clears.
+      wakePick: function (m) {
+        m = wakeState(m);
+        if (!m || md !== 10) return;
+        wake = m; wakeSel = [];
+        set(wakeView(m), true, true);
+        ladderChanged();
+      },
+      // Rung 10: tap one of the bulb's q angles (k, over 2^q − 1) as one of the two landing on its root; the
+      // second tap answers (then the rays are labelled and the wake's width shown).
+      wakeGuess: function (k) {
+        if (md !== 10 || view.j || wakeSel.length >= 2 || wakeSel.indexOf(k) >= 0 || bulbWake(wakeNow()).ks.indexOf(k) < 0) return;
+        wakeSel.push(k); ladderChanged();
       },
       // Rung 6 / 7: the learner's guess at the loop of the bulb on show; rung 8: at the pieces meeting at
       // its pinch (reveals the answer either way).

@@ -438,7 +438,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.ownQuery(M.HOME, md) === '?md=' + md && M.parseState('?md=' + md).z === M.HOME.z, 'md alone at the whole set: ?md=' + md);
   }
   ok(M.ownQuery(M.HOME, 0) === '' && M.mergeSearch('?md=2&f=k', M.KEYS, M.ownQuery(M.HOME, 0)) === '?f=k', 'closing the ladder drops md and keeps the rest');
-  for (const bad of ['?md=10', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
+  for (const bad of ['?md=11', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
 }
 
 // --- the explorer's ladder, rung 3: count the hops (where every colour comes from) ------
@@ -491,7 +491,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=2')));
   ok(M.parseLadder(url2) === 3 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=3 and Julia: ' + url2);
   ok(M.ownQuery(M.HOME, 3) === '?md=3', 'md=3 alone at the whole set');
-  for (const bad of ['?md=10', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=11', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
 }
 
 // --- the explorer's ladder, rung 4: the night side (every dark bulb is a loop length) ------
@@ -556,7 +556,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=1')));
   ok(M.parseLadder(url2) === 4 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=4 and Julia: ' + url2);
   ok(M.ownQuery(M.HOME, 4) === '?md=4', 'md=4 alone at the whole set');
-  for (const bad of ['?md=10', '?md=04', '?md=4.0', '?md=four', '?md=-4']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=11', '?md=04', '?md=4.0', '?md=four', '?md=-4']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
 }
 
 // --- the explorer's ladder, rung 5: spokes (each bulb's antenna has as many arms as its loop) ------
@@ -624,7 +624,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   }
   ok(M.spokeView(6) === null, 'no pill for loop 6: spokeView(6) is null');
   // URL: md=5 round-trips beside the rule state and the Julia state; bad md closes.
-  ok(M.RUNGS === 9, 'the explorer ladder has 9 rungs');
+  ok(M.RUNGS === 10, 'the explorer ladder has 10 rungs');
   const jq = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
   const url = M.mergeSearch('?f=k&n=4&d=1', M.KEYS, M.ownQuery(jq, 5)), q = M.parseQuery(url), back = M.parseState(url);
   ok(M.parseLadder(url) === 5 && q.f === 'k' && q.n === '4' && q.d === '1' && back.j === 1 && back.cx === -0.8 && near(back.y, -0.2, 1e-12), 'md=5 round-trips beside the rule state and the Julia state: ' + url);
@@ -633,8 +633,8 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(M.parseLadder(url2) === 5 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=5 and Julia: ' + url2);
   const fly = M.mergeSearch('?f=t&d=2', M.KEYS, M.ownQuery(M.spokeView(3), 5));
   ok(M.parseLadder(fly) === 5 && M.loopLength(0, 0, M.parseState(fly).x, M.parseState(fly).y, 6000) === 3 && R.parseState(fly).d === 2, 'a fly-to link (md=5 + the bulb view) round-trips beside the rule state: ' + fly);
-  ok(M.ownQuery(M.HOME, 5) === '?md=5' && M.ownQuery(M.HOME, 10) === '' && M.ownQuery(M.HOME, 4.5) === '', 'md=5 alone at the whole set; no md for 10 or 4.5');
-  for (const bad of ['?md=05', '?md=5.0', '?md=five', '?md=-5', '?md=19', '?md=10', '?md= 5']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  ok(M.ownQuery(M.HOME, 5) === '?md=5' && M.ownQuery(M.HOME, 11) === '' && M.ownQuery(M.HOME, 4.5) === '', 'md=5 alone at the whole set; no md for 11 or 4.5');
+  for (const bad of ['?md=05', '?md=5.0', '?md=five', '?md=-5', '?md=19', '?md=11', '?md= 5']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   for (const md of [1, 2, 3, 4, 5, 6, 7]) ok(M.parseLadder('?md=' + md) === md, 'md=' + md + ' opens rung ' + md);
 }
 
@@ -730,7 +730,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(vf.x === fv.x && vf.y === fv.y && vf.z === fv.z, 'a rung 6 link with a pair but no view opens on that pair\'s view, not the whole set');
   ok(M.isHome(M.viewFor('?md=5&mf=2.5.3.8')) && M.isHome(M.viewFor('?md=6&mf=1.2.1.4')) && M.viewFor('?md=6&mf=2.5.3.8&x=-1&y=0&z=2').x === -1 && M.viewFor('?md=6&mf=2.5.3.8&j=1&cx=-0.8&cy=0.156').j === 1, 'viewFor: only md=6 with a good pair; a view in the URL (Mandelbrot or Julia) wins');
   ok(M.parseFarey('?mf=1.2.1.3').join() === '1,2,1,3' && M.parseFarey('?mf=13.34.8.21').join() === '13,34,8,21', 'good mf parses (up to loop 55)');
-  for (const bad of ['?md=10', '?md=06', '?md=6.0', '?md=six']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=11', '?md=06', '?md=6.0', '?md=six']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(M.KEYS.includes('mf') && !R.KEYS.includes('mf') && !M.KEYS.some((k) => R.KEYS.includes(k)), 'mf is the explorer\'s own key; no key shared with rule.js');
 }
 
@@ -791,7 +791,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const vb = M.viewFor('?md=7&mb=1.2.1.3'), bv = M.bobView({ p: 1, q: 2, b: 3 });
   ok(vb.x === bv.x && vb.y === bv.y && vb.z === bv.z, 'a rung 7 link with a bulb but no view opens on that bulb\'s view, not the whole set');
   ok(M.isHome(M.viewFor('?md=6&mb=1.2.1.3')) && M.isHome(M.viewFor('?md=7&mb=1.4')) && M.viewFor('?md=7&mb=1.2.1.3&x=-1&y=0&z=2').x === -1 && M.viewFor('?md=7&mb=1.2.1.3&j=1&cx=-0.8&cy=0.156').j === 1, 'viewFor: only md=7 with a good mb; a view in the URL (Mandelbrot or Julia) wins');
-  for (const bad of ['?md=10', '?md=07', '?md=7.0', '?md=seven', '?md=-7', '?md=17']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=11', '?md=07', '?md=7.0', '?md=seven', '?md=-7', '?md=17']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(M.KEYS.includes('mb') && !R.KEYS.includes('mb') && !M.KEYS.some((k) => R.KEYS.includes(k)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((k) => R.KEYS.includes(k) && !M.KEYS.includes(k)), 'mb is the explorer\'s own key; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
 }
 
@@ -862,7 +862,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   for (const bad of ['?mj=1.5', '?mj=3.5', '?mj=1.2.1.4', '?mj=1.4.1.2', '?mj=1.2.2.3', '?mj=1.2.1', '?mj=01.2', '?mj=1.3.1.2.1', '?mj=a.b', '?mj=1.3 ', '?mj='])
     ok(M.parseJb(bad) === null, 'bad mj is dropped: ' + bad);
   ok(M.parseLadder('?md=8') === 8, 'md=8 opens rung 8');
-  for (const bad of ['?md=10', '?md=08', '?md=8.0', '?md=eight', '?md=-8', '?md=18']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=11', '?md=08', '?md=8.0', '?md=eight', '?md=-8', '?md=18']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(M.KEYS.includes('mj') && !R.KEYS.includes('mj') && !M.KEYS.some((k) => R.KEYS.includes(k)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((k) => R.KEYS.includes(k) && !M.KEYS.includes(k)), 'mj is the explorer\'s own key; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
 }
 
@@ -946,8 +946,81 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   for (const bad of ['?mr=1.5', '?mr=3.5', '?mr=1.2.1.3', '?mr=2.4', '?mr=01.3', '?mr=1.3.', '?mr=a.b', '?mr=1.3 ', '?mr='])
     ok(M.parseRay(bad) === null, 'bad mr is dropped: ' + bad);
   ok(M.parseLadder('?md=9') === 9, 'md=9 opens rung 9');
-  for (const bad of ['?md=10', '?md=09', '?md=9.0', '?md=nine', '?md=-9', '?md=19']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=11', '?md=09', '?md=9.0', '?md=nine', '?md=-9', '?md=19']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(M.KEYS.includes('mr') && !R.KEYS.includes('mr') && !M.KEYS.some((k) => R.KEYS.includes(k)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((k) => R.KEYS.includes(k) && !M.KEYS.includes(k)), 'mr is the explorer\'s own key; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
+}
+
+// --- the explorer's ladder, rung 10: rays on the Mandelbrot set (two of the q angles land on the bulb's root) ---
+{
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  ok(M.WAKE_LIST.map((m) => M.wakeKey(m)).join() === '1.2,1.3,1.4,2.5', 'rung 10 offers rung 9\'s heart bulbs 1/2, 1/3, 1/4, 2/5');
+  const PAIR = { '1.2': [1, 2], '1.3': [1, 2], '1.4': [1, 2], '2.5': [9, 10] };
+  for (const m of M.WAKE_LIST) {
+    const p = m.p, q = m.q, N = 2 ** q - 1, key = M.wakeKey(m), tag = `rung 10 ${p}/${q}`, W = M.bulbWake(m), RB = M.bulbRays(m), root = M.cardioidPoint(p, q);
+    // The pair: the known one (1/3 and 2/3; 1/7 and 2/7; 1/15 and 2/15; 9/31 and 10/31), two of rung 9's q angles.
+    ok(W.N === N && W.k1 === PAIR[key][0] && W.k2 === PAIR[key][1] && RB.ks.includes(W.k1) && RB.ks.includes(W.k2), `${tag}: the two rays on the root are ${W.k1}/${N} and ${W.k2}/${N}, two of its Julia set's ${q} (${RB.ks.map((k) => k + '/' + N)})`);
+    // Brute force: in the Julia set of the bulb's centre, which gap between neighbouring rays holds the critical value c?
+    // Close each gap's outline (ray, the pinch, the next ray, the far circle between) and look for c in it.
+    const holds = [];
+    for (let i = 0; i < q; i++) {
+      const j = (i + 1) % q, a1 = RB.ks[i] / N, a2 = RB.ks[j] / N + (j ? 0 : 1);
+      if (M.inOutline(M.wakeOutline(RB.rays[i], RB.rays[j], RB.alpha, a1, a2), RB.c)) holds.push([RB.ks[i], RB.ks[j]].sort((x, y) => x - y).join());
+    }
+    ok(holds.length === 1 && holds[0] === [W.k1, W.k2].join(), `${tag}: brute force: in its Julia set c sits in exactly one gap, between rays ${holds} (the pair named)`);
+    // Each traced ray: starts far out at its angle, every point is outside the set, ends within 2 px of the root at the bulb's view (360 px).
+    const view = M.wakeView(m), u = M.unitsPerPx(view, 360, 360);
+    W.rays.forEach((r, i) => {
+      const kk = i ? W.k2 : W.k1, s = r[0], e = r[r.length - 1], th = Math.atan2(s[1], s[0]) / (2 * Math.PI);
+      ok(Math.abs(((th - kk / N) % 1 + 1.5) % 1 - 0.5) < 1e-12 && Math.hypot(...s) > 50, `${tag} ray ${kk}/${N}: starts far out at angle ${kk}/${N}`);
+      ok(r.every((c) => isFinite(c[0]) && isFinite(c[1]) && M.escape(c[0], c[1], 20000) !== -1), `${tag} ray ${kk}/${N}: every point (${r.length}) is outside the set (escapes)`);
+      const dpx = Math.hypot(e[0] - root[0], e[1] - root[1]) / u;
+      ok(dpx < 2, `${tag} ray ${kk}/${N}: lands on the root (cardioid point ${p}/${q}): last point ${dpx.toFixed(2)} px away at the bulb's view (360 px)`);
+      // Down the ray, it closes in on the root (the last quarter only gets nearer).
+      const d = r.map((c) => Math.hypot(c[0] - root[0], c[1] - root[1])), tail = d.slice(Math.floor(d.length * 3 / 4));
+      ok(tail.every((x, n) => !n || x <= tail[n - 1] * (1 + 1e-9)), `${tag} ray ${kk}/${N}: closes in on the root all the way down`);
+    });
+    // The view: the root, the whole bulb and its junction in frame (360 × 360), no stretch.
+    const inFrame = (c) => { const P = M.complexToPx(view, c[0], c[1], 360, 360); return P.px > 0 && P.px < 360 && P.py > 0 && P.py < 360; };
+    ok(inFrame(root) && inFrame(W.nucleus) && inFrame(W.junction) && inFrame([W.nucleus[0] + W.size, W.nucleus[1]]) && inFrame([W.nucleus[0] - W.size, W.nucleus[1]]), `${tag}: the bulb's view frames its root, the whole bulb and its junction`);
+    // The wake: the bulb's nucleus and junction inside it; the heart's centre and every other heart bulb's nucleus outside.
+    ok(M.inWake(m, W.nucleus) && M.inWake(m, W.junction), `${tag}: the bulb's centre and its antenna's junction lie in the wake`);
+    const others = [];
+    for (let qq = 2; qq <= 7; qq++) for (let pp = 1; pp < qq; pp++) if (gcd(pp, qq) === 1 && !(pp === p && qq === q)) others.push([pp, qq]);
+    const wrong = others.filter(([pp, qq]) => M.inWake(m, M.bulbNucleus(pp, qq)));
+    ok(!M.inWake(m, [0, 0]) && wrong.length === 0, `${tag}: the heart's centre and the other ${others.length} heart bulbs (loop ≤ 7) lie outside the wake${wrong.length ? ': not ' + wrong.join(' ') : ''}`);
+    // Width: 1/(2^q − 1) of a turn.
+    ok(near(W.width, 1 / (2 ** q - 1), 1e-15) && W.k2 - W.k1 === 1, `${tag}: the wake is ${W.k2}/${N} − ${W.k1}/${N} = 1/${N} = 1/(2^${q} − 1) of a turn`);
+  }
+  ok(M.bulbWake({ p: 1, q: 5 }) === null && M.wakeState({ p: 1, q: 2, b: 3 }) === null && M.wakeView(null) === null && M.wakeAngles(1, 3).k1 === 1, 'bulbs not offered (and bulbs on bulbs) are refused');
+  // URL: md=10&mw= round-trips beside the rule state, the Julia state and rungs 6 / 7 / 8 / 9.
+  const wv = M.wakeView({ p: 2, q: 5 });
+  const url = M.mergeSearch('?f=t&n=6&ta=40&d=2', M.KEYS, M.ownQuery(wv, 10, [1, 2, 1, 3], { p: 1, q: 3, b: 2 }, { p: 1, q: 2, b: 3 }, { p: 1, q: 4 }, { p: 2, q: 5 })), q = M.parseQuery(url);
+  ok(M.parseLadder(url) === 10 && q.mw === '2.5' && !('mf' in q) && !('mb' in q) && !('mj' in q) && !('mr' in q) && near(M.parseState(url).x, wv.x, M.unitsPerPx(wv, 360, 360) / 10) && R.parseState(url).f === 't' && R.parseState(url).a === 40 && R.parseState(url).d === 2, 'md=10&mw=2.5 round-trips beside the rule state (no mf / mb / mj / mr): ' + url);
+  const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=3&d=1')));
+  ok(M.parseLadder(url2) === 10 && M.wakeKey(M.parseWake(url2)) === '2.5' && R.parseState(url2).d === 1 && R.parseState(url2).f === 's', 'the rule exhibit rewriting its keys keeps md=10 and mw: ' + url2);
+  const jv = M.rayView({ p: 1, q: 3 }), urlJ = M.mergeSearch('?f=k&d=1', M.KEYS, M.ownQuery(jv, 10, null, null, null, null, { p: 1, q: 2 }));
+  ok(M.parseLadder(urlJ) === 10 && M.parseQuery(urlJ).mw === '1.2' && M.rayOpen(M.parseState(urlJ), { p: 1, q: 3 }) && R.parseState(urlJ).d === 1, 'md=10 round-trips beside a Julia view (c exact): ' + urlJ);
+  const url9 = M.mergeSearch(url, M.KEYS, M.ownQuery(jv, 9, null, null, null, { p: 1, q: 3 }, { p: 2, q: 5 }));
+  ok(M.parseLadder(url9) === 9 && M.parseQuery(url9).mr === '1.3' && !('mw' in M.parseQuery(url9)), 'switching to rung 9 swaps mw for mr: ' + url9);
+  const url8 = M.mergeSearch(url, M.KEYS, M.ownQuery(jv, 8, null, null, { p: 1, q: 3 }, null, { p: 2, q: 5 }));
+  ok(M.parseLadder(url8) === 8 && M.parseQuery(url8).mj === '1.3' && !('mw' in M.parseQuery(url8)), 'switching to rung 8 swaps mw for mj: ' + url8);
+  const url7 = M.mergeSearch(url, M.KEYS, M.ownQuery(M.bobView({ p: 1, q: 2, b: 3 }), 7, null, { p: 1, q: 2, b: 3 }, null, null, { p: 2, q: 5 }));
+  ok(M.parseLadder(url7) === 7 && M.parseQuery(url7).mb === '1.2.1.3' && !('mw' in M.parseQuery(url7)), 'switching to rung 7 swaps mw for mb: ' + url7);
+  const url6 = M.mergeSearch(url, M.KEYS, M.ownQuery(M.fareyView([1, 2, 1, 3]), 6, [1, 2, 1, 3], null, null, null, { p: 2, q: 5 }));
+  ok(M.parseLadder(url6) === 6 && M.parseQuery(url6).mf === '1.2.1.3' && !('mw' in M.parseQuery(url6)), 'switching to rung 6 swaps mw for mf: ' + url6);
+  // A link naming only the rung and the bulb opens on that bulb's wake.
+  const bare = M.mergeSearch('?f=k', M.KEYS, M.ownQuery(M.HOME, 10, null, null, null, null, { p: 1, q: 4 }));
+  ok(bare === '?md=10&mw=1.4&f=k' && JSON.stringify(M.viewFor(bare)) === JSON.stringify(M.wakeView({ p: 1, q: 4 })), 'a bare ?md=10&mw=1.4 opens on the 1/4 bulb\'s wake: ' + bare);
+  const closed = M.mergeSearch(url, M.KEYS, M.ownQuery(wv, 0, null, null, null, null, { p: 2, q: 5 }));
+  ok(M.parseLadder(closed) === 0 && !('mw' in M.parseQuery(closed)) && R.parseState(closed).f === 't', 'closing the ladder drops md and mw, keeps the rule state: ' + closed);
+  ok(M.parseWake('?mw=1.3&md=9') !== null && M.ownQuery(wv, 9, null, null, null, null, { p: 1, q: 3 }).indexOf('mw') < 0, 'mw is written only with md=10');
+  for (const bad of ['?mw=1.5', '?mw=3.5', '?mw=1.2.1.3', '?mw=2.4', '?mw=01.3', '?mw=1.3.', '?mw=a.b', '?mw=1.3 ', '?mw='])
+    ok(M.parseWake(bad) === null, 'bad mw is dropped: ' + bad);
+  ok(M.parseLadder('?md=10') === 10, 'md=10 opens rung 10');
+  for (const bad of ['?md=11', '?md=010', '?md=01', '?md=1x', '?md=10.0', '?md=ten', '?md=-10', '?md=100', '?md=1 0', '?md=0'])
+    ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (let k = 1; k <= 9; k++) ok(M.parseLadder('?md=' + k) === k, `md=${k} still opens rung ${k}`);
+  ok(M.KEYS.includes('mw') && !R.KEYS.includes('mw') && !M.KEYS.some((k) => R.KEYS.includes(k)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((k) => R.KEYS.includes(k) && !M.KEYS.includes(k)), 'mw is the explorer\'s own key; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
 }
 
 // --- page wiring + public STATUS truth ----------------------------------------------
@@ -1059,8 +1132,19 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const pills9 = [...html.slice(r9).matchAll(/class="fly" data-p="(\d)" data-q="(\d)"/g)].slice(0, 4).map((x) => x[1] + '.' + x[2]);
   ok(pills9.join() === M.RAY_LIST.map((m) => M.rayKey(m)).join(), 'rung 9 offers exactly mandel.js\'s bulbs (' + pills9 + ')');
   ok(/data-en="1\/3 · 3 rays" data-zh="1\/3 · 3 條射線"/.test(html) && /data-en="In binary" data-zh="二進制"/.test(html) && /data-en="One more hop" data-zh="再跳一下"/.test(html.slice(r9)), 'rung 9 labels are EN + 繁中');
-  ok(st && /New: Rays/.test(st[1]) && /1\/7, 2\/7, 4\/7/.test(st[1]) && /doubles every angle/.test(st[1]) && /8\/7 = 1 \+ 1\/7/.test(st[1]) && /0\.001001…/.test(st[1]) && /新：射線/.test(st[2]) && /1\/7、2\/7、4\/7/.test(st[2]) && /加倍/.test(st[2]) && /0\.001001…/.test(st[2]) && !/Next: rays —/.test(st[1]) && !/下一步：射線/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 9 (Rays), not as next');
-  ok(st && /Next: rays on the Mandelbrot set/.test(st[1]) && /下一步：Mandelbrot 集合上面嘅射線/.test(st[2]), 'STATUS (EN + 繁中) names step 14 as next: rays on the Mandelbrot set');
+  ok(st && /Also: Rays —/.test(st[1]) && /1\/7, 2\/7, 4\/7/.test(st[1]) && /doubles every angle/.test(st[1]) && /8\/7 = 1 \+ 1\/7/.test(st[1]) && /0\.001001…/.test(st[1]) && /仲有：射線/.test(st[2]) && /1\/7、2\/7、4\/7/.test(st[2]) && /加倍/.test(st[2]) && /0\.001001…/.test(st[2]) && !/Next: rays —/.test(st[1]) && !/下一步：射線/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 9 (Rays), not as next');
+  // Rung 10: rays on the Mandelbrot set — its own panel after rung 9: pick a bulb, its wake, tap the two angles.
+  ok(html.indexOf('id="mRung10Btn"') > html.indexOf('id="mRung9Btn"') && html.indexOf('id="mRung10Btn"') < html.indexOf('id="mRung1"'), 'rung 10 pill sits after rung 9 in the ladder\'s pill row');
+  ok(/data-en="10 · Rays on the Mandelbrot set" data-zh="10 · Mandelbrot 集合上面嘅射線"/.test(html), 'rung 10 pill is EN + 繁中');
+  ok(/ex\.setLadder\(10\)/.test(html) && /ex\.wakePick\(/.test(html) && /ex\.wakeGuess\(/.test(html) && /L\.wake/.test(html) && /if\(d===10\)\{wakes\(L\)/.test(html), 'rung 10 pill, Pick a bulb and the two-angle answer are wired to mandel.js');
+  ok(/<div class="rung" id="mRung10" hidden>/.test(html) && /id="mWakeG" hidden/.test(html) && /id="mWakeReveal" aria-live="polite" data-en="" data-zh="" hidden/.test(html), 'rung 10 starts hidden; its choices and reveal hidden until it opens');
+  const r10 = html.indexOf('id="mRung10"');
+  ok(r10 > html.indexOf('id="mRung9"') && ['mWakePick', 'mWakeG'].every((id) => html.indexOf(`id="${id}"`) > r10 && /class="rtools"/.test(html.slice(html.lastIndexOf('<div', html.indexOf(`id="${id}"`)), html.indexOf(`id="${id}"`) + 40))), 'rung 10 buttons are 44px rtools pills');
+  const pills10 = [...html.slice(r10).matchAll(/class="fly" data-p="(\d)" data-q="(\d)"/g)].slice(0, 4).map((x) => x[1] + '.' + x[2]);
+  ok(pills10.join() === M.WAKE_LIST.map((m) => M.wakeKey(m)).join(), 'rung 10 offers exactly mandel.js\'s bulbs (' + pills10 + ')');
+  ok(/data-en="1\/3 bulb" data-zh="1\/3 泡泡"/.test(html) && /1\/\(2\^q − 1\) of a turn/.test(html.slice(r10)) && /1\/\(2\^q − 1\) 個圈/.test(html.slice(r10)), 'rung 10 labels and its Why are EN + 繁中');
+  ok(st && /New: Rays on the Mandelbrot set/.test(st[1]) && /1\/7 and 2\/7/.test(st[1]) && /wake/.test(st[1]) && /1\/\(2\^q − 1\)/.test(st[1]) && /新：Mandelbrot 集合上面嘅射線/.test(st[2]) && /1\/7 同 2\/7/.test(st[2]) && /尾流/.test(st[2]) && /1\/\(2\^q − 1\)/.test(st[2]) && !/Next: rays on the Mandelbrot set/.test(st[1]) && !/下一步：Mandelbrot 集合上面嘅射線/.test(st[2]), 'STATUS (EN + 繁中) names the shipped rung 10 (Rays on the Mandelbrot set), not as next');
+  ok(st && /Next: where any ray lands/.test(st[1]) && /下一步：任何射線落喺邊/.test(st[2]), 'STATUS (EN + 繁中) names step 15 as next: where any ray lands');
   // Every bilingual element carries both languages.
   const pairs = html.match(/data-en="[^"]*"/g).length, zhs = html.match(/data-zh="[^"]*"/g).length;
   ok(pairs === zhs, 'every data-en has a data-zh');
