@@ -1157,33 +1157,96 @@
     [T.p * T.a, T.a, T.p * T.a + 1, T.p + T.a].forEach(function (v) { if (out.indexOf(v) < 0) out.push(v); });
     return out.sort(function (a, b) { return a - b; });
   }
-  // The view for a copy with a tip angle tuned in: the copy (as rung 13's tuneView) and the Misiurewicz point.
-  function tipView(c, t) {
-    var X = tipTuning(c, t); if (!X) return null;
-    var L = X.C.L, N = L.nucleus, s = L.size, dx = (N[0] - L.point[0]) / s, dy = (N[1] - L.point[1]) / s;
-    var P = [L.point, [N[0] + 3 * s * dx, N[1] + 3 * s * dy], [N[0] - 1.3 * s * dy, N[1] + 1.3 * s * dx], [N[0] + 1.3 * s * dy, N[1] - 1.3 * s * dx], X.point];
+  // The copy (as rung 13's tuneView: cusp, heart 3 sizes past its nucleus, 1.3 sizes either side) and one more point
+  // in frame, at any width (a square box, 1.4 × its half-side).
+  function copyFrame(L, pt) {
+    var N = L.nucleus, s = L.size, dx = (N[0] - L.point[0]) / s, dy = (N[1] - L.point[1]) / s;
+    var P = [L.point, [N[0] + 3 * s * dx, N[1] + 3 * s * dy], [N[0] - 1.3 * s * dy, N[1] + 1.3 * s * dx], [N[0] + 1.3 * s * dy, N[1] - 1.3 * s * dx], pt];
     var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     P.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
     var e = 1.4 * Math.max(x1 - x0, y1 - y0) / 2;
     return normalize({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Number((1.3 / e).toPrecision(3)) });
   }
+  // The view for a copy with a tip angle tuned in: the copy (as rung 13's tuneView) and the Misiurewicz point.
+  function tipView(c, t) { var X = tipTuning(c, t); return X ? copyFrame(X.C.L, X.point) : null; }
+
+  // Rung 15 (forks of a copy): a fork of the big set is a Misiurewicz point where more than two rays land. The
+  // junction of the heart's p/q bulb (rung 5's antennaJunction) is one: q rays, each a head of q digits then a block
+  // of q (1/2 bulb: 5/12, 7/12 at −1.5437; 1/3 bulb: 9/56, 11/56, 15/56; 1/4 bulb: 17/240, 19/240, 23/240,
+  // 31/240), found by brute force: every angle of that head and block, traced, kept if it lands on the junction.
+  // Tune every one into a copy (rung 14's tuneHead): all of them land together on one point of the copy, its own
+  // fork, with as many arms as rays; tuning keeps their order round the circle, so the arms keep their order too.
+  // Offered: the 1/2, 1/3, 1/4 bulbs' junctions, by their bulb (URL mt=1.q with md=15; mc is the copy).
+  var FORK_LIST = [[1, 2], [1, 3], [1, 4]].map(function (f) { return { k: f[0], n: f[1] }; });
+  var FORK_START = FORK_LIST[1], FORK_DEPTH = 200;
+  function forkState(m) { return inList(FORK_LIST, m) ? { k: m.k, n: m.n } : null; }
+  function parseFork(search) { return forkState(parseKN(parseQuery(search).mt)); }
+  // The big set's fork at the p/q bulb's junction, worked out once: every angle j/(2^q·(2^q − 1)) in lowest terms
+  // with a head of q and a block of q, its ray traced (TIP_DEPTH) and rung 11's misiurewicz from its end; those
+  // landing on the junction kept, smallest first. { junction, pre, per, rays: [[k, N]…], traced, point, hops, loop }.
+  var bigForkCache = {};
+  function bigFork(f) {
+    f = forkState(f); if (!f) return null;
+    var key = copyKey(f);
+    if (key in bigForkCache) return bigForkCache[key];
+    var q = f.n, J = bulb(f.k, q).junction, D = Math.pow(2, q) * (Math.pow(2, q) - 1), rays = [], traced = [], pt = null;
+    for (var j = 1; j < D; j++) {
+      if (gcd(j, D) !== 1) continue;
+      var O = angleOrbit(j, D); if (O.pre !== q || O.per !== q) continue;
+      var r = traceParamRay(j, D, TIP_DEPTH), cj = misiurewicz(q, q, r[r.length - 1]);
+      if (Math.hypot(cj[0] - J[0], cj[1] - J[1]) < 1e-9) { rays.push([j, D]); traced.push(r); pt = pt || cj; }
+    }
+    var S = pt && orbitShape(pt, q + 2, q);
+    return (bigForkCache[key] = rays.length && S ? { f: f, junction: J, pre: q, per: q, rays: rays, traced: traced, point: pt, hops: S.hops, loop: S.loop } : null);
+  }
+  // One copy + one fork, worked out once: the big fork (above), every ray of it tuned in (rung 14's tuneHead), each
+  // tuned ray traced (FORK_DEPTH = 200: up to 24 + 24 digits, it must reach deeper than a tip's 120 to end within
+  // 1 px) and rung 11's misiurewicz from its end; null unless all land on one point. The shape of c's orbit there
+  // (hops, loop), the count (rays = arms) and the guesses at it.
+  var forkCache = {};
+  function forkTuning(c, f) {
+    c = copyState(c); f = forkState(f); if (!c || !f) return null;
+    var key = copyKey(c) + '|' + copyKey(f);
+    if (key in forkCache) return forkCache[key];
+    var C = pairing(c), B = bigFork(f);
+    if (!C || !B) return (forkCache[key] = null);
+    var Ts = [], rays = [], point = null, together = true;
+    B.rays.forEach(function (a) {
+      var T = tuneHead(c, { k: a[0], n: a[1] }), r = traceParamRay(T.k, T.n, FORK_DEPTH), pj = misiurewicz(T.pre, T.per, r[r.length - 1]);
+      Ts.push(T); rays.push(r);
+      if (!point) point = pj; else if (!(Math.hypot(pj[0] - point[0], pj[1] - point[1]) < 1e-9)) together = false;
+    });
+    var T0 = Ts[0], shape = together && orbitShape(point, T0.pre + 2, T0.per);
+    if (!shape) return (forkCache[key] = null);
+    return (forkCache[key] = { c: c, f: f, C: C, B: B, Ts: Ts, rays: rays, point: point, hops: shape.hops, loop: shape.loop,
+      count: Ts.length, p: T0.p, choices: forkChoices(Ts.length, T0.p) });
+  }
+  // The guesses at how many rays land on the copy's fork: n (right: as many as on the big set's), 2 (a copy's cusp
+  // has two), n + 1, n × p (if it multiplied, as loops do).
+  function forkChoices(n, p) {
+    var out = [];
+    [n, 2, n + 1, n * p].forEach(function (v) { if (out.indexOf(v) < 0) out.push(v); });
+    return out.sort(function (a, b) { return a - b; });
+  }
+  // The view for a copy with a fork tuned in: the copy and its fork in frame (as rung 14's tipView).
+  function forkView(c, f) { var X = forkTuning(c, f); return X ? copyFrame(X.C.L, X.point) : null; }
 
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
   // pair's view, not the whole set; a rung 7 link likewise opens on its bulb. Any view the URL names wins.
   function viewFor(search) {
     var v = parseState(search), md = parseLadder(search), f = md === 6 && parseFarey(search), m = md === 7 && parseBob(search);
-    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search), cp = md === 13 && parseCopy(search), tp = md === 14 && parseCopy(search);
+    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search), cp = md === 13 && parseCopy(search), tp = md === 14 && parseCopy(search), fk = md === 15 && parseCopy(search);
     if (v.j || !isHome(v)) return v;
-    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : pr ? pairView(pr) : cp ? tuneView(cp, parseTune(search) || TUNE_START) : tp ? tipView(tp, parseTip(search) || TIP_START) : v;
+    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : pr ? pairView(pr) : cp ? tuneView(cp, parseTune(search) || TUNE_START) : tp ? tipView(tp, parseTip(search) || TIP_START) : fk ? forkView(fk, parseFork(search) || FORK_START) : v;
   }
 
-  // The ladder's URL key: md=1..14 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
+  // The ladder's URL key: md=1..15 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
   // no leading zero (md=01, md=1x, md=10.0 close it).
-  var RUNGS = 14;
+  var RUNGS = 15;
   function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]\d?$/.test(md || '') && +md <= RUNGS ? +md : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair,
   // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb, rung 10's bulb, rung 11's angle, rung 12's angle,
-  // rung 13's copy and big-set angle, rung 14's copy and even-bottom angle).
+  // rung 13's copy and big-set angle, rung 14's copy and even-bottom angle, rung 15's copy and fork).
   function ownQuery(view, md, farey, bob, jb, ray, wake, land, pair, copy, tuned) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
@@ -1199,7 +1262,8 @@
     if (ak) q += '&ma=' + ak;
     var pk = md === 12 && pairKey(pair);
     if (pk) q += '&mp=' + pk;
-    var ck = (md === 13 || md === 14) && copyKey(copyState(copy)), tk = md === 13 ? copyKey(tuneState(tuned)) : md === 14 && copyKey(tipState(tuned));
+    var ck = (md === 13 || md === 14 || md === 15) && copyKey(copyState(copy)),
+      tk = md === 13 ? copyKey(tuneState(tuned)) : md === 14 ? copyKey(tipState(tuned)) : md === 15 && copyKey(forkState(tuned));
     if (ck) q += '&mc=' + ck;
     if (tk) q += '&mt=' + tk;
     return q;
@@ -1345,7 +1409,8 @@
     PAIR_NS: PAIR_NS, PAIR_LIST: PAIR_LIST, PAIR_START: PAIR_START, pairState: pairState, parsePair: parsePair, pairKey: pairKey,
     pairStep: pairStep, periodOf: periodOf, chordsCross: chordsCross, lavaurs: lavaurs, partnerOf: partnerOf, pairChoices: pairChoices,
     pairing: pairing, inPairWake: inPairWake, pairView: pairView, rootAt: rootAt,
-    TIP_LIST: TIP_LIST, TIP_START: TIP_START, TIP_DEPTH: TIP_DEPTH, tipState: tipState, parseTip: parseTip, headBlockAngle: headBlockAngle, tuneHead: tuneHead, orbitShape: orbitShape, tipTuning: tipTuning, tipChoices: tipChoices, tipView: tipView,
+    TIP_LIST: TIP_LIST, TIP_START: TIP_START, TIP_DEPTH: TIP_DEPTH, tipState: tipState, parseTip: parseTip, headBlockAngle: headBlockAngle, tuneHead: tuneHead, orbitShape: orbitShape, tipTuning: tipTuning, tipChoices: tipChoices, tipView: tipView, copyFrame: copyFrame,
+    FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     COPY_LIST: COPY_LIST, TUNE_LIST: TUNE_LIST, COPY_START: COPY_START, TUNE_START: TUNE_START, copyKey: copyKey, copyState: copyState, tuneState: tuneState,
     parseCopy: parseCopy, parseTune: parseTune, tuneBits: tuneBits, blockAngle: blockAngle, tune: tune, copyTuning: copyTuning, tuneChoices: tuneChoices, copyView: copyView, tuneView: tuneView
   };
@@ -1500,13 +1565,17 @@
     function pairNow() { return pair || PAIR_START; }
     // Rung 13: the copy picked (from the URL's mc; null = 3/7 & 4/7, not picked yet), the big-set angle tuned into it
     // (the URL's mt; null = 1/3) and the guess at the loop where the tuned ray lands (null until guessed).
-    var copy = md === 13 || md === 14 ? parseCopy(location.search) : null, tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : null, tuneGuess = null;
+    var copy = md >= 13 && md <= 15 ? parseCopy(location.search) : null, tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md === 15 ? parseFork(location.search) : null, tuneGuess = null;
     function copyNow() { return copy || COPY_START; }
     function tunedNow() { return tuned || TUNE_START; }
     // Rung 14: the same copy (mc) and, in tuned, the even-bottom angle (the URL's mt; null = 1/2), the guess at the
     // hops before c goes round (null until guessed).
     var tipGuess = null;
     function tipNow() { return tipState(tuned) || TIP_START; }
+    // Rung 15: the same copy (mc) and, in tuned, the fork (the URL's mt = its bulb; null = the 1/3 bulb's junction),
+    // the guess at how many rays land on the copy's fork (null until guessed).
+    var forkGuess = null;
+    function forkNow() { return forkState(tuned) || FORK_START; }
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
     function centre() { return { re: view.x, im: view.y }; }
     // The first point a rung follows: the centre cross. Rung 4 over the whole Mandelbrot set starts on
@@ -1588,6 +1657,11 @@
         // The copy, the even-bottom angle, its tuning (head and block), the tuned ray and the Misiurewicz point it lands on.
         var cm14 = copyNow(), tm14 = tipNow(), X14 = tipTuning(cm14, tm14);
         L.tip = { j: j, c: cm14, t: tm14, X: X14, picked: !!copy, tipPicked: !!tuned, guess: tipGuess, right: !!X14 && tipGuess === X14.hops };
+      }
+      if (md === 15) {
+        // The copy, the fork (the big set's rays on a bulb's junction), every ray tuned in and traced, the copy's fork.
+        var cm15 = copyNow(), fm15 = forkNow(), X15 = forkTuning(cm15, fm15);
+        L.fork = { j: j, c: cm15, f: fm15, X: X15, picked: !!copy, forkPicked: !!tuned, guess: forkGuess, right: !!X15 && forkGuess === X15.count };
       }
       if (md === 3) {
         // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
@@ -1953,6 +2027,42 @@
             octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
           });
         }
+      } else if (md === 15) {
+        var FK = L.fork, X15 = FK.X;
+        if (!FK.j && X15) {
+          // Rung 15: outside the copy's wake dimmed (rung 12's outline), its two rays (light, thin) on its cusp; the fork
+          // (white dot) with "? rays" until guessed; then every tuned ray (amber) landing on it, numbered 1, 2, … in
+          // their order round the circle (smallest angle first), and the count beside the fork.
+          var C15 = X15.C, cw15 = over.width, ch15 = over.height, mg15 = 30 * dpr, cusp15 = px(C15.root[0], C15.root[1]), fp15 = px(X15.point[0], X15.point[1]);
+          octx.beginPath(); octx.rect(0, 0, cw15, ch15);
+          C15.outline.forEach(function (c, i) { var q = px(c[0], c[1]); if (i) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+          octx.closePath(); octx.fillStyle = 'rgba(11,11,16,.55)'; octx.fill('evenodd');
+          var rayLine15 = function (R15, end, col, w, txt, ring) {
+            var Q = R15.map(function (c) { return px(c[0], c[1]); }), lab = null, rr = ring * Math.min(cw15, ch15);
+            octx.beginPath();
+            Q.forEach(function (q, n) { if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+            octx.lineTo(end[0], end[1]);
+            octx.strokeStyle = 'rgba(11,11,16,.8)'; octx.lineWidth = (w + 3) * dpr; octx.stroke();
+            octx.strokeStyle = col; octx.lineWidth = w * dpr; octx.stroke();
+            for (var n = 0; n < Q.length && !lab; n++) {
+              var q = Q[n];
+              if (Math.hypot(q[0] - end[0], q[1] - end[1]) < rr && q[0] > mg15 && q[0] < cw15 - mg15 && q[1] > mg15 && q[1] < ch15 - mg15) lab = q;
+            }
+            if (lab && txt) label(txt, lab[0], lab[1], col);
+          };
+          octx.textAlign = 'center'; octx.textBaseline = 'middle';
+          rayLine15(C15.rays[0], cusp15, '#f2f0ea', 1.5, C15.lo.join('/'), 0.42);
+          rayLine15(C15.rays[1], cusp15, '#f2f0ea', 1.5, C15.hi.join('/'), 0.48);
+          if (FK.guess) {
+            X15.rays.forEach(function (r, i) { rayLine15(r, fp15, '#f5a623', 2.5, String(i + 1), 0.1 + 0.06 * i); });
+            label(X15.count + ' →•', fp15[0], fp15[1] + 24 * dpr, '#ffd27a');
+          } else label('? →•', fp15[0], fp15[1] + 24 * dpr, '#f2f0ea');
+          octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+          [cusp15, fp15].forEach(function (d) {
+            octx.beginPath(); octx.arc(d[0], d[1], 5 * dpr, 0, 2 * Math.PI);
+            octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
+          });
+        }
       } else if (md === 4) {
         // The way in (faint), then the loop it settles into: amber dots joined round, numbered by hop order.
         var A = L.approach.map(function (q) { return px(q[0], q[1]); });
@@ -2142,7 +2252,7 @@
       wake = md === 10 ? parseWake(location.search) : null; wakeSel = [];
       land = md === 11 ? parseLand(location.search) : null; landGuess = null;
       pair = md === 12 ? parsePair(location.search) : null; pairGuess = null;
-      copy = md === 13 || md === 14 ? parseCopy(location.search) : null; tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : null; tuneGuess = null; tipGuess = null;
+      copy = md >= 13 && md <= 15 ? parseCopy(location.search) : null; tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md === 15 ? parseFork(location.search) : null; tuneGuess = null; tipGuess = null; forkGuess = null;
       guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
       set(viewFor(location.search), true);
@@ -2169,6 +2279,7 @@
       pair = null; pairGuess = null; // rung 12 opens on the ray 1/7 over the view on show, not guessed
       copy = null; tuned = null; tuneGuess = null; // rung 13 opens on 3/7 & 4/7 with 1/3 tuned in, flown to below
       tipGuess = null;               // rung 14 opens on 3/7 & 4/7 with 1/2 tuned in, over the view on show
+      forkGuess = null;              // rung 15 opens on 3/7 & 4/7 with the 1/3 bulb's fork, over the view on show
       if (m === 6) armsOn = false;
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
@@ -2364,6 +2475,28 @@
         var X = md === 14 && tipTuning(copyNow(), tipNow());
         if (!X || view.j || tipGuess || X.choices.indexOf(n) < 0) return;
         tipGuess = n; ladderChanged();
+      },
+      // Rung 15: pick a copy (a new history entry, URL md=15&mc=k.N[&mt=1.q]): fly to it and its fork; the guess clears.
+      forkCopyPick: function (m) {
+        m = copyState(m);
+        if (!m || md !== 15 || !forkTuning(m, forkNow())) return;
+        copy = m; tuned = forkNow(); forkGuess = null;
+        set(forkView(m, tuned), true, true);
+        ladderChanged();
+      },
+      // Rung 15: pick the fork (a bulb's junction) to tune in (a new history entry, URL mt=1.q); the guess clears.
+      forkPick: function (m) {
+        m = forkState(m);
+        if (!m || md !== 15 || !forkTuning(copyNow(), m)) return;
+        tuned = m; copy = copyNow(); forkGuess = null;
+        set(forkView(copy, m), true, true);
+        ladderChanged();
+      },
+      // Rung 15: guess how many rays land on the copy's fork, one of the choices offered: reveals them.
+      forkGuess: function (n) {
+        var X = md === 15 && forkTuning(copyNow(), forkNow());
+        if (!X || view.j || forkGuess || X.choices.indexOf(n) < 0) return;
+        forkGuess = n; ladderChanged();
       },
       // Rung 6 / 7: the learner's guess at the loop of the bulb on show; rung 8: at the pieces meeting at
       // its pinch (reveals the answer either way).
