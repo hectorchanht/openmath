@@ -868,6 +868,28 @@
   //    is a bulb on a bigger loop (at the root its loop folds onto a shorter one) or a small copy's cardioid;
   //  preperiodic (even bottom): kind 'tip', the Misiurewicz point from the ray's end, and how many rays of the same
   //    head and block land on it (1: a tip; more: arms meet there).
+  // The root a periodic ray (block of n digits, no head) lands on, from the traced ray's end: the component's nucleus
+  // (Newton on z_n = 0, started just past the ray's end, going on the way it came in), its root (cycleWalk out to
+  // multiplier 1), its size, and whether it is a bulb on a shorter loop (parent = that loop) or a small copy's cusp.
+  function rootAt(n, ray) {
+    var e = ray[ray.length - 1], pr = ray[Math.max(0, ray.length - 40)], nuc = null;
+    for (var f = 0.5; f <= 16 && !nuc; f *= 2) {
+      var cn = nucleusNear(n, e[0] + (e[0] - pr[0]) * f, e[1] + (e[1] - pr[1]) * f);
+      if (isFinite(cn[0]) && isFinite(cn[1]) && loopLength(0, 0, cn[0], cn[1], 4000) === n) nuc = cn;
+    }
+    if (!nuc) return null;
+    var W = cycleWalk(n, nuc, 0, 1), z = W.z, sat = 0, size = Math.hypot(W.c[0] - nuc[0], W.c[1] - nuc[1]);
+    // A bulb: at its root the loop folds onto a shorter loop (f^d(z) = z for a d dividing n). A copy: it does not.
+    for (var d = 1; d < n && !sat; d++) {
+      if (n % d) continue;
+      var w = z;
+      for (var i = 0; i < d; i++) w = [w[0] * w[0] - w[1] * w[1] + W.c[0], 2 * w[0] * w[1] + W.c[1]];
+      // Newton is slow at a bulb's root (two loops meet there), so z is only close: within a few % of the
+      // component's size for a bulb; a copy's shorter loops stay a whole unit or so away.
+      if (Math.hypot(w[0] - z[0], w[1] - z[1]) < 0.2 * size) sat = d;
+    }
+    return { loop: n, nucleus: nuc, point: W.c, size: size, parent: sat, copy: !sat };
+  }
   var landCache = {};
   function landing(m) {
     m = landState(m); if (!m) return null;
@@ -886,24 +908,9 @@
       }
       L.rays = rays;
     } else {
-      var pr = ray[Math.max(0, ray.length - 40)], nuc = null, n = O.per;
-      for (var f = 0.5; f <= 16 && !nuc; f *= 2) {
-        var cn = nucleusNear(n, e[0] + (e[0] - pr[0]) * f, e[1] + (e[1] - pr[1]) * f);
-        if (isFinite(cn[0]) && isFinite(cn[1]) && loopLength(0, 0, cn[0], cn[1], 4000) === n) nuc = cn;
-      }
-      if (!nuc) return (landCache[key] = null);
-      var W = cycleWalk(n, nuc, 0, 1), z = W.z, sat = 0;
-      L.kind = 'root'; L.loop = n; L.nucleus = nuc; L.point = W.c; L.size = Math.hypot(W.c[0] - nuc[0], W.c[1] - nuc[1]);
-      // A bulb: at its root the loop folds onto a shorter loop (f^d(z) = z for a d dividing n). A copy: it does not.
-      for (var d = 1; d < n && !sat; d++) {
-        if (n % d) continue;
-        var w = z;
-        for (var i = 0; i < d; i++) w = [w[0] * w[0] - w[1] * w[1] + W.c[0], 2 * w[0] * w[1] + W.c[1]];
-        // Newton is slow at a bulb's root (two loops meet there), so z is only close: within a few % of the
-        // component's size for a bulb; a copy's shorter loops stay a whole unit or so away.
-        if (Math.hypot(w[0] - z[0], w[1] - z[1]) < 0.2 * L.size) sat = d;
-      }
-      L.parent = sat; L.copy = !sat;
+      var Rt = rootAt(O.per, ray);
+      if (!Rt) return (landCache[key] = null);
+      L.kind = 'root'; L.loop = Rt.loop; L.nucleus = Rt.nucleus; L.point = Rt.point; L.size = Rt.size; L.parent = Rt.parent; L.copy = Rt.copy;
     }
     return (landCache[key] = L);
   }
@@ -1022,22 +1029,95 @@
   function inPairWake(m, c) { var W = pairing(m); return !!W && inOutline(W.outline, c); }
   function pairView(m) { return pairState(m) ? landView(m) : null; }
 
+  // Rung 13 (small copies): a root that is no bulb's (rung 11's L.copy) is the cusp of a whole small Mandelbrot
+  // set. Its two rays (rung 12's pair, lo < hi) have blocks A and B of p digits (p = the copy's loop). Tuning
+  // (Douady–Hubbard): write any angle of the big set in binary and swap each digit for a block, 0 → A, 1 → B; the
+  // ray of the new angle lands on the copy just where the old one lands on the big set. Loops multiply: a loop-q
+  // component of the big set becomes a loop p·q one of the copy (1/3 → the 1/2 bulb, loop 2 → the copy's, 2p).
+  // Copies offered by their smaller angle: 3/7 & 4/7 (−1.75), 1/5 & 4/15, 7/15 & 8/15 (−1.9408), 1/9 & 8/63.
+  var COPY_LIST = [[3, 7], [1, 5], [7, 15], [1, 9]].map(function (f) { return { k: f[0], n: f[1] }; });
+  // Big-set angles offered (odd bottoms, no head): 1/3 (the 1/2 bulb), 1/7 & 2/7 (the 1/3 bulb), 1/15 (the 1/4
+  // bulb), 3/7 (the copy at −1.75: a copy inside the copy).
+  var TUNE_LIST = [[1, 3], [1, 7], [2, 7], [1, 15], [3, 7]].map(function (f) { return { k: f[0], n: f[1] }; });
+  var COPY_START = COPY_LIST[0], TUNE_START = TUNE_LIST[0];
+  function copyKey(m) { return m ? m.k + '.' + m.n : ''; }
+  function inList(L, m) { return !!m && L.some(function (o) { return o.k === m.k && o.n === m.n; }); }
+  function copyState(m) { return inList(COPY_LIST, m) ? { k: m.k, n: m.n } : null; }
+  function tuneState(m) { return inList(TUNE_LIST, m) ? { k: m.k, n: m.n } : null; }
+  // URL keys: mc=k.N (the copy, by its smaller angle) and mt=k.N (the big-set angle), only with md=13.
+  function parseKN(v) { var m = /^([1-9]\d?)\.([1-9]\d?)$/.exec(v || ''); return m ? { k: +m[1], n: +m[2] } : null; }
+  function parseCopy(search) { return copyState(parseKN(parseQuery(search).mc)); }
+  function parseTune(search) { return tuneState(parseKN(parseQuery(search).mt)); }
+  // Swap each digit of a binary string for a block: 0 → A, 1 → B.
+  function tuneBits(bits, A, B) { return bits.split('').map(function (d) { return d === '1' ? B : A; }).join(''); }
+  // The repeating binary block of k/N as a fraction j/(2^b − 1) in lowest terms (b ≤ 52 digits: 64-bit exact).
+  function blockAngle(block) {
+    var D = Math.pow(2, block.length) - 1, j = parseInt(block, 2), g = gcd(j, D) || D;
+    return { k: j / g, n: D / g };
+  }
+  // Tune the angle t (an odd bottom: block only) into the copy c. { A, B (the copy's blocks), p, bits (t's
+  // block), q, block (tuned), per (= p·q), k, n (the tuned angle in lowest terms) }.
+  function tune(c, t) {
+    var C = pairing(c); if (!C || !C.L.copy || !t) return null;
+    var O = angleOrbit(t.k, t.n); if (O.pre) return null;
+    var A = angleOrbit(C.lo[0], C.lo[1]).block, B = angleOrbit(C.hi[0], C.hi[1]).block, block = tuneBits(O.block, A, B), f = blockAngle(block);
+    return { A: A, B: B, p: A.length, bits: O.block, q: O.block.length, block: block, per: angleOrbit(f.k, f.n).per, k: f.k, n: f.n,
+      j: parseInt(block, 2), D: Math.pow(2, block.length) - 1 };
+  }
+  // One copy + one big-set angle, worked out once: the copy (rung 12's pairing: its rays, cusp, wake), the tuned
+  // angle, its ray traced in, and the component it lands on (rootAt: nucleus, root, loop, size). Also where the
+  // big-set angle itself lands (rung 11), to show the two side by side.
+  var tuneCache = {};
+  function copyTuning(c, t) {
+    c = copyState(c); t = tuneState(t); if (!c || !t) return null;
+    var key = copyKey(c) + '|' + copyKey(t);
+    if (key in tuneCache) return tuneCache[key];
+    var C = pairing(c), T = tune(c, t);
+    if (!C || !T) return (tuneCache[key] = null);
+    var ray = traceParamRay(T.k, T.n), Rt = rootAt(T.per, ray);
+    if (!Rt) return (tuneCache[key] = null);
+    var big = landing(t);
+    return (tuneCache[key] = { c: c, t: t, C: C, T: T, ray: ray, R: Rt, big: big, loop: Rt.loop, bigLoop: big ? big.loop : T.q,
+      choices: tuneChoices(T) });
+  }
+  // The guesses at the loop where the tuned ray lands: p·q (right), p + q, q (the big set's own), p (the copy's heart).
+  function tuneChoices(T) {
+    var out = [];
+    [T.p * T.q, T.p + T.q, T.q, T.p].forEach(function (v) { if (out.indexOf(v) < 0) out.push(v); });
+    return out.sort(function (a, b) { return a - b; });
+  }
+  // The view for a copy: rung 11's landView of its smaller angle (the whole copy, heart 3 sizes past its nucleus).
+  function copyView(c) { c = copyState(c); return c ? landView(c) : null; }
+  // The view for a copy with an angle tuned in: the copy's view grown (same centre rule as landView) until the
+  // component the tuned ray lands on is in frame too, whole, at any width (a square box, 1.4 × its half-side).
+  function tuneView(c, t) {
+    var X = copyTuning(c, t); if (!X) return null;
+    var L = X.C.L, N = L.nucleus, s = L.size, dx = (N[0] - L.point[0]) / s, dy = (N[1] - L.point[1]) / s, R = X.R, r = R.size;
+    var P = [L.point, [N[0] + 3 * s * dx, N[1] + 3 * s * dy], [N[0] - 1.3 * s * dy, N[1] + 1.3 * s * dx], [N[0] + 1.3 * s * dy, N[1] - 1.3 * s * dx],
+      R.point, [R.nucleus[0] - r, R.nucleus[1] - r], [R.nucleus[0] + r, R.nucleus[1] + r]];
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    P.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    var e = 1.4 * Math.max(x1 - x0, y1 - y0) / 2;
+    return normalize({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Number((1.3 / e).toPrecision(3)) });
+  }
+
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
   // pair's view, not the whole set; a rung 7 link likewise opens on its bulb. Any view the URL names wins.
   function viewFor(search) {
     var v = parseState(search), md = parseLadder(search), f = md === 6 && parseFarey(search), m = md === 7 && parseBob(search);
-    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search);
+    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search), cp = md === 13 && parseCopy(search);
     if (v.j || !isHome(v)) return v;
-    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : pr ? pairView(pr) : v;
+    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : pr ? pairView(pr) : cp ? tuneView(cp, parseTune(search) || TUNE_START) : v;
   }
 
-  // The ladder's URL key: md=1..12 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
+  // The ladder's URL key: md=1..13 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
   // no leading zero (md=01, md=1x, md=10.0 close it).
-  var RUNGS = 12;
+  var RUNGS = 13;
   function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]\d?$/.test(md || '') && +md <= RUNGS ? +md : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair,
-  // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb, rung 10's bulb, rung 11's angle, rung 12's angle).
-  function ownQuery(view, md, farey, bob, jb, ray, wake, land, pair) {
+  // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb, rung 10's bulb, rung 11's angle, rung 12's angle,
+  // rung 13's copy and big-set angle).
+  function ownQuery(view, md, farey, bob, jb, ray, wake, land, pair, copy, tuned) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
     var f = md === 6 && fareyPair(farey), b = md === 7 && bobKey(bob), jk = md === 8 && jbKey(jb);
@@ -1052,6 +1132,9 @@
     if (ak) q += '&ma=' + ak;
     var pk = md === 12 && pairKey(pair);
     if (pk) q += '&mp=' + pk;
+    var ck = md === 13 && copyKey(copyState(copy)), tk = md === 13 && copyKey(tuneState(tuned));
+    if (ck) q += '&mc=' + ck;
+    if (tk) q += '&mt=' + tk;
     return q;
   }
 
@@ -1132,7 +1215,7 @@
     return all.length ? '?' + all.join('&') : '';
   }
 
-  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb', 'mj', 'mr', 'mw', 'ma', 'mp'];
+  var KEYS = ['x', 'y', 'z', 'j', 'cx', 'cy', 'md', 'mf', 'mb', 'mj', 'mr', 'mw', 'ma', 'mp', 'mc', 'mt'];
 
   function parseState(search) {
     var q = parseQuery(search);
@@ -1194,7 +1277,9 @@
     landStep: landStep, angleOrbit: angleOrbit, misiurewicz: misiurewicz, landing: landing, landView: landView,
     PAIR_NS: PAIR_NS, PAIR_LIST: PAIR_LIST, PAIR_START: PAIR_START, pairState: pairState, parsePair: parsePair, pairKey: pairKey,
     pairStep: pairStep, periodOf: periodOf, chordsCross: chordsCross, lavaurs: lavaurs, partnerOf: partnerOf, pairChoices: pairChoices,
-    pairing: pairing, inPairWake: inPairWake, pairView: pairView
+    pairing: pairing, inPairWake: inPairWake, pairView: pairView, rootAt: rootAt,
+    COPY_LIST: COPY_LIST, TUNE_LIST: TUNE_LIST, COPY_START: COPY_START, TUNE_START: TUNE_START, copyKey: copyKey, copyState: copyState, tuneState: tuneState,
+    parseCopy: parseCopy, parseTune: parseTune, tuneBits: tuneBits, blockAngle: blockAngle, tune: tune, copyTuning: copyTuning, tuneChoices: tuneChoices, copyView: copyView, tuneView: tuneView
   };
 
   // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
@@ -1345,6 +1430,11 @@
     // null until guessed; a new angle clears it).
     var pair = md === 12 ? parsePair(location.search) : null, pairGuess = null;
     function pairNow() { return pair || PAIR_START; }
+    // Rung 13: the copy picked (from the URL's mc; null = 3/7 & 4/7, not picked yet), the big-set angle tuned into it
+    // (the URL's mt; null = 1/3) and the guess at the loop where the tuned ray lands (null until guessed).
+    var copy = md === 13 ? parseCopy(location.search) : null, tuned = md === 13 ? parseTune(location.search) : null, tuneGuess = null;
+    function copyNow() { return copy || COPY_START; }
+    function tunedNow() { return tuned || TUNE_START; }
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
     function centre() { return { re: view.x, im: view.y }; }
     // The first point a rung follows: the centre cross. Rung 4 over the whole Mandelbrot set starts on
@@ -1416,6 +1506,11 @@
         var pm = pairNow(), PA = pairing(pm), pg = pairGuess;
         L.pair = { j: j, m: pm, P: PA, picked: !!pair, choices: pairChoices(pm), guess: pg, right: !!pg && pg[0] === PA.k2 && pg[1] === PA.n2,
           prevK: pairStep(pm, -1, 0), nextK: pairStep(pm, 1, 0), prevN: pairStep(pm, 0, -1), nextN: pairStep(pm, 0, 1) };
+      }
+      if (md === 13) {
+        // The copy (rung 12's pair: rays, cusp, wake), the big-set angle, its tuning, the tuned ray and where it lands.
+        var cm = copyNow(), tm = tunedNow(), X = copyTuning(cm, tm);
+        L.copy = { j: j, c: cm, t: tm, X: X, picked: !!copy, tunedPicked: !!tuned, guess: tuneGuess, right: !!X && tuneGuess === X.loop };
       }
       if (md === 3) {
         // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
@@ -1705,6 +1800,47 @@
           octx.beginPath(); octx.arc(rt12[0], rt12[1], 5 * dpr, 0, 2 * Math.PI);
           octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
         }
+      } else if (md === 13) {
+        var CK = L.copy, X13 = CK.X;
+        if (!CK.j && X13) {
+          // Rung 13: outside the copy's wake dimmed (rung 12's outline), its two rays (light, thin) on its cusp, labelled
+          // with their angles; the tuned ray (amber) landing on its root (white dot), labelled with its angle; once
+          // guessed, the component it lands on ringed, its loop beside its root.
+          var C13 = X13.C, cw13 = over.width, ch13 = over.height, mg13 = 30 * dpr, cusp = px(C13.root[0], C13.root[1]), rt13 = px(X13.R.point[0], X13.R.point[1]);
+          octx.beginPath(); octx.rect(0, 0, cw13, ch13);
+          C13.outline.forEach(function (c, i) { var q = px(c[0], c[1]); if (i) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+          octx.closePath(); octx.fillStyle = 'rgba(11,11,16,.55)'; octx.fill('evenodd');
+          var rayLine = function (R13, end, col, w, txt, ring) {
+            var Q = R13.map(function (c) { return px(c[0], c[1]); }), lab = null, rr = ring * Math.min(cw13, ch13);
+            octx.beginPath();
+            Q.forEach(function (q, n) { if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+            octx.lineTo(end[0], end[1]);
+            octx.strokeStyle = 'rgba(11,11,16,.8)'; octx.lineWidth = (w + 3) * dpr; octx.stroke();
+            octx.strokeStyle = col; octx.lineWidth = w * dpr; octx.stroke();
+            for (var n = 0; n < Q.length && !lab; n++) {
+              var q = Q[n];
+              if (Math.hypot(q[0] - end[0], q[1] - end[1]) < rr && q[0] > mg13 && q[0] < cw13 - mg13 && q[1] > mg13 && q[1] < ch13 - mg13) lab = q;
+            }
+            if (lab) label(txt, lab[0], lab[1], col);
+          };
+          octx.textAlign = 'center'; octx.textBaseline = 'middle';
+          rayLine(C13.rays[0], cusp, '#f2f0ea', 1.5, C13.lo.join('/'), 0.42);
+          rayLine(C13.rays[1], cusp, '#f2f0ea', 1.5, C13.hi.join('/'), 0.48);
+          rayLine(X13.ray, rt13, '#f5a623', 3, X13.T.k + '/' + X13.T.n, 0.3);
+          if (CK.guess) {
+            var cn13 = px(X13.R.nucleus[0], X13.R.nucleus[1]), cr13 = Math.max(1.15 * X13.R.size / u, 12 * dpr) + 6 * dpr;
+            octx.beginPath(); octx.arc(cn13[0], cn13[1], cr13, 0, 2 * Math.PI);
+            octx.strokeStyle = 'rgba(11,11,16,.85)'; octx.lineWidth = 5 * dpr; octx.stroke();
+            octx.setLineDash([6 * dpr, 4 * dpr]); octx.strokeStyle = '#f5a623'; octx.lineWidth = 2.5 * dpr; octx.stroke(); octx.setLineDash([]);
+            var ux13 = cn13[0] - rt13[0], uy13 = cn13[1] - rt13[1], ul13 = Math.hypot(ux13, uy13) || 1;
+            label('↻ ' + X13.loop, rt13[0] - ux13 / ul13 * 24 * dpr, rt13[1] - uy13 / ul13 * 24 * dpr, '#ffd27a');
+          } else label('↻ ?', rt13[0], rt13[1] - 22 * dpr, '#f2f0ea');
+          octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+          [cusp, rt13].forEach(function (d) {
+            octx.beginPath(); octx.arc(d[0], d[1], 5 * dpr, 0, 2 * Math.PI);
+            octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
+          });
+        }
       } else if (md === 4) {
         // The way in (faint), then the loop it settles into: amber dots joined round, numbered by hop order.
         var A = L.approach.map(function (q) { return px(q[0], q[1]); });
@@ -1833,7 +1969,7 @@
       raf = requestAnimationFrame(step);
     }
 
-    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray, wake, land, pair)) + location.hash; }
+    function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray, wake, land, pair, copy, tuned)) + location.hash; }
 
     // push: a mode switch (Mandelbrot <-> Julia) is a new history entry, so Back returns.
     function set(next, settle, push) {
@@ -1894,6 +2030,7 @@
       wake = md === 10 ? parseWake(location.search) : null; wakeSel = [];
       land = md === 11 ? parseLand(location.search) : null; landGuess = null;
       pair = md === 12 ? parsePair(location.search) : null; pairGuess = null;
+      copy = md === 13 ? parseCopy(location.search) : null; tuned = md === 13 ? parseTune(location.search) : null; tuneGuess = null;
       guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
       set(viewFor(location.search), true);
@@ -1918,6 +2055,7 @@
       wake = null; wakeSel = [];     // rung 10 opens on the 1/3 bulb's wake over the whole set, nothing tapped
       land = null; landGuess = null; // rung 11 opens on the ray 1/6 over the view on show, not guessed
       pair = null; pairGuess = null; // rung 12 opens on the ray 1/7 over the view on show, not guessed
+      copy = null; tuned = null; tuneGuess = null; // rung 13 opens on 3/7 & 4/7 with 1/3 tuned in, flown to below
       if (m === 6) armsOn = false;
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
@@ -2068,6 +2206,29 @@
         var ok = pairChoices(pairNow()).some(function (c) { return c[0] === f[0] && c[1] === f[1]; });
         if (!ok) return;
         pairGuess = [f[0], f[1]]; ladderChanged();
+      },
+      // Rung 13: pick a copy (a new history entry, URL md=13&mc=k.N[&mt=k.N]): fly to it; the guess clears.
+      copyPick: function (m) {
+        m = copyState(m);
+        if (!m || md !== 13 || !copyTuning(m, tunedNow())) return;
+        copy = m; tuneGuess = null;
+        set(tuneView(m, tunedNow()), true, true);
+        ladderChanged();
+      },
+      // Rung 13: pick the big-set angle to tune in (a new history entry, URL mt=k.N): the copy stays in frame
+      // (flown back to if the view moved off it); the guess clears.
+      tunePick: function (m) {
+        m = tuneState(m);
+        if (!m || md !== 13 || !copyTuning(copyNow(), m)) return;
+        tuned = m; copy = copyNow(); tuneGuess = null;
+        set(tuneView(copy, m), true, true);
+        ladderChanged();
+      },
+      // Rung 13: guess the loop where the tuned ray lands, one of the choices offered: reveals it.
+      tuneGuess: function (n) {
+        var X = md === 13 && copyTuning(copyNow(), tunedNow());
+        if (!X || view.j || tuneGuess || X.choices.indexOf(n) < 0) return;
+        tuneGuess = n; ladderChanged();
       },
       // Rung 6 / 7: the learner's guess at the loop of the bulb on show; rung 8: at the pieces meeting at
       // its pinch (reveals the answer either way).
