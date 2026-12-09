@@ -1101,22 +1101,89 @@
     return normalize({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Number((1.3 / e).toPrecision(3)) });
   }
 
+  // Rung 14 (tips of a copy): tuning works on angles with a head too (rung 11's even bottoms). Swap the head's
+  // digits as well as the block's: 1/2 = .1 0 0 0… → .100 011 011 011… (3/7 & 4/7: 0 → 011, 1 → 100). The head
+  // grows to p × its length, the block to p × q, and the ray lands on the copy's own Misiurewicz point: its own −2
+  // (the copy's far tip), its own i, its own junction. After p × head hops c starts going round, a loop p times
+  // the big point's. Big-set angles offered (even bottoms): 1/2 (−2, the tip), 1/6 (i), 1/4 (a tip on the 1/3
+  // bulb's antenna), 5/12 (the 1/2 bulb's junction, −1.5437).
+  var TIP_LIST = [[1, 2], [1, 6], [1, 4], [5, 12]].map(function (f) { return { k: f[0], n: f[1] }; });
+  var TIP_START = TIP_LIST[0], TIP_DEPTH = 120;
+  function tipState(m) { return inList(TIP_LIST, m) ? { k: m.k, n: m.n } : null; }
+  // URL key: mt=k.N (the even-bottom angle), only with md=14 (mc is the copy, as rung 13's).
+  function parseTip(search) { return tipState(parseKN(parseQuery(search).mt)); }
+  // Head + block (binary strings) as a fraction in lowest terms: (H·(2^b − 1) + B) / (2^h·(2^b − 1)).
+  function headBlockAngle(head, block) {
+    var Db = Math.pow(2, block.length) - 1, num = (head ? parseInt(head, 2) : 0) * Db + parseInt(block, 2), den = Math.pow(2, head.length) * Db, g = gcd(num, den) || den;
+    return { k: num / g, n: den / g };
+  }
+  // Tune the angle t (head + block) into the copy c: rung 13's tune with the head swapped too. { A, B, p, head,
+  // bits (t's head and block), a (head length), q (block length), tHead, block (tuned), pre (= p·a), per (= p·q),
+  // k, n (the tuned angle in lowest terms) }.
+  function tuneHead(c, t) {
+    var C = pairing(c); if (!C || !C.L.copy || !t) return null;
+    var O = angleOrbit(t.k, t.n), A = angleOrbit(C.lo[0], C.lo[1]).block, B = angleOrbit(C.hi[0], C.hi[1]).block;
+    var tHead = tuneBits(O.head, A, B), block = tuneBits(O.block, A, B), f = headBlockAngle(tHead, block), O2 = angleOrbit(f.k, f.n);
+    return { A: A, B: B, p: A.length, head: O.head, bits: O.block, a: O.pre, q: O.per, tHead: tHead, block: block,
+      pre: O2.pre, per: O2.per, k: f.k, n: f.n };
+  }
+  // c's orbit (z_1 = c, z_2, …): the fewest hops l before it goes round and its loop d, f^{l+d}(c) = f^l(c), d ≤ maxD.
+  function orbitShape(c, maxL, maxD) {
+    var z = [0, 0], zs = [z];
+    for (var i = 0; i < maxL + maxD + 2; i++) { z = [z[0] * z[0] - z[1] * z[1] + c[0], 2 * z[0] * z[1] + c[1]]; zs.push(z); }
+    for (var l = 1; l <= maxL + 1; l++) for (var d = 1; d <= maxD; d++)
+      if (Math.hypot(zs[l][0] - zs[l + d][0], zs[l][1] - zs[l + d][1]) < 1e-6) return { hops: l - 1, loop: d };
+    return null;
+  }
+  // One copy + one even-bottom angle, worked out once: the copy (rung 12's pairing), the tuned angle, its ray traced
+  // (TIP_DEPTH: a Misiurewicz point is no parabolic root, the ray closes in fast), the Misiurewicz point it lands on
+  // (rung 11's misiurewicz from the ray's end), the shape of c's orbit there, and where t itself lands (rung 11).
+  var tipCache = {};
+  function tipTuning(c, t) {
+    c = copyState(c); t = tipState(t); if (!c || !t) return null;
+    var key = copyKey(c) + '|' + copyKey(t);
+    if (key in tipCache) return tipCache[key];
+    var C = pairing(c), T = tuneHead(c, t);
+    if (!C || !T) return (tipCache[key] = null);
+    var ray = traceParamRay(T.k, T.n, TIP_DEPTH), point = misiurewicz(T.pre, T.per, ray[ray.length - 1]);
+    var shape = orbitShape(point, T.pre + 2, T.per), big = landing(t), bigShape = big ? orbitShape(big.point, T.a + 2, T.q) : null;
+    if (!shape || !bigShape) return (tipCache[key] = null);
+    return (tipCache[key] = { c: c, t: t, C: C, T: T, ray: ray, point: point, hops: shape.hops, loop: shape.loop, big: big,
+      bigHops: bigShape.hops, bigLoop: bigShape.loop, choices: tipChoices(T) });
+  }
+  // The guesses at the hops before c goes round: p·a (right), a (the big set's own), p·a + 1 (counting c itself), p + a.
+  function tipChoices(T) {
+    var out = [];
+    [T.p * T.a, T.a, T.p * T.a + 1, T.p + T.a].forEach(function (v) { if (out.indexOf(v) < 0) out.push(v); });
+    return out.sort(function (a, b) { return a - b; });
+  }
+  // The view for a copy with a tip angle tuned in: the copy (as rung 13's tuneView) and the Misiurewicz point.
+  function tipView(c, t) {
+    var X = tipTuning(c, t); if (!X) return null;
+    var L = X.C.L, N = L.nucleus, s = L.size, dx = (N[0] - L.point[0]) / s, dy = (N[1] - L.point[1]) / s;
+    var P = [L.point, [N[0] + 3 * s * dx, N[1] + 3 * s * dy], [N[0] - 1.3 * s * dy, N[1] + 1.3 * s * dx], [N[0] + 1.3 * s * dy, N[1] - 1.3 * s * dx], X.point];
+    var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    P.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    var e = 1.4 * Math.max(x1 - x0, y1 - y0) / 2;
+    return normalize({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Number((1.3 / e).toPrecision(3)) });
+  }
+
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
   // pair's view, not the whole set; a rung 7 link likewise opens on its bulb. Any view the URL names wins.
   function viewFor(search) {
     var v = parseState(search), md = parseLadder(search), f = md === 6 && parseFarey(search), m = md === 7 && parseBob(search);
-    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search), cp = md === 13 && parseCopy(search);
+    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search), cp = md === 13 && parseCopy(search), tp = md === 14 && parseCopy(search);
     if (v.j || !isHome(v)) return v;
-    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : pr ? pairView(pr) : cp ? tuneView(cp, parseTune(search) || TUNE_START) : v;
+    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : pr ? pairView(pr) : cp ? tuneView(cp, parseTune(search) || TUNE_START) : tp ? tipView(tp, parseTip(search) || TIP_START) : v;
   }
 
-  // The ladder's URL key: md=1..13 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
+  // The ladder's URL key: md=1..14 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
   // no leading zero (md=01, md=1x, md=10.0 close it).
-  var RUNGS = 13;
+  var RUNGS = 14;
   function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]\d?$/.test(md || '') && +md <= RUNGS ? +md : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair,
   // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb, rung 10's bulb, rung 11's angle, rung 12's angle,
-  // rung 13's copy and big-set angle).
+  // rung 13's copy and big-set angle, rung 14's copy and even-bottom angle).
   function ownQuery(view, md, farey, bob, jb, ray, wake, land, pair, copy, tuned) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
@@ -1132,7 +1199,7 @@
     if (ak) q += '&ma=' + ak;
     var pk = md === 12 && pairKey(pair);
     if (pk) q += '&mp=' + pk;
-    var ck = md === 13 && copyKey(copyState(copy)), tk = md === 13 && copyKey(tuneState(tuned));
+    var ck = (md === 13 || md === 14) && copyKey(copyState(copy)), tk = md === 13 ? copyKey(tuneState(tuned)) : md === 14 && copyKey(tipState(tuned));
     if (ck) q += '&mc=' + ck;
     if (tk) q += '&mt=' + tk;
     return q;
@@ -1278,6 +1345,7 @@
     PAIR_NS: PAIR_NS, PAIR_LIST: PAIR_LIST, PAIR_START: PAIR_START, pairState: pairState, parsePair: parsePair, pairKey: pairKey,
     pairStep: pairStep, periodOf: periodOf, chordsCross: chordsCross, lavaurs: lavaurs, partnerOf: partnerOf, pairChoices: pairChoices,
     pairing: pairing, inPairWake: inPairWake, pairView: pairView, rootAt: rootAt,
+    TIP_LIST: TIP_LIST, TIP_START: TIP_START, TIP_DEPTH: TIP_DEPTH, tipState: tipState, parseTip: parseTip, headBlockAngle: headBlockAngle, tuneHead: tuneHead, orbitShape: orbitShape, tipTuning: tipTuning, tipChoices: tipChoices, tipView: tipView,
     COPY_LIST: COPY_LIST, TUNE_LIST: TUNE_LIST, COPY_START: COPY_START, TUNE_START: TUNE_START, copyKey: copyKey, copyState: copyState, tuneState: tuneState,
     parseCopy: parseCopy, parseTune: parseTune, tuneBits: tuneBits, blockAngle: blockAngle, tune: tune, copyTuning: copyTuning, tuneChoices: tuneChoices, copyView: copyView, tuneView: tuneView
   };
@@ -1432,9 +1500,13 @@
     function pairNow() { return pair || PAIR_START; }
     // Rung 13: the copy picked (from the URL's mc; null = 3/7 & 4/7, not picked yet), the big-set angle tuned into it
     // (the URL's mt; null = 1/3) and the guess at the loop where the tuned ray lands (null until guessed).
-    var copy = md === 13 ? parseCopy(location.search) : null, tuned = md === 13 ? parseTune(location.search) : null, tuneGuess = null;
+    var copy = md === 13 || md === 14 ? parseCopy(location.search) : null, tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : null, tuneGuess = null;
     function copyNow() { return copy || COPY_START; }
     function tunedNow() { return tuned || TUNE_START; }
+    // Rung 14: the same copy (mc) and, in tuned, the even-bottom angle (the URL's mt; null = 1/2), the guess at the
+    // hops before c goes round (null until guessed).
+    var tipGuess = null;
+    function tipNow() { return tipState(tuned) || TIP_START; }
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
     function centre() { return { re: view.x, im: view.y }; }
     // The first point a rung follows: the centre cross. Rung 4 over the whole Mandelbrot set starts on
@@ -1511,6 +1583,11 @@
         // The copy (rung 12's pair: rays, cusp, wake), the big-set angle, its tuning, the tuned ray and where it lands.
         var cm = copyNow(), tm = tunedNow(), X = copyTuning(cm, tm);
         L.copy = { j: j, c: cm, t: tm, X: X, picked: !!copy, tunedPicked: !!tuned, guess: tuneGuess, right: !!X && tuneGuess === X.loop };
+      }
+      if (md === 14) {
+        // The copy, the even-bottom angle, its tuning (head and block), the tuned ray and the Misiurewicz point it lands on.
+        var cm14 = copyNow(), tm14 = tipNow(), X14 = tipTuning(cm14, tm14);
+        L.tip = { j: j, c: cm14, t: tm14, X: X14, picked: !!copy, tipPicked: !!tuned, guess: tipGuess, right: !!X14 && tipGuess === X14.hops };
       }
       if (md === 3) {
         // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
@@ -1841,6 +1918,41 @@
             octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
           });
         }
+      } else if (md === 14) {
+        var TK = L.tip, X14 = TK.X;
+        if (!TK.j && X14) {
+          // Rung 14: outside the copy's wake dimmed (rung 12's outline), its two rays (light, thin) on its cusp, labelled;
+          // the tuned ray (amber) landing on the copy's tip (white dot), labelled with its angle; once guessed, the hops
+          // before c goes round and its loop beside the tip.
+          var C14 = X14.C, cw14 = over.width, ch14 = over.height, mg14 = 30 * dpr, cusp14 = px(C14.root[0], C14.root[1]), tp14 = px(X14.point[0], X14.point[1]);
+          octx.beginPath(); octx.rect(0, 0, cw14, ch14);
+          C14.outline.forEach(function (c, i) { var q = px(c[0], c[1]); if (i) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+          octx.closePath(); octx.fillStyle = 'rgba(11,11,16,.55)'; octx.fill('evenodd');
+          var rayLine14 = function (R14, end, col, w, txt, ring) {
+            var Q = R14.map(function (c) { return px(c[0], c[1]); }), lab = null, rr = ring * Math.min(cw14, ch14);
+            octx.beginPath();
+            Q.forEach(function (q, n) { if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+            octx.lineTo(end[0], end[1]);
+            octx.strokeStyle = 'rgba(11,11,16,.8)'; octx.lineWidth = (w + 3) * dpr; octx.stroke();
+            octx.strokeStyle = col; octx.lineWidth = w * dpr; octx.stroke();
+            for (var n = 0; n < Q.length && !lab; n++) {
+              var q = Q[n];
+              if (Math.hypot(q[0] - end[0], q[1] - end[1]) < rr && q[0] > mg14 && q[0] < cw14 - mg14 && q[1] > mg14 && q[1] < ch14 - mg14) lab = q;
+            }
+            if (lab) label(txt, lab[0], lab[1], col);
+          };
+          octx.textAlign = 'center'; octx.textBaseline = 'middle';
+          rayLine14(C14.rays[0], cusp14, '#f2f0ea', 1.5, C14.lo.join('/'), 0.42);
+          rayLine14(C14.rays[1], cusp14, '#f2f0ea', 1.5, C14.hi.join('/'), 0.48);
+          rayLine14(X14.ray, tp14, '#f5a623', 3, X14.T.k + '/' + X14.T.n, 0.3);
+          if (TK.guess) label(X14.hops + ' → ↻ ' + X14.loop, tp14[0], tp14[1] + 24 * dpr, '#ffd27a');
+          else label('? → ↻', tp14[0], tp14[1] + 24 * dpr, '#f2f0ea');
+          octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+          [cusp14, tp14].forEach(function (d) {
+            octx.beginPath(); octx.arc(d[0], d[1], 5 * dpr, 0, 2 * Math.PI);
+            octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
+          });
+        }
       } else if (md === 4) {
         // The way in (faint), then the loop it settles into: amber dots joined round, numbered by hop order.
         var A = L.approach.map(function (q) { return px(q[0], q[1]); });
@@ -2030,7 +2142,7 @@
       wake = md === 10 ? parseWake(location.search) : null; wakeSel = [];
       land = md === 11 ? parseLand(location.search) : null; landGuess = null;
       pair = md === 12 ? parsePair(location.search) : null; pairGuess = null;
-      copy = md === 13 ? parseCopy(location.search) : null; tuned = md === 13 ? parseTune(location.search) : null; tuneGuess = null;
+      copy = md === 13 || md === 14 ? parseCopy(location.search) : null; tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : null; tuneGuess = null; tipGuess = null;
       guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
       set(viewFor(location.search), true);
@@ -2056,6 +2168,7 @@
       land = null; landGuess = null; // rung 11 opens on the ray 1/6 over the view on show, not guessed
       pair = null; pairGuess = null; // rung 12 opens on the ray 1/7 over the view on show, not guessed
       copy = null; tuned = null; tuneGuess = null; // rung 13 opens on 3/7 & 4/7 with 1/3 tuned in, flown to below
+      tipGuess = null;               // rung 14 opens on 3/7 & 4/7 with 1/2 tuned in, over the view on show
       if (m === 6) armsOn = false;
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
@@ -2229,6 +2342,28 @@
         var X = md === 13 && copyTuning(copyNow(), tunedNow());
         if (!X || view.j || tuneGuess || X.choices.indexOf(n) < 0) return;
         tuneGuess = n; ladderChanged();
+      },
+      // Rung 14: pick a copy (a new history entry, URL md=14&mc=k.N[&mt=k.N]): fly to it and its tip; the guess clears.
+      tipCopyPick: function (m) {
+        m = copyState(m);
+        if (!m || md !== 14 || !tipTuning(m, tipNow())) return;
+        copy = m; tuned = tipNow(); tipGuess = null;
+        set(tipView(m, tuned), true, true);
+        ladderChanged();
+      },
+      // Rung 14: pick the even-bottom angle to tune in (a new history entry, URL mt=k.N); the guess clears.
+      tipPick: function (m) {
+        m = tipState(m);
+        if (!m || md !== 14 || !tipTuning(copyNow(), m)) return;
+        tuned = m; copy = copyNow(); tipGuess = null;
+        set(tipView(copy, m), true, true);
+        ladderChanged();
+      },
+      // Rung 14: guess the hops of c before it goes round, one of the choices offered: reveals it.
+      tipGuess: function (n) {
+        var X = md === 14 && tipTuning(copyNow(), tipNow());
+        if (!X || view.j || tipGuess || X.choices.indexOf(n) < 0) return;
+        tipGuess = n; ladderChanged();
       },
       // Rung 6 / 7: the learner's guess at the loop of the bulb on show; rung 8: at the pieces meeting at
       // its pinch (reveals the answer either way).
