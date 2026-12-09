@@ -670,6 +670,8 @@
         z = csub(z, st);
         if (Math.hypot(st[0], st[1]) < 1e-14 * Math.max(1, Math.hypot(z[0], z[1]))) break;
       }
+      // Past what 64-bit numbers can hold (f^n's slope overflows deep down a ray), stop: the ray so far is kept.
+      if (!isFinite(z[0]) || !isFinite(z[1])) break;
       pts.push(z);
     }
     return pts;
@@ -1254,9 +1256,11 @@
   // The arms at P on the circle of radius r, given the rays landing on P: rung 5's walk (countArms) finds where the
   // set crosses the circle; the rays' cuts split the circle into arcs (counter-clockwise, smallest cut first); each arc
   // holding a crossing is one arm, pointing the way of its crossings' mean. null if a ray never reaches inside.
-  // { point, r, cuts, walk: { n, angles }, arms: [{ from, to, hits, dir }], n, crossings }.
-  function armsAt(P, rays, r) {
-    var walk = countArms(P[0], P[1], r, ARM_SAMPLES, ARM_ITER), cuts = [], TAU = 2 * Math.PI, i;
+  // { point, r, cuts, walk: { n, angles }, arms: [{ from, to, hits, dir }], n, crossings }. walk: a walk already taken
+  // (rung 17 walks the Julia set: countPieces), else rung 5's walk of the Mandelbrot set.
+  function armsAt(P, rays, r, walk) {
+    walk = walk || countArms(P[0], P[1], r, ARM_SAMPLES, ARM_ITER);
+    var cuts = [], TAU = 2 * Math.PI, i;
     for (i = 0; i < rays.length; i++) { var a = rayCut(rays[i], P, r); if (a === null) return null; cuts.push(a); }
     cuts.sort(function (x, y) { return x - y; });
     var arcs = cuts.map(function (a, k) { return { from: a, to: k + 1 < cuts.length ? cuts[k + 1] : cuts[0] + TAU, hits: [] }; });
@@ -1308,22 +1312,55 @@
   function armsView(c, f) { var A = forkArms(c, f); return A ? ringView(A.point, A.r) : null; }
   function bigArmsView(f) { var A = bigArms(f); return A ? ringView(A.point, A.r) : null; }
 
+  // Rung 17 (the set and its Julia set): near a Misiurewicz point c (the copy's fork) the Mandelbrot set and the
+  // Julia set of that same c look alike (Tan Lei), around c in both. Open J_c, the Julia set of the fork's own c, on
+  // the same circle (radius 0.01 × the copy's size, the same zoom as rung 16) round z = c, and count its arms the
+  // same way: rung 8's walk (countPieces, the Julia distance) meets J_c where an arm or a hair crosses the circle,
+  // and the dynamic rays landing on z = c cut it into arcs, one arm each. Those rays have the very angles of the
+  // parameter rays landing on c (rung 15's tuned angles): a parameter ray of angle t lands on c exactly when the
+  // dynamic ray of angle t of J_c lands on z = c. Traced with rung 9's traceRay to JRAY_LEVELS levels (they close in
+  // on z = c fast: c is repelling, every loop hop pulls them in by its multiplier). J_c here is a dendrite (no inside),
+  // so all of it is the hairy edge.
+  var JRAY_LEVELS = 400;
+  var juliaArmsCache = {};
+  function juliaArms(c, f) {
+    c = copyState(c); f = forkState(f); if (!c || !f) return null;
+    var key = copyKey(c) + '|' + copyKey(f);
+    if (key in juliaArmsCache) return juliaArmsCache[key];
+    var X = forkTuning(c, f); if (!X) return (juliaArmsCache[key] = null);
+    var P = X.point, r = ARM_R * X.C.L.size;
+    var rays = X.Ts.map(function (T) { return traceRay(T.k, T.n, P, JRAY_LEVELS, RAY_S); });
+    var A = armsAt(P, rays, r, countPieces(P[0], P[1], P[0], P[1], r, ARM_SAMPLES, ARM_ITER));
+    if (!A) return (juliaArmsCache[key] = null);
+    A.X = X; A.rays = rays; A.c = P; A.choices = armChoices(X.count);
+    return (juliaArmsCache[key] = A);
+  }
+  // The Julia view: J_c with c the fork (kept exact in the URL), centred on z = c at rung 16's zoom (ringView), so
+  // the circle sits at the same place and size on screen in both pictures.
+  function juliaArmsView(c, f) {
+    var A = juliaArms(c, f); if (!A) return null;
+    var v = ringView(A.point, A.r);
+    return normalize({ x: v.x, y: v.y, z: v.z, j: 1, cx: A.c[0], cy: A.c[1] });
+  }
+  // Is this view the Julia set of that copy's fork (c exactly its point)?
+  function juliaArmsOpen(view, c, f) { var A = juliaArms(c, f); return !!(A && view.j && view.cx === A.c[0] && view.cy === A.c[1]); }
+
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
   // pair's view, not the whole set; a rung 7 link likewise opens on its bulb. Any view the URL names wins.
   function viewFor(search) {
     var v = parseState(search), md = parseLadder(search), f = md === 6 && parseFarey(search), m = md === 7 && parseBob(search);
-    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search), cp = md === 13 && parseCopy(search), tp = md === 14 && parseCopy(search), fk = md === 15 && parseCopy(search), am = md === 16 && parseCopy(search);
+    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search), cp = md === 13 && parseCopy(search), tp = md === 14 && parseCopy(search), fk = md === 15 && parseCopy(search), am = md === 16 && parseCopy(search), jt = md === 17 && parseCopy(search);
     if (v.j || !isHome(v)) return v;
-    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : pr ? pairView(pr) : cp ? tuneView(cp, parseTune(search) || TUNE_START) : tp ? tipView(tp, parseTip(search) || TIP_START) : fk ? forkView(fk, parseFork(search) || FORK_START) : am ? armsView(am, parseFork(search) || FORK_START) : v;
+    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : pr ? pairView(pr) : cp ? tuneView(cp, parseTune(search) || TUNE_START) : tp ? tipView(tp, parseTip(search) || TIP_START) : fk ? forkView(fk, parseFork(search) || FORK_START) : am ? armsView(am, parseFork(search) || FORK_START) : jt ? juliaArmsView(jt, parseFork(search) || FORK_START) : v;
   }
 
-  // The ladder's URL key: md=1..16 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
+  // The ladder's URL key: md=1..17 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
   // no leading zero (md=01, md=1x, md=10.0 close it).
-  var RUNGS = 16;
+  var RUNGS = 17;
   function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]\d?$/.test(md || '') && +md <= RUNGS ? +md : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair,
   // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb, rung 10's bulb, rung 11's angle, rung 12's angle,
-  // rung 13's copy and big-set angle, rung 14's copy and even-bottom angle, rung 15's and rung 16's copy and fork).
+  // rung 13's copy and big-set angle, rung 14's copy and even-bottom angle, rung 15's, 16's and 17's copy and fork).
   function ownQuery(view, md, farey, bob, jb, ray, wake, land, pair, copy, tuned) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
@@ -1339,8 +1376,8 @@
     if (ak) q += '&ma=' + ak;
     var pk = md === 12 && pairKey(pair);
     if (pk) q += '&mp=' + pk;
-    var ck = md >= 13 && md <= 16 && copyKey(copyState(copy)),
-      tk = md === 13 ? copyKey(tuneState(tuned)) : md === 14 ? copyKey(tipState(tuned)) : (md === 15 || md === 16) && copyKey(forkState(tuned));
+    var ck = md >= 13 && md <= 17 && copyKey(copyState(copy)),
+      tk = md === 13 ? copyKey(tuneState(tuned)) : md === 14 ? copyKey(tipState(tuned)) : md >= 15 && md <= 17 && copyKey(forkState(tuned));
     if (ck) q += '&mc=' + ck;
     if (tk) q += '&mt=' + tk;
     return q;
@@ -1489,6 +1526,7 @@
     TIP_LIST: TIP_LIST, TIP_START: TIP_START, TIP_DEPTH: TIP_DEPTH, tipState: tipState, parseTip: parseTip, headBlockAngle: headBlockAngle, tuneHead: tuneHead, orbitShape: orbitShape, tipTuning: tipTuning, tipChoices: tipChoices, tipView: tipView, copyFrame: copyFrame,
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
+    JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
     COPY_LIST: COPY_LIST, TUNE_LIST: TUNE_LIST, COPY_START: COPY_START, TUNE_START: TUNE_START, copyKey: copyKey, copyState: copyState, tuneState: tuneState,
     parseCopy: parseCopy, parseTune: parseTune, tuneBits: tuneBits, blockAngle: blockAngle, tune: tune, copyTuning: copyTuning, tuneChoices: tuneChoices, copyView: copyView, tuneView: tuneView
   };
@@ -1643,7 +1681,7 @@
     function pairNow() { return pair || PAIR_START; }
     // Rung 13: the copy picked (from the URL's mc; null = 3/7 & 4/7, not picked yet), the big-set angle tuned into it
     // (the URL's mt; null = 1/3) and the guess at the loop where the tuned ray lands (null until guessed).
-    var copy = md >= 13 && md <= 16 ? parseCopy(location.search) : null, tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md === 15 || md === 16 ? parseFork(location.search) : null, tuneGuess = null;
+    var copy = md >= 13 && md <= 17 ? parseCopy(location.search) : null, tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md >= 15 && md <= 17 ? parseFork(location.search) : null, tuneGuess = null;
     function copyNow() { return copy || COPY_START; }
     function tunedNow() { return tuned || TUNE_START; }
     // Rung 14: the same copy (mc) and, in tuned, the even-bottom angle (the URL's mt; null = 1/2), the guess at the
@@ -1656,6 +1694,8 @@
     function forkNow() { return forkState(tuned) || FORK_START; }
     // Rung 16: the same copy (mc) and fork (mt), the guess at how many arms meet at the copy's fork (null until guessed).
     var armsGuess = null;
+    // Rung 17: the guess at the arms of the Julia set at z = c (the copy's fork); null until guessed.
+    var twinGuess = null;
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
     function centre() { return { re: view.x, im: view.y }; }
     // The first point a rung follows: the centre cross. Rung 4 over the whole Mandelbrot set starts on
@@ -1750,6 +1790,14 @@
         var near16 = A16 && G16 ? Math.hypot(view.x - A16.point[0], view.y - A16.point[1]) <= Math.hypot(view.x - G16.point[0], view.y - G16.point[1]) : true;
         L.arms = { j: j, c: cm16, f: fm16, A: A16, big: G16, side: near16 ? 'copy' : 'big', picked: !!copy, forkPicked: !!tuned,
           guess: armsGuess, right: !!A16 && armsGuess === A16.n };
+      }
+      if (md === 17) {
+        // The Julia set of the copy's fork (c = the fork's point), its arms round z = c counted the rung 16 way (rung 8's
+        // Julia walk, cut by the dynamic rays at the tuned angles), rung 16's count of the Mandelbrot set's fork beside it,
+        // and which picture is on show: J_c of this very c ('julia'), the Mandelbrot set ('mandel'), or another Julia set.
+        var cm17 = copyNow(), fm17 = forkNow(), J17 = juliaArms(cm17, fm17), A17 = forkArms(cm17, fm17), open17 = juliaArmsOpen(view, cm17, fm17);
+        L.twin = { j: j, c: cm17, f: fm17, J: J17, A: A17, side: open17 ? 'julia' : j ? 'other' : 'mandel', picked: !!copy, forkPicked: !!tuned,
+          guess: twinGuess, right: !!J17 && twinGuess === J17.n };
       }
       if (md === 3) {
         // The picked point's band: the hop it passes |z| = 2 at, within the picture's own maxIter.
@@ -2151,52 +2199,59 @@
             octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
           });
         }
-      } else if (md === 16) {
-        var AM = L.arms;
-        if (!AM.j && AM.A) {
-          // Rung 16: round the copy's fork and the big set's junction (whichever is on screen), the circle the walk takes
-          // (dashed amber) and the fork's rays coming in (thin amber) to its point (white dot), "?" until guessed; then
-          // every crossing of the walk (small light dots), the rays' cuts (amber ticks) and each arm numbered 1, 2, …
-          // counter-clockwise (rung 5's numberArms), with the count beside the point.
-          var cw16 = over.width, ch16 = over.height;
-          var ring16 = function (A, shown) {
-            var c = px(A.point[0], A.point[1]), R = A.r / u;
-            if (c[0] < -R || c[0] > cw16 + R || c[1] < -R || c[1] > ch16 + R || R < 8 * dpr) return;
-            A.rays.forEach(function (ry) {
-              // Only the ray's last stretch in from just off screen (far-out points would be ~1e11 px away at this zoom).
-              var far = 4 * Math.max(cw16, ch16) * u, s0 = 0;
-              for (var n0 = ry.length - 1; n0 >= 0; n0--) if (Math.hypot(ry[n0][0] - A.point[0], ry[n0][1] - A.point[1]) > far) { s0 = n0; break; }
-              octx.beginPath();
-              ry.slice(s0).forEach(function (z, n) { var q = px(z[0], z[1]); if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
-              octx.lineTo(c[0], c[1]);
-              octx.strokeStyle = 'rgba(11,11,16,.8)'; octx.lineWidth = 4.5 * dpr; octx.stroke();
-              octx.strokeStyle = '#f5a623'; octx.lineWidth = 1.5 * dpr; octx.stroke();
+      } else if (md === 16 || md === 17) {
+        // Rung 16: round the copy's fork and the big set's junction (whichever is on screen), the circle the walk takes
+        // (dashed amber) and the fork's rays coming in (thin amber) to its point (white dot), "?" until guessed; then
+        // every crossing of the walk (small light dots), the rays' cuts (amber ticks) and each arm numbered 1, 2, …
+        // counter-clockwise (rung 5's numberArms), with the count beside the point. Rung 17 draws the same round z = c
+        // in the Julia set (its dynamic rays), and round c in the Mandelbrot set (rung 16's parameter rays).
+        var cw16 = over.width, ch16 = over.height;
+        var ring16 = function (A, shown) {
+          var c = px(A.point[0], A.point[1]), R = A.r / u;
+          if (c[0] < -R || c[0] > cw16 + R || c[1] < -R || c[1] > ch16 + R || R < 8 * dpr) return;
+          A.rays.forEach(function (ry) {
+            // Only the ray's last stretch in from just off screen (far-out points would be ~1e11 px away at this zoom).
+            var far = 4 * Math.max(cw16, ch16) * u, s0 = 0;
+            for (var n0 = ry.length - 1; n0 >= 0; n0--) if (Math.hypot(ry[n0][0] - A.point[0], ry[n0][1] - A.point[1]) > far) { s0 = n0; break; }
+            octx.beginPath();
+            ry.slice(s0).forEach(function (z, n) { var q = px(z[0], z[1]); if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+            octx.lineTo(c[0], c[1]);
+            octx.strokeStyle = 'rgba(11,11,16,.8)'; octx.lineWidth = 4.5 * dpr; octx.stroke();
+            octx.strokeStyle = '#f5a623'; octx.lineWidth = 1.5 * dpr; octx.stroke();
+          });
+          octx.beginPath(); octx.arc(c[0], c[1], R, 0, 2 * Math.PI);
+          octx.setLineDash([5 * dpr, 5 * dpr]); octx.strokeStyle = '#f5a623'; octx.lineWidth = 2 * dpr; octx.stroke(); octx.setLineDash([]);
+          octx.textAlign = 'center'; octx.textBaseline = 'middle';
+          if (shown) {
+            // Screen y points down: a complex-plane angle a sits at (cos a, −sin a).
+            A.walk.angles.forEach(function (a) {
+              octx.beginPath(); octx.arc(c[0] + R * Math.cos(a), c[1] - R * Math.sin(a), 3.5 * dpr, 0, 2 * Math.PI);
+              octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 1.5 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
             });
-            octx.beginPath(); octx.arc(c[0], c[1], R, 0, 2 * Math.PI);
-            octx.setLineDash([5 * dpr, 5 * dpr]); octx.strokeStyle = '#f5a623'; octx.lineWidth = 2 * dpr; octx.stroke(); octx.setLineDash([]);
+            A.cuts.forEach(function (a) {
+              var ex = Math.cos(a), ey = -Math.sin(a);
+              octx.beginPath(); octx.moveTo(c[0] + ex * (R - 9 * dpr), c[1] + ey * (R - 9 * dpr)); octx.lineTo(c[0] + ex * (R + 9 * dpr), c[1] + ey * (R + 9 * dpr));
+              octx.strokeStyle = '#0b0b10'; octx.lineWidth = 5 * dpr; octx.stroke();
+              octx.strokeStyle = '#f5a623'; octx.lineWidth = 3 * dpr; octx.stroke();
+            });
+            numberArms({ angles: A.arms.map(function (m) { return m.dir; }) }, c, R);
             octx.textAlign = 'center'; octx.textBaseline = 'middle';
-            if (shown) {
-              // Screen y points down: a complex-plane angle a sits at (cos a, −sin a).
-              A.walk.angles.forEach(function (a) {
-                octx.beginPath(); octx.arc(c[0] + R * Math.cos(a), c[1] - R * Math.sin(a), 3.5 * dpr, 0, 2 * Math.PI);
-                octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 1.5 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
-              });
-              A.cuts.forEach(function (a) {
-                var ex = Math.cos(a), ey = -Math.sin(a);
-                octx.beginPath(); octx.moveTo(c[0] + ex * (R - 9 * dpr), c[1] + ey * (R - 9 * dpr)); octx.lineTo(c[0] + ex * (R + 9 * dpr), c[1] + ey * (R + 9 * dpr));
-                octx.strokeStyle = '#0b0b10'; octx.lineWidth = 5 * dpr; octx.stroke();
-                octx.strokeStyle = '#f5a623'; octx.lineWidth = 3 * dpr; octx.stroke();
-              });
-              numberArms({ angles: A.arms.map(function (m) { return m.dir; }) }, c, R);
-              octx.textAlign = 'center'; octx.textBaseline = 'middle';
-              label(A.n + ' ✶', c[0], c[1] + 20 * dpr, '#ffd27a');
-            } else label('? ✶', c[0], c[1] + 20 * dpr, '#f2f0ea');
-            octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
-            octx.beginPath(); octx.arc(c[0], c[1], 5 * dpr, 0, 2 * Math.PI);
-            octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
-          };
-          ring16(AM.A, !!AM.guess);
-          if (AM.big) ring16(AM.big, !!AM.guess);
+            label(A.n + ' ✶', c[0], c[1] + 20 * dpr, '#ffd27a');
+          } else label('? ✶', c[0], c[1] + 20 * dpr, '#f2f0ea');
+          octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
+          octx.beginPath(); octx.arc(c[0], c[1], 5 * dpr, 0, 2 * Math.PI);
+          octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
+        };
+        if (md === 16) {
+          var AM = L.arms;
+          if (!AM.j && AM.A) {
+            ring16(AM.A, !!AM.guess);
+            if (AM.big) ring16(AM.big, !!AM.guess);
+          }
+        } else {
+          var TW = L.twin;
+          if (TW.side === 'julia' && TW.J) ring16(TW.J, !!TW.guess);
+          else if (TW.side === 'mandel' && TW.A) ring16(TW.A, !!TW.guess);
         }
       } else if (md === 4) {
         // The way in (faint), then the loop it settles into: amber dots joined round, numbered by hop order.
@@ -2387,7 +2442,7 @@
       wake = md === 10 ? parseWake(location.search) : null; wakeSel = [];
       land = md === 11 ? parseLand(location.search) : null; landGuess = null;
       pair = md === 12 ? parsePair(location.search) : null; pairGuess = null;
-      copy = md >= 13 && md <= 16 ? parseCopy(location.search) : null; tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md === 15 || md === 16 ? parseFork(location.search) : null; tuneGuess = null; tipGuess = null; forkGuess = null; armsGuess = null;
+      copy = md >= 13 && md <= 17 ? parseCopy(location.search) : null; tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md >= 15 && md <= 17 ? parseFork(location.search) : null; tuneGuess = null; tipGuess = null; forkGuess = null; armsGuess = null; twinGuess = null;
       guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
       set(viewFor(location.search), true);
@@ -2416,8 +2471,10 @@
       tipGuess = null;               // rung 14 opens on 3/7 & 4/7 with 1/2 tuned in, over the view on show
       forkGuess = null;              // rung 15 opens on 3/7 & 4/7 with the 1/3 bulb's fork, over the view on show
       armsGuess = null;              // rung 16 too, flown down to the copy's fork (below), not guessed
+      twinGuess = null;              // rung 17 opens the Julia set at 3/7 & 4/7's 1/3 fork, zoomed on z = c, not guessed
       if (m === 6) armsOn = false;
       if (m === 16) { set(armsView(COPY_START, FORK_START), true, true); ladderChanged(); return; }
+      if (m === 17) { set(juliaArmsView(COPY_START, FORK_START), true, true); ladderChanged(); return; }
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
       ladderChanged();
@@ -2662,6 +2719,36 @@
         var A = md === 16 && forkArms(copyNow(), forkNow());
         if (!A || view.j || armsGuess || A.choices.indexOf(n) < 0) return;
         armsGuess = n; ladderChanged();
+      },
+      // Rung 17: pick a copy (a new history entry, URL md=17&mc=k.N[&mt=1.q] + the Julia view): open the Julia set of
+      // its fork, zoomed on z = c; the guess clears.
+      twinCopyPick: function (m) {
+        m = copyState(m);
+        if (!m || md !== 17 || !juliaArms(m, forkNow())) return;
+        copy = m; tuned = forkNow(); twinGuess = null;
+        set(juliaArmsView(m, tuned), true, true);
+        ladderChanged();
+      },
+      // Rung 17: pick the fork (a bulb's junction, URL mt=1.q): the Julia set of the copy's twin of it; the guess clears.
+      twinForkPick: function (m) {
+        m = forkState(m);
+        if (!m || md !== 17 || !juliaArms(copyNow(), m)) return;
+        tuned = m; copy = copyNow(); twinGuess = null;
+        set(juliaArmsView(copy, m), true, true);
+        ladderChanged();
+      },
+      // Rung 17: fly between the Julia set round z = c ('julia') and the Mandelbrot set round c ('mandel', rung 16's
+      // view), same circle, same zoom; the guess is kept.
+      twinSide: function (side) {
+        if (md !== 17 || (side !== 'julia' && side !== 'mandel')) return;
+        var v = side === 'julia' ? juliaArmsView(copyNow(), forkNow()) : armsView(copyNow(), forkNow());
+        if (v) { set(v, true, true); ladderChanged(); }
+      },
+      // Rung 17: guess how many arms the Julia set has at z = c, one of the choices offered: numbers them.
+      twinGuess: function (n) {
+        var J = md === 17 && juliaArms(copyNow(), forkNow());
+        if (!J || twinGuess || J.choices.indexOf(n) < 0) return;
+        twinGuess = n; ladderChanged();
       },
       // Rung 6 / 7: the learner's guess at the loop of the bulb on show; rung 8: at the pieces meeting at
       // its pinch (reveals the answer either way).
