@@ -2429,22 +2429,87 @@
     return { ids: ['out', 'stays', 'in'], right: Math.abs(d) <= 0.05 ? 'stays' : d > 0 ? 'out' : 'in', move: d };
   }
 
+  // Rung 29 (where the series leaves, predicted): rung 26 showed the solved equation's miss stays within what it drops,
+  // δ = h₂η² + h₃η³ + Hu² + Ku³ (u = λη; H = ½E − a₃ + a₂²/2, K = ⅙F − (a₄ − a₂a₃ + a₂³/3)), but |δ| on a circle is 2–4×
+  // the miss there. Why: a gap is not one cut, it is a ray's cut on r / |ρ| (turned by arg ρ) against its partner's cut on
+  // r. δ is a log-correction of ε (a turn and a stretch); what moves the gap is how much δ differs between the two
+  // circles, and δ grows like u², so on the 1/4 forks (|ρ| = 1.2) most of it is the same on both and cancels. So, from
+  // J_c alone (the first Julia ray, its points mapped through λ, no Mandelbrot ray traced): the predicted miss on circle r
+  // is |δ(r) − δ(r / |ρ|)| over the solved gap there (rung 22's equation solved: also J_c through λ), δ read at the ray
+  // point whose |λη| is nearest each circle; the predicted reach is where that crosses 5% (rung 24's reachOf). Set
+  // against the fine ruler's measured reach (rung 28's wiggleFine(…).fine.solved).
+  // Measured on all 12 copy × fork: it says "holds" on all eight 1/2 and 1/3 forks, and they do (predicted worst
+  // 2.1–2.4% on the 1/2 forks, measured 2.3–3.1%; 3.4–4.5% on the 1/3 forks, measured 1.1–2.9%). On the 1/4 forks it
+  // says the equation leaves at 0.62–0.82 of the copy; measured 0.60–0.79 (1/9 · 8/63's holds): the right band, but per
+  // copy only 3/7 · 4/7's is within 0.1 (0.80 against 0.70); 1/5 · 4/15's 0.62 against 0.79, 7/15 · 8/15's 0.82
+  // against 0.60, 1/9 · 8/63's 0.75 against the whole copy. A size has no sign: the measured miss swings through zero
+  // between 0.3 and 0.5 of the copy (+2.8% → −3.2% on 7/15 · 8/15), so where it crosses 5% hangs on which way the
+  // dropped terms push the worst ray, and the prediction only knows how far.
+  var leaveCache = {};
+  // The dropped terms δ at every point of Julia ray ry (index 0, the tip, left out): [{ u: |λη|, d: δ }].
+  function dropAlong(V, ry) {
+    var T = V.T, S = V.S, P = V.point, J = S.J, lam = S.lam, co = T.co, out = [];
+    var add = function (a, b) { return [a[0] + b[0], a[1] + b[1]]; }, sc = function (a, k) { return [a[0] * k, a[1] * k]; };
+    ry.forEach(function (z, j) {
+      if (!j) return;
+      var eta = [z[0] - P[0], z[1] - P[1]], u = cmul(lam, eta), B = rayBendAt(P, z, j / RAY_S, J.L, J.W);
+      if (![B.E[0], B.E[1], B.F[0], B.F[1]].every(isFinite)) return;
+      var u2 = cmul(u, u), n2 = cmul(eta, eta), H = add(sc(B.E, 0.5), co.ha), K = add(sc(B.F, 1 / 6), sc(co.k3, -1));
+      out.push({ u: Math.hypot(u[0], u[1]), d: add(add(cmul(co.h2, n2), cmul(co.h3, cmul(n2, eta))), add(cmul(H, u2), cmul(K, cmul(u2, u)))) });
+    });
+    return out;
+  }
+  // δ at the point of a dropAlong list whose |λη| is nearest r (log distance; the first of equals).
+  function dropAt(list, r) {
+    var best = null;
+    list.forEach(function (p) { var d = Math.abs(Math.log(p.u / r)); if (!best || d < best.k) best = { k: d, d: p.d }; });
+    return best ? best.d : null;
+  }
+  function wiggleLeave(c, f) {
+    c = copyState(c); f = forkState(f); if (!c || !f) return null;
+    var key = copyKey(c) + '|' + copyKey(f);
+    if (key in leaveCache) return leaveCache[key];
+    var F = wiggleFine(c, f); if (!F) return (leaveCache[key] = null);
+    var V = F.V, R = F.R, drops = dropAlong(V, R.jrays[0]);
+    var circles = F.circles.map(function (C, i) {
+      var dO = dropAt(drops, C.r), dI = dropAt(drops, C.r / R.size), dd = dO && dI ? Math.hypot(dO[0] - dI[0], dO[1] - dI[1]) : null;
+      return { i: i, s: C.s, r: C.r, past: C.past, solved: C.solved, fgap: C.fgap, mcuts: C.mcuts, mcuts2: C.mcuts2,
+        dOut: dO ? Math.hypot(dO[0], dO[1]) : null, dIn: dI ? Math.hypot(dI[0], dI[1]) : null, dd: dd,
+        pred: dd !== null && C.solved ? dd / C.solved : null, meas: C.fsolved === null ? null : Math.abs(C.fsolved - 1), q: C.fsolved };
+    });
+    var sizes = circles.map(function (C) { return C.s; }), worstOf = function (k) { return Math.max.apply(null, circles.map(function (C) { return C[k] === null ? Infinity : C[k]; })); };
+    var predicted = reachOf(circles.map(function (C) { return C.pred === null ? null : 1 + C.pred; }), sizes), measured = F.fine.solved;
+    var L = { c: c, f: f, F: F, V: V, T: F.T, S: F.S, R: R, X: F.X, point: F.point, drops: drops, circles: circles, predicted: predicted, measured: measured,
+      off: reachNum(measured) - reachNum(predicted), worst: { pred: worstOf('pred'), meas: worstOf('meas') },
+      // |δ(r)| over the solved gap, what rung 26 set the miss against: the same circle's single-circle size, 2–4× too big.
+      naive: reachOf(circles.map(function (C) { return C.dOut === null || !C.solved ? null : 1 + C.dOut / C.solved; }), sizes) };
+    L.choices = leaveChoices(predicted, measured);
+    return (leaveCache[key] = L);
+  }
+  // The guess: "from J_c alone, the dropped terms say the solved equation leaves 5% at X of the copy (or holds): on the
+  // fine ruler it…" leaves further out (by more than 0.1 of the copy, or holds where predicted to leave), within 0.1 of
+  // it (or both hold), nearer in (by more than 0.1). Right: the measured reach against the predicted one.
+  function leaveChoices(predicted, measured) {
+    var d = reachNum(measured) - reachNum(predicted);
+    return { ids: ['further', 'close', 'nearer'], right: Math.abs(d) <= 0.1 ? 'close' : d > 0 ? 'further' : 'nearer', off: d };
+  }
+
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
   // pair's view, not the whole set; a rung 7 link likewise opens on its bulb. Any view the URL names wins.
   function viewFor(search) {
     var v = parseState(search), md = parseLadder(search), f = md === 6 && parseFarey(search), m = md === 7 && parseBob(search);
-    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search), cp = md === 13 && parseCopy(search), tp = md === 14 && parseCopy(search), fk = md === 15 && parseCopy(search), am = md === 16 && parseCopy(search), jt = md === 17 && parseCopy(search), ts = md === 18 && parseCopy(search), wg = md === 19 && parseCopy(search), rt = md >= 20 && md <= 23 && parseCopy(search), rc = md >= 24 && md <= 28 && parseCopy(search);
+    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search), cp = md === 13 && parseCopy(search), tp = md === 14 && parseCopy(search), fk = md === 15 && parseCopy(search), am = md === 16 && parseCopy(search), jt = md === 17 && parseCopy(search), ts = md === 18 && parseCopy(search), wg = md === 19 && parseCopy(search), rt = md >= 20 && md <= 23 && parseCopy(search), rc = md >= 24 && md <= 29 && parseCopy(search);
     if (v.j || !isHome(v)) return v;
     return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : pr ? pairView(pr) : cp ? tuneView(cp, parseTune(search) || TUNE_START) : tp ? tipView(tp, parseTip(search) || TIP_START) : fk ? forkView(fk, parseFork(search) || FORK_START) : am ? armsView(am, parseFork(search) || FORK_START) : jt ? juliaArmsView(jt, parseFork(search) || FORK_START) : ts ? turnView(ts, parseFork(search) || FORK_START, 0, 'mandel') : wg ? wiggleView(wg, parseFork(search) || FORK_START, 0, 'mandel') : rt ? rateView(rt, parseFork(search) || FORK_START, 0) : rc ? reachView(rc, parseFork(search) || FORK_START, REACH_START) : v;
   }
 
-  // The ladder's URL key: md=1..28 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
+  // The ladder's URL key: md=1..29 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
   // no leading zero (md=01, md=1x, md=10.0 close it).
-  var RUNGS = 28;
+  var RUNGS = 29;
   function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]\d?$/.test(md || '') && +md <= RUNGS ? +md : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair,
   // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb, rung 10's bulb, rung 11's angle, rung 12's angle,
-  // rung 13's copy and big-set angle, rung 14's copy and even-bottom angle, rung 15's, 16's, 17's, 18's, 19's, 20's, 21's, 22's, 23's, 24's, 25's, 26's, 27's and 28's copy and fork).
+  // rung 13's copy and big-set angle, rung 14's copy and even-bottom angle, rung 15's, 16's, 17's, 18's, 19's, 20's, 21's, 22's, 23's, 24's, 25's, 26's, 27's, 28's and 29's copy and fork).
   function ownQuery(view, md, farey, bob, jb, ray, wake, land, pair, copy, tuned) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
@@ -2460,8 +2525,8 @@
     if (ak) q += '&ma=' + ak;
     var pk = md === 12 && pairKey(pair);
     if (pk) q += '&mp=' + pk;
-    var ck = md >= 13 && md <= 28 && copyKey(copyState(copy)),
-      tk = md === 13 ? copyKey(tuneState(tuned)) : md === 14 ? copyKey(tipState(tuned)) : md >= 15 && md <= 28 && copyKey(forkState(tuned));
+    var ck = md >= 13 && md <= 29 && copyKey(copyState(copy)),
+      tk = md === 13 ? copyKey(tuneState(tuned)) : md === 14 ? copyKey(tipState(tuned)) : md >= 15 && md <= 29 && copyKey(forkState(tuned));
     if (ck) q += '&mc=' + ck;
     if (tk) q += '&mt=' + tk;
     return q;
@@ -2611,7 +2676,7 @@
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,
     COPY_LIST: COPY_LIST, TUNE_LIST: TUNE_LIST, COPY_START: COPY_START, TUNE_START: TUNE_START, copyKey: copyKey, copyState: copyState, tuneState: tuneState,
@@ -2768,7 +2833,7 @@
     function pairNow() { return pair || PAIR_START; }
     // Rung 13: the copy picked (from the URL's mc; null = 3/7 & 4/7, not picked yet), the big-set angle tuned into it
     // (the URL's mt; null = 1/3) and the guess at the loop where the tuned ray lands (null until guessed).
-    var copy = md >= 13 && md <= 28 ? parseCopy(location.search) : null, tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md >= 15 && md <= 28 ? parseFork(location.search) : null, tuneGuess = null;
+    var copy = md >= 13 && md <= 29 ? parseCopy(location.search) : null, tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md >= 15 && md <= 29 ? parseFork(location.search) : null, tuneGuess = null;
     function copyNow() { return copy || COPY_START; }
     function tunedNow() { return tuned || TUNE_START; }
     // Rung 14: the same copy (mc) and, in tuned, the even-bottom angle (the URL's mt; null = 1/2), the guess at the
@@ -2812,9 +2877,12 @@
     // Rung 28: the guess at whether the fine ruler moves the solved equation's reach by more than 0.05 (a fineChoices id),
     // and the copy × fork being worked out off the click (rung 27's lines take seconds: a skeleton shows meanwhile).
     var fineGuess = null, fineTimer = 0;
+    // Rung 29: the guess at where the solved equation leaves 5% against the dropped terms' prediction (a leaveChoices id);
+    // the copy × fork is worked out off the click as rung 28's (it reads rung 28's fine ruler).
+    var leaveGuess = null;
     function fineLater(c, f) {
       if (fineTimer) return;
-      fineTimer = setTimeout(function () { fineTimer = 0; wiggleFine(c, f); if (md === 28) ladderChanged(); }, 30);
+      fineTimer = setTimeout(function () { fineTimer = 0; wiggleFine(c, f); if (md === 28 || md === 29) ladderChanged(); }, 30);
     }
     // The turn the renderer paints this view through, about the point P: rung 18's λ (J_c through λ), rung 19's
     // k · arg ρ (zoom ρ^k, turned so it sits where the picture before it sat), else null.
@@ -2971,6 +3039,14 @@
         L.wthird = { j: j, c: cm25, f: fm25, X: T25, T: T25, S: T25 ? T25.S : null, R: T25 ? T25.R : null, d: d25, circle: T25 && d25 >= 0 ? T25.circles[d25] : null,
           picked: !!copy, forkPicked: !!tuned, guess: thirdGuess, ids: ['nearer', 'same', 'further'] };
         L.wthird.right = T25 && thirdGuess !== null ? thirdGuess === T25.choices.right : false;
+      }
+      if (md === 29) {
+        // From J_c alone, the dropped terms' prediction of where the solved equation leaves 5%, against the fine ruler; null while worked out.
+        var cm29 = copyNow(), fm29 = forkNow(), ok29 = fineReady(cm29, fm29), L29 = ok29 ? wiggleLeave(cm29, fm29) : null, d29 = L29 ? reachCircle(view, cm29, fm29) : -1;
+        if (!ok29) fineLater(cm29, fm29);
+        L.wleave = { j: j, c: cm29, f: fm29, L: L29, F: L29 ? L29.F : null, pending: !ok29, T: L29 ? L29.T : null, S: L29 ? L29.S : null, R: L29 ? L29.R : null, d: d29, circle: L29 && d29 >= 0 ? L29.circles[d29] : null,
+          picked: !!copy, forkPicked: !!tuned, guess: leaveGuess, ids: ['further', 'close', 'nearer'] };
+        L.wleave.right = L29 && leaveGuess !== null ? leaveGuess === L29.choices.right : false;
       }
       if (md === 28) {
         // The coarse ruler (rung 20's measured rays) against the fine one, every order re-read; null while it is worked out.
@@ -3531,11 +3607,11 @@
           octx.beginPath(); octx.arc(c19[0], c19[1], 5 * dpr, 0, 2 * Math.PI);
           octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
         }
-      } else if (md >= 20 && md <= 28) {
+      } else if (md >= 20 && md <= 29) {
         // Rung 20: round the copy's fork, the decade's circle r (dashed amber) and the circle |ρ| times smaller (dashed
         // white), the Mandelbrot set's rays (amber). Once guessed, the cuts on the big circle: amber where the rays cut
         // r, white where they cut r / |ρ|, turned by arg ρ: the gap between them is the wiggle at this size.
-        var RT = md === 28 ? L.wfine : md === 27 ? L.wwhole : md === 26 ? L.wpast : md === 25 ? L.wthird : md === 24 ? L.wreach : md === 23 ? L.wsecond : md === 22 ? L.wstart : md === 21 ? L.wlog : L.rate, R20 = RT.R;  // rungs 21..23 draw rung 20's circles, its ticks shown at once; rungs 24, 25 rung 24's circles
+        var RT = md === 29 ? L.wleave : md === 28 ? L.wfine : md === 27 ? L.wwhole : md === 26 ? L.wpast : md === 25 ? L.wthird : md === 24 ? L.wreach : md === 23 ? L.wsecond : md === 22 ? L.wstart : md === 21 ? L.wlog : L.rate, R20 = RT.R;  // rungs 21..23 draw rung 20's circles, its ticks shown at once; rungs 24, 25 rung 24's circles
         if (R20 && RT.d >= 0) {
           var D20 = md >= 24 ? RT.circle : R20.decades[RT.d], P20 = R20.point, c20 = px(P20[0], P20[1]), R20o = D20.r / u, R20i = R20o / R20.size, far20 = 4 * Math.max(over.width, over.height) * u;
           R20.mrays.forEach(function (ry) {
@@ -3550,7 +3626,7 @@
           // Rung 22, once guessed: the predicted rays (J_c through λ, bent and drifted: dashed white) over the measured ones.
           // Rung 23, once guessed: rung 22's first order (dotted grey) and the second order (dashed white). Rung 25: the
           // second order (dotted grey) and the third order (dashed white).
-          var pred20 = RT.guess === null ? [] : md === 22 ? [[RT.G.rays.bend, [6, 4], '#f2f0ea']] : md === 28 ? [[RT.F.rays, [6, 4], '#f2f0ea']] : md === 27 ? [[RT.T.rays.solved, [2, 4], '#9a97a3'], [RT.W.rays.whole, [6, 4], '#f2f0ea']] : md === 26 ? [[RT.T.rays.cross3, [2, 4], '#9a97a3'], [RT.T.rays.solved, [6, 4], '#f2f0ea']] : md === 25 ? [[RT.S.rays.cross, [2, 4], '#9a97a3'], [RT.T.rays.cross3, [6, 4], '#f2f0ea']] : md >= 23 ? [[RT.S.rays.first, [2, 4], '#9a97a3'], [RT.S.rays.cross, [6, 4], '#f2f0ea']] : [];
+          var pred20 = RT.guess === null ? [] : md === 22 ? [[RT.G.rays.bend, [6, 4], '#f2f0ea']] : md === 29 ? [[RT.T.rays.solved, [2, 4], '#9a97a3'], [RT.F.rays, [6, 4], '#f2f0ea']] : md === 28 ? [[RT.F.rays, [6, 4], '#f2f0ea']] : md === 27 ? [[RT.T.rays.solved, [2, 4], '#9a97a3'], [RT.W.rays.whole, [6, 4], '#f2f0ea']] : md === 26 ? [[RT.T.rays.cross3, [2, 4], '#9a97a3'], [RT.T.rays.solved, [6, 4], '#f2f0ea']] : md === 25 ? [[RT.S.rays.cross, [2, 4], '#9a97a3'], [RT.T.rays.cross3, [6, 4], '#f2f0ea']] : md >= 23 ? [[RT.S.rays.first, [2, 4], '#9a97a3'], [RT.S.rays.cross, [6, 4], '#f2f0ea']] : [];
           pred20.forEach(function (pr) { pr[0].forEach(function (ry) {
             var s0 = 0;
             for (var n0 = ry.length - 1; n0 >= 0; n0--) if (Math.hypot(ry[n0][0] - P20[0], ry[n0][1] - P20[1]) > far20) { s0 = n0; break; }
@@ -3767,7 +3843,7 @@
       wake = md === 10 ? parseWake(location.search) : null; wakeSel = [];
       land = md === 11 ? parseLand(location.search) : null; landGuess = null;
       pair = md === 12 ? parsePair(location.search) : null; pairGuess = null;
-      copy = md >= 13 && md <= 28 ? parseCopy(location.search) : null; tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md >= 15 && md <= 28 ? parseFork(location.search) : null; tuneGuess = null; tipGuess = null; forkGuess = null; armsGuess = null; twinGuess = null; turnGuess = null; wiggleGuess = null; rateGuess = null; logGuess = null; startGuess = null; secondGuess = null; reachGuess = null; thirdGuess = null; pastGuess = null; wholeGuess = null; fineGuess = null;
+      copy = md >= 13 && md <= 29 ? parseCopy(location.search) : null; tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md >= 15 && md <= 29 ? parseFork(location.search) : null; tuneGuess = null; tipGuess = null; forkGuess = null; armsGuess = null; twinGuess = null; turnGuess = null; wiggleGuess = null; rateGuess = null; logGuess = null; startGuess = null; secondGuess = null; reachGuess = null; thirdGuess = null; pastGuess = null; wholeGuess = null; fineGuess = null;
       guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
       set(viewFor(location.search), true);
@@ -3808,13 +3884,14 @@
       pastGuess = null;              // rung 26 too, past the edge not guessed
       wholeGuess = null;             // rung 27 too, the whole equation not guessed
       fineGuess = null;              // rung 28 too, the fine ruler not guessed
+      leaveGuess = null;             // rung 29 too, where the series leaves not guessed
       if (m === 6) armsOn = false;
       if (m === 16) { set(armsView(COPY_START, FORK_START), true, true); ladderChanged(); return; }
       if (m === 17) { set(juliaArmsView(COPY_START, FORK_START), true, true); ladderChanged(); return; }
       if (m === 18) { shotView = null; set(turnView(COPY_START, FORK_START, 0, 'mandel'), true, true); ladderChanged(); return; }
       if (m === 19) { shotView = null; set(wiggleView(COPY_START, FORK_START, 0, 'mandel'), true, true); ladderChanged(); return; }
       if (m >= 20 && m <= 23) { shotView = null; set(rateView(COPY_START, FORK_START, 0), true, true); ladderChanged(); return; }
-      if (m >= 24 && m <= 28) { shotView = null; set(reachView(COPY_START, FORK_START, REACH_START), true, true); ladderChanged(); return; }
+      if (m >= 24 && m <= 29) { shotView = null; set(reachView(COPY_START, FORK_START, REACH_START), true, true); ladderChanged(); return; }
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
       ladderChanged();
@@ -4209,20 +4286,20 @@
       // copy; the guess clears (it is about this copy × fork's numbers). reachFly: circle i of REACH_LIST.
       reachCopyPick: function (m) {
         m = copyState(m);
-        if (!m || (md < 24 || md > 28) || !wiggleReach(m, forkNow())) return;
-        copy = m; tuned = forkNow(); reachGuess = null; thirdGuess = null; pastGuess = null; wholeGuess = null; fineGuess = null; shotView = null;
+        if (!m || (md < 24 || md > 29) || !wiggleReach(m, forkNow())) return;
+        copy = m; tuned = forkNow(); reachGuess = null; thirdGuess = null; pastGuess = null; wholeGuess = null; fineGuess = null; leaveGuess = null; shotView = null;
         set(reachView(m, tuned, REACH_START), true, true);
         ladderChanged();
       },
       reachForkPick: function (m) {
         m = forkState(m);
-        if (!m || (md < 24 || md > 28) || !wiggleReach(copyNow(), m)) return;
-        tuned = m; copy = copyNow(); reachGuess = null; thirdGuess = null; pastGuess = null; wholeGuess = null; fineGuess = null; shotView = null;
+        if (!m || (md < 24 || md > 29) || !wiggleReach(copyNow(), m)) return;
+        tuned = m; copy = copyNow(); reachGuess = null; thirdGuess = null; pastGuess = null; wholeGuess = null; fineGuess = null; leaveGuess = null; shotView = null;
         set(reachView(copy, m, REACH_START), true, true);
         ladderChanged();
       },
       reachFly: function (i) {
-        if (md < 24 || md > 28) return;
+        if (md < 24 || md > 29) return;
         var v = reachView(copyNow(), forkNow(), i);
         if (v) { shotView = null; set(v, true, true); ladderChanged(); }
       },
@@ -4236,6 +4313,12 @@
       // Rung 26: guess whether the solved equation holds within 5% past the edge (whole / most / soon).
       // Rung 27: guess whether rung 22's equation worked out whole holds to the whole copy (whole / further / same).
       // Rung 28: guess whether the fine ruler moves the solved equation's reach by more than 0.05 (out / stays / in).
+      // Rung 29: guess where the solved equation leaves 5% against the dropped terms' prediction (further / close / nearer).
+      leaveGuess: function (g) {
+        if (md !== 29 || leaveGuess !== null || !fineReady(copyNow(), forkNow()) || ['further', 'close', 'nearer'].indexOf(g) < 0) return;
+        leaveGuess = g;
+        ladderChanged();
+      },
       fineGuess: function (g) {
         if (md !== 28 || fineGuess !== null || !fineReady(copyNow(), forkNow()) || ['out', 'stays', 'in'].indexOf(g) < 0) return;
         fineGuess = g;
