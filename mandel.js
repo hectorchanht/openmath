@@ -1627,22 +1627,125 @@
     return { forks: Ls, right: copyKey(best.f), ids: FORK_LIST.map(copyKey).concat(['same']) };
   }
 
+  // Rung 22 (the wiggle's start): predict the whole Mandelbrot gap, not just its climb. A parameter ray of angle t at
+  // depth s (potential log R / 2^s) is where c′ = c + ε sits on its own Julia set's ray of angle t at that depth, so
+  // after the L hops: z_L(c′) − w(c′) = ζ(c′, s), the point L − 1 hops down that dynamic ray, measured from c′'s own
+  // loop point. Both sides to first order in ε:
+  //   α ε + α₂ ε² = ζ(c, s) · (1 + D(s) ε),   ζ(c, s) = β η + β₂ η²  (η: the Julia ray's own point at depth s, z − c),
+  // α, β rung 18's; α₂ = ½ d²/dc² (z_L − w), β₂ = ½ (f^{L−1})″(c) (the hops' bend); D(s) = d/dc log ζ(c, s), how
+  // the Julia set's own ray moves with c (the point on it held at its depth, the loop point moved with c). So
+  //   ε = λ η · exp((D(s) − α₂/α) λη + (β₂/β) η),  λ = β / α:
+  // rung 18's picture of J_c through λ, corrected by the hops' bend and by the drift D. D climbs by −ρ′/ρ (rung 21's q)
+  // each trip round the loop (the climb, b) on top of a constant part D₀ (the drift's start); the Julia picture
+  // through λ and the bend set the rest of a. Measured on rung 20's five circles for all 12 copy × fork: the four
+  // smaller circles within 7% (measured / predicted 0.94..1.04), the biggest (0.1 × the copy's size) 0.99..1.34:
+  // there D · ε is no longer small, the first order is not enough (the 1/2 forks hold, the 1/4 forks miss most).
+  // The hops' bend: α₂ and β₂ (with w″, the loop point's own second derivative in c).
+  function hopBend(c, hops, loop) {
+    var L = hops + 1, z = [0, 0], dz = [0, 0], ddz = [0, 0], i, two = function (a) { return [2 * a[0], 2 * a[1]]; }, add = function (a, b) { return [a[0] + b[0], a[1] + b[1]]; };
+    for (i = 1; i <= L; i++) { ddz = add(two(cmul(dz, dz)), two(cmul(z, ddz))); dz = add(two(cmul(z, dz)), [1, 0]); z = add(cmul(z, z), c); }
+    var w = z, u = w, Fw = [1, 0], Fc = [0, 0], Fww = [0, 0], Fwc = [0, 0], Fcc = [0, 0];
+    for (i = 0; i < loop; i++) {
+      Fww = add(two(cmul(Fw, Fw)), two(cmul(u, Fww))); Fwc = add(two(cmul(Fw, Fc)), two(cmul(u, Fwc))); Fcc = add(two(cmul(Fc, Fc)), two(cmul(u, Fcc)));
+      Fw = two(cmul(u, Fw)); Fc = add(two(cmul(u, Fc)), [1, 0]); u = add(cmul(u, u), c);
+    }
+    var one = [1 - Fw[0], -Fw[1]], wp = cdiv(Fc[0], Fc[1], one[0], one[1]), top = add(add(cmul(Fww, cmul(wp, wp)), two(cmul(Fwc, wp))), Fcc), wpp = cdiv(top[0], top[1], one[0], one[1]);
+    var x = c, dx = [1, 0], ddx = [0, 0];
+    for (i = 1; i < L; i++) { ddx = add(two(cmul(dx, dx)), two(cmul(x, ddx))); dx = two(cmul(x, dx)); x = add(cmul(x, x), c); }
+    return { L: L, w: w, wp: wp, wpp: wpp, zL2: [ddz[0] / 2, ddz[1] / 2], alpha2: [(ddz[0] - wpp[0]) / 2, (ddz[1] - wpp[1]) / 2], beta2: [ddx[0] / 2, ddx[1] / 2] };
+  }
+  // D at a point z of J_c's ray (depth s): the ray point solves f^n(z) = its Böttcher target (n = ⌈s⌉), so moving c
+  // moves it by z_c = −(∂f^n/∂c) / (∂f^n/∂z) (both scaled together: they overflow deep down); then ζ = f^{L−1}(z) − w
+  // and D = (dζ/dc) / ζ, with w′ (rung 18's) the loop point's own move.
+  function rayDriftAt(c, z, s, L, wp, w) {
+    var n = Math.ceil(s - 1e-12), x = z, dzd = [1, 0], dcd = [0, 0], i;
+    for (i = 0; i < n; i++) {
+      dcd = cmul([2 * x[0], 2 * x[1]], dcd); dcd[0] += 1; dzd = cmul([2 * x[0], 2 * x[1]], dzd); x = cmul(x, x); x = [x[0] + c[0], x[1] + c[1]];
+      var m = Math.hypot(dzd[0], dzd[1]); if (m > 1e100) { dzd = [dzd[0] / m, dzd[1] / m]; dcd = [dcd[0] / m, dcd[1] / m]; }
+    }
+    var zc = cdiv(-dcd[0], -dcd[1], dzd[0], dzd[1]), y = z, dy = zc;
+    for (i = 1; i < L; i++) { dy = cmul([2 * y[0], 2 * y[1]], dy); dy[0] += 1; y = cmul(y, y); y = [y[0] + c[0], y[1] + c[1]]; }
+    var zeta = [y[0] - w[0], y[1] - w[1]];
+    return { D: cdiv(dy[0] - wp[0], dy[1] - wp[1], zeta[0], zeta[1]), zeta: zeta };
+  }
+  // The prediction built up in four stages, each a predicted Mandelbrot ray per tuned angle: 'julia' (rung 18's J_c
+  // through λ), 'climb' (+ the drift's climb, −q per trip), 'drift' (+ its constant part: the whole D), 'bend' (+ α₂,
+  // β₂: the whole first-order prediction). On rung 20's five circles: each stage's gap, the measured gaps (rung 20),
+  // measured / predicted; the guess (the Mandelbrot gap against the Julia gap on the biggest circle).
+  var START_STAGES = ['julia', 'climb', 'drift', 'bend'];
+  var startCache = {};
+  function wiggleStart(c, f) {
+    c = copyState(c); f = forkState(f); if (!c || !f) return null;
+    var key = copyKey(c) + '|' + copyKey(f);
+    if (key in startCache) return startCache[key];
+    var R = wiggleRate(c, f); if (!R) return (startCache[key] = null);
+    var X = R.X, P = R.point, T = tanLei(P, X.hops, X.loop), B = hopBend(P, X.hops, X.loop), q = rhoDrift(P, X.hops, X.loop).q, lam = T.lam;
+    var a2a = cdiv(B.alpha2[0], B.alpha2[1], T.alpha[0], T.alpha[1]), b2b = cdiv(B.beta2[0], B.beta2[1], T.beta[0], T.beta[1]);
+    var cexp = function (a) { var m = Math.exp(a[0]); return [m * Math.cos(a[1]), m * Math.sin(a[1])]; };
+    var rays = { julia: [], climb: [], drift: [], bend: [] }, ts = [], dre = [], dim = [];
+    R.jrays.forEach(function (ry, i) {
+      var out = { julia: [], climb: [], drift: [], bend: [] }, dead = false, seen = false;
+      ry.forEach(function (z, j) {
+        if (dead) return;
+        var eta = [z[0] - P[0], z[1] - P[1]], le = cmul(lam, eta), at = function (e) { var m = cmul(le, cexp(e)); return [P[0] + m[0], P[1] + m[1]]; };
+        if (j === 0) { START_STAGES.forEach(function (k) { out[k].push([P[0] + le[0], P[1] + le[1]]); }); return; }
+        var s = j / RAY_S, D = rayDriftAt(P, z, s, T.L, B.wp, T.w).D, trips = s / X.loop, Dc = [-q[0] * trips, -q[1] * trips];
+        // Far out (|z| ~ R) f^{L−1} overflows: no D yet, the point is J_c through λ. Deep in, ζ sinks into rounding: stop.
+        if (!isFinite(D[0]) || !isFinite(D[1])) { if (seen) { dead = true; return; } D = [0, 0]; Dc = [0, 0]; } else seen = true;
+        if (i === 0 && j % RAY_S === 0 && s >= 10 && seen) { ts.push(trips); dre.push(D[0]); dim.push(D[1]); }
+        out.julia.push(at([0, 0]));
+        out.climb.push(at(cmul(Dc, le)));
+        out.drift.push(at(cmul(D, le)));
+        var full = cmul([D[0] - a2a[0], D[1] - a2a[1]], le), bb = cmul(b2b, eta);
+        out.bend.push(at([full[0] + bb[0], full[1] + bb[1]]));
+      });
+      START_STAGES.forEach(function (k) { rays[k].push(out[k]); });
+    });
+    var fr = lineFit(ts, dre), fi = lineFit(ts, dim);
+    var circles = R.decades.map(function (Dd) {
+      var r = Dd.r, r2 = r / R.size, gaps = {};
+      START_STAGES.forEach(function (k) {
+        var a = rays[k].map(function (ry) { return rayCut(ry, P, r2); }), b = rays[k].map(function (ry) { return rayCut(ry, P, r); });
+        gaps[k] = a.concat(b).some(function (x) { return x === null; }) ? null : cutGap(a, b, R.turn);
+      });
+      return { d: Dd.d, r: r, mgap: Dd.mgap, jgap: Dd.jgap, gaps: gaps, pgap: gaps.bend, ratio: gaps.bend ? Dd.mgap / gaps.bend : null };
+    });
+    if (circles.some(function (C) { return C.pgap === null; })) return (startCache[key] = null);
+    var unit = circles[0].jgap / circles[0].r, perJ = function (g, C) { return g / C.r / unit; };
+    var rest = circles.slice(1).map(function (C) { return C.ratio; }), first = circles[0];
+    var G = { c: c, f: f, R: R, X: X, point: P, T: T, B: B, lam: lam, q: q, a2a: a2a, b2b: b2b, rays: rays, circles: circles,
+      dslope: [fr.slope, fi.slope], d0: [fr.at(0), fi.at(0)],
+      jgap: first.jgap, against: first.mgap / first.jgap, unit: unit,
+      mline: circles.map(function (C) { return perJ(C.mgap, C); }), pline: circles.map(function (C) { return perJ(C.pgap, C); }),
+      stages: START_STAGES.map(function (k) { return { id: k, line: circles.map(function (C) { return perJ(C.gaps[k], C); }) }; }),
+      a: { measured: perJ(first.mgap, first), predicted: perJ(first.pgap, first) }, first: first.ratio,
+      rest: [Math.min.apply(null, rest), Math.max.apply(null, rest)] };
+    G.choices = startChoices(G.against);
+    return (startCache[key] = G);
+  }
+  // The guess: "the Julia gap on the biggest circle is X: the Mandelbrot gap on the same circle is…" smaller (< 0.7×),
+  // about the same (0.7..1.5×), a few times bigger (1.5..6×), ten times or more (> 6×). Right: where it falls.
+  function startChoices(against) {
+    var right = against < 0.7 ? 'less' : against < 1.5 ? 'same' : against < 6 ? 'few' : 'ten';
+    return { ids: ['less', 'same', 'few', 'ten'], right: right };
+  }
+
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
   // pair's view, not the whole set; a rung 7 link likewise opens on its bulb. Any view the URL names wins.
   function viewFor(search) {
     var v = parseState(search), md = parseLadder(search), f = md === 6 && parseFarey(search), m = md === 7 && parseBob(search);
-    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search), cp = md === 13 && parseCopy(search), tp = md === 14 && parseCopy(search), fk = md === 15 && parseCopy(search), am = md === 16 && parseCopy(search), jt = md === 17 && parseCopy(search), ts = md === 18 && parseCopy(search), wg = md === 19 && parseCopy(search), rt = (md === 20 || md === 21) && parseCopy(search);
+    var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search), cp = md === 13 && parseCopy(search), tp = md === 14 && parseCopy(search), fk = md === 15 && parseCopy(search), am = md === 16 && parseCopy(search), jt = md === 17 && parseCopy(search), ts = md === 18 && parseCopy(search), wg = md === 19 && parseCopy(search), rt = md >= 20 && md <= 22 && parseCopy(search);
     if (v.j || !isHome(v)) return v;
     return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : pr ? pairView(pr) : cp ? tuneView(cp, parseTune(search) || TUNE_START) : tp ? tipView(tp, parseTip(search) || TIP_START) : fk ? forkView(fk, parseFork(search) || FORK_START) : am ? armsView(am, parseFork(search) || FORK_START) : jt ? juliaArmsView(jt, parseFork(search) || FORK_START) : ts ? turnView(ts, parseFork(search) || FORK_START, 0, 'mandel') : wg ? wiggleView(wg, parseFork(search) || FORK_START, 0, 'mandel') : rt ? rateView(rt, parseFork(search) || FORK_START, 0) : v;
   }
 
-  // The ladder's URL key: md=1..21 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
+  // The ladder's URL key: md=1..22 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
   // no leading zero (md=01, md=1x, md=10.0 close it).
-  var RUNGS = 21;
+  var RUNGS = 22;
   function parseLadder(search) { var md = parseQuery(search).md; return /^[1-9]\d?$/.test(md || '') && +md <= RUNGS ? +md : 0; }
   // The explorer's whole own query: view (absent at the whole Mandelbrot set) + ladder rung (+ rung 6's pair,
   // rung 7's bulb on a bulb, rung 8's bulb, rung 9's bulb, rung 10's bulb, rung 11's angle, rung 12's angle,
-  // rung 13's copy and big-set angle, rung 14's copy and even-bottom angle, rung 15's, 16's, 17's, 18's, 19's, 20's and 21's copy and fork).
+  // rung 13's copy and big-set angle, rung 14's copy and even-bottom angle, rung 15's, 16's, 17's, 18's, 19's, 20's, 21's and 22's copy and fork).
   function ownQuery(view, md, farey, bob, jb, ray, wake, land, pair, copy, tuned) {
     var q = !view.j && isHome(view) ? '' : serializeState(view);
     if (md >= 1 && md <= RUNGS && md === Math.floor(md)) q = (q ? q + '&' : '?') + 'md=' + md;
@@ -1658,8 +1761,8 @@
     if (ak) q += '&ma=' + ak;
     var pk = md === 12 && pairKey(pair);
     if (pk) q += '&mp=' + pk;
-    var ck = md >= 13 && md <= 21 && copyKey(copyState(copy)),
-      tk = md === 13 ? copyKey(tuneState(tuned)) : md === 14 ? copyKey(tipState(tuned)) : md >= 15 && md <= 21 && copyKey(forkState(tuned));
+    var ck = md >= 13 && md <= 22 && copyKey(copyState(copy)),
+      tk = md === 13 ? copyKey(tuneState(tuned)) : md === 14 ? copyKey(tipState(tuned)) : md >= 15 && md <= 22 && copyKey(forkState(tuned));
     if (ck) q += '&mc=' + ck;
     if (tk) q += '&mt=' + tk;
     return q;
@@ -1809,7 +1912,7 @@
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,
     COPY_LIST: COPY_LIST, TUNE_LIST: TUNE_LIST, COPY_START: COPY_START, TUNE_START: TUNE_START, copyKey: copyKey, copyState: copyState, tuneState: tuneState,
@@ -1966,7 +2069,7 @@
     function pairNow() { return pair || PAIR_START; }
     // Rung 13: the copy picked (from the URL's mc; null = 3/7 & 4/7, not picked yet), the big-set angle tuned into it
     // (the URL's mt; null = 1/3) and the guess at the loop where the tuned ray lands (null until guessed).
-    var copy = md >= 13 && md <= 21 ? parseCopy(location.search) : null, tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md >= 15 && md <= 21 ? parseFork(location.search) : null, tuneGuess = null;
+    var copy = md >= 13 && md <= 22 ? parseCopy(location.search) : null, tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md >= 15 && md <= 22 ? parseFork(location.search) : null, tuneGuess = null;
     function copyNow() { return copy || COPY_START; }
     function tunedNow() { return tuned || TUNE_START; }
     // Rung 14: the same copy (mc) and, in tuned, the even-bottom angle (the URL's mt; null = 1/2), the guess at the
@@ -1995,6 +2098,8 @@
     // Rung 20: the guess at how much the Mandelbrot gap shrinks per decade (a choice id: 'less' right; null until guessed).
     var rateGuess = null;
     var logGuess = null;
+    // Rung 22: the guess at the Mandelbrot gap against the Julia gap on the biggest circle (a startChoices id).
+    var startGuess = null;
     // The turn the renderer paints this view through, about the point P: rung 18's λ (J_c through λ), rung 19's
     // k · arg ρ (zoom ρ^k, turned so it sits where the picture before it sat), else null.
     function paintTurn(v) {
@@ -2122,6 +2227,13 @@
         var open19 = !!(W19 && j && view.cx === W19.point[0] && view.cy === W19.point[1]);
         L.wiggle = { j: j, c: cm19, f: fm19, W: W19, k: k19, side: j && !open19 ? 'other' : j ? 'julia' : 'mandel',
           picked: !!copy, forkPicked: !!tuned, guess: wiggleGuess, right: wiggleGuess === 'rho' };
+      }
+      if (md === 22) {
+        // Rung 20's circles for this copy × fork, the whole gap predicted (four stages), the circle on show, the guess.
+        var cm22 = copyNow(), fm22 = forkNow(), G22 = wiggleStart(cm22, fm22);
+        L.wstart = { j: j, c: cm22, f: fm22, G: G22, R: G22 ? G22.R : null, d: G22 ? rateDecade(view, cm22, fm22) : -1, picked: !!copy, forkPicked: !!tuned,
+          guess: startGuess, ids: ['less', 'same', 'few', 'ten'] };
+        L.wstart.right = G22 && startGuess !== null ? startGuess === G22.choices.right : false;
       }
       if (md === 21) {
         // Rung 20's circles and gaps for this copy × fork, the climb predicted from dρ/dc, the decade on show and the
@@ -2660,11 +2772,11 @@
           octx.beginPath(); octx.arc(c19[0], c19[1], 5 * dpr, 0, 2 * Math.PI);
           octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
         }
-      } else if (md === 20 || md === 21) {
+      } else if (md >= 20 && md <= 22) {
         // Rung 20: round the copy's fork, the decade's circle r (dashed amber) and the circle |ρ| times smaller (dashed
         // white), the Mandelbrot set's rays (amber). Once guessed, the cuts on the big circle: amber where the rays cut
         // r, white where they cut r / |ρ|, turned by arg ρ: the gap between them is the wiggle at this size.
-        var RT = md === 21 ? L.wlog : L.rate, R20 = RT.R;  // rung 21 draws rung 20's circles, its ticks shown at once
+        var RT = md === 22 ? L.wstart : md === 21 ? L.wlog : L.rate, R20 = RT.R;  // rungs 21 / 22 draw rung 20's circles, its ticks shown at once
         if (R20 && RT.d >= 0) {
           var D20 = R20.decades[RT.d], P20 = R20.point, c20 = px(P20[0], P20[1]), R20o = D20.r / u, R20i = R20o / R20.size, far20 = 4 * Math.max(over.width, over.height) * u;
           R20.mrays.forEach(function (ry) {
@@ -2676,12 +2788,20 @@
             octx.strokeStyle = 'rgba(11,11,16,.8)'; octx.lineWidth = 4.5 * dpr; octx.stroke();
             octx.strokeStyle = '#f5a623'; octx.lineWidth = 1.5 * dpr; octx.stroke();
           });
+          // Rung 22, once guessed: the predicted rays (J_c through λ, bent and drifted: dashed white) over the measured ones.
+          if (md === 22 && RT.guess !== null) RT.G.rays.bend.forEach(function (ry) {
+            var s0 = 0;
+            for (var n0 = ry.length - 1; n0 >= 0; n0--) if (Math.hypot(ry[n0][0] - P20[0], ry[n0][1] - P20[1]) > far20) { s0 = n0; break; }
+            octx.beginPath();
+            ry.slice(s0).forEach(function (z, n) { var q = px(z[0], z[1]); if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+            octx.setLineDash([6 * dpr, 4 * dpr]); octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 1.5 * dpr; octx.stroke(); octx.setLineDash([]);
+          });
           [[R20o, '#f5a623'], [R20i, '#f2f0ea']].forEach(function (cr) {
             octx.beginPath(); octx.arc(c20[0], c20[1], cr[0], 0, 2 * Math.PI);
             octx.strokeStyle = 'rgba(11,11,16,.55)'; octx.lineWidth = 4 * dpr; octx.stroke();
             octx.setLineDash([5 * dpr, 5 * dpr]); octx.strokeStyle = cr[1]; octx.lineWidth = 2 * dpr; octx.stroke(); octx.setLineDash([]);
           });
-          if (RT.guess !== null || md === 21) {
+          if (RT.guess !== null || md >= 21) {
             var tick20 = function (a, r0, r1, col) {
               var ex = Math.cos(a), ey = -Math.sin(a);  // screen y points down
               octx.beginPath(); octx.moveTo(c20[0] + ex * r0, c20[1] + ey * r0); octx.lineTo(c20[0] + ex * r1, c20[1] + ey * r1);
@@ -2885,7 +3005,7 @@
       wake = md === 10 ? parseWake(location.search) : null; wakeSel = [];
       land = md === 11 ? parseLand(location.search) : null; landGuess = null;
       pair = md === 12 ? parsePair(location.search) : null; pairGuess = null;
-      copy = md >= 13 && md <= 21 ? parseCopy(location.search) : null; tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md >= 15 && md <= 21 ? parseFork(location.search) : null; tuneGuess = null; tipGuess = null; forkGuess = null; armsGuess = null; twinGuess = null; turnGuess = null; wiggleGuess = null; rateGuess = null; logGuess = null;
+      copy = md >= 13 && md <= 22 ? parseCopy(location.search) : null; tuned = md === 13 ? parseTune(location.search) : md === 14 ? parseTip(location.search) : md >= 15 && md <= 22 ? parseFork(location.search) : null; tuneGuess = null; tipGuess = null; forkGuess = null; armsGuess = null; twinGuess = null; turnGuess = null; wiggleGuess = null; rateGuess = null; logGuess = null; startGuess = null;
       guessed = null; armsOn = md === 5 && armsOn;
       if (was !== paintKey()) shotView = null;
       set(viewFor(location.search), true);
@@ -2919,12 +3039,13 @@
       wiggleGuess = null;            // rung 19 too, at zoom ρ⁰, the zoom not guessed
       rateGuess = null;              // rung 20 on the Mandelbrot set at that fork, the biggest circle, not guessed
       logGuess = null;               // rung 21 too, the fastest climb not guessed
+      startGuess = null;             // rung 22 too, the first gap not guessed
       if (m === 6) armsOn = false;
       if (m === 16) { set(armsView(COPY_START, FORK_START), true, true); ladderChanged(); return; }
       if (m === 17) { set(juliaArmsView(COPY_START, FORK_START), true, true); ladderChanged(); return; }
       if (m === 18) { shotView = null; set(turnView(COPY_START, FORK_START, 0, 'mandel'), true, true); ladderChanged(); return; }
       if (m === 19) { shotView = null; set(wiggleView(COPY_START, FORK_START, 0, 'mandel'), true, true); ladderChanged(); return; }
-      if (m === 20 || m === 21) { shotView = null; set(rateView(COPY_START, FORK_START, 0), true, true); ladderChanged(); return; }
+      if (m >= 20 && m <= 22) { shotView = null; set(rateView(COPY_START, FORK_START, 0), true, true); ladderChanged(); return; }
       clearTimeout(urlTimer);
       history.pushState(null, '', urlFor(view));
       ladderChanged();
@@ -3265,6 +3386,33 @@
         var W = md === 19 && wiggle(copyNow(), forkNow());
         if (!W || wiggleGuess !== null || !W.choices.some(function (q) { return q.id === g; })) return;
         wiggleGuess = g;
+        ladderChanged();
+      },
+      // Rung 22: pick a copy or a fork (a new history entry, URL md=22&mc=k.N[&mt=1.q]): fly to its fork, the biggest
+      // circle; the guess clears (it is about this copy × fork's numbers).
+      startCopyPick: function (m) {
+        m = copyState(m);
+        if (!m || md !== 22 || !wiggleStart(m, forkNow())) return;
+        copy = m; tuned = forkNow(); startGuess = null; shotView = null;
+        set(rateView(m, tuned, 0), true, true);
+        ladderChanged();
+      },
+      startForkPick: function (m) {
+        m = forkState(m);
+        if (!m || md !== 22 || !wiggleStart(copyNow(), m)) return;
+        tuned = m; copy = copyNow(); startGuess = null; shotView = null;
+        set(rateView(copy, m, 0), true, true);
+        ladderChanged();
+      },
+      startFly: function (d) {
+        if (md !== 22) return;
+        var v = rateView(copyNow(), forkNow(), d);
+        if (v) { shotView = null; set(v, true, true); ladderChanged(); }
+      },
+      // Rung 22: guess the Mandelbrot gap against the Julia gap on the biggest circle (less / same / few / ten).
+      startGuess: function (g) {
+        if (md !== 22 || startGuess !== null || ['less', 'same', 'few', 'ten'].indexOf(g) < 0) return;
+        startGuess = g;
         ladderChanged();
       },
       // Rung 21: pick a copy or a fork (a new history entry, URL md=21&mc=k.N[&mt=1.q]): fly to its fork, the biggest
