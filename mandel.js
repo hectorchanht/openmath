@@ -1015,6 +1015,14 @@
   }
   // One angle's pair, worked out once: rung 11's landing (the root, the traced ray), the partner, its ray traced,
   // the two in order of size (lo < hi), both blocks in binary, the wake between them and its width (hi − lo).
+  // Just the two angles in order (lo < hi), no ray traced: what a table row's label needs (pairing traces two Mandelbrot
+  // rays, ~130 ms a copy on the page's main thread the first time; test.js checks lo and hi = pairing's).
+  function pairName(m) {
+    m = pairState(m); if (!m) return null;
+    var P = partnerOf(m.k, m.n); if (!P) return null;
+    var first = m.k / m.n < P.k2 / P.n2;
+    return { lo: first ? [m.k, m.n] : [P.k2, P.n2], hi: first ? [P.k2, P.n2] : [m.k, m.n] };
+  }
   var pairCache = {};
   function pairing(m) {
     m = pairState(m); if (!m) return null;
@@ -1501,9 +1509,12 @@
     var n = xs.length, mx = 0, my = 0, sxy = 0, sxx = 0, i;
     for (i = 0; i < n; i++) { mx += xs[i] / n; my += ys[i] / n; }
     for (i = 0; i < n; i++) { sxy += (xs[i] - mx) * (ys[i] - my); sxx += (xs[i] - mx) * (xs[i] - mx); }
-    var slope = sxy / sxx;
-    return { slope: slope, at: function (x) { return my + slope * (x - mx); } };
+    var slope = sxy / sxx, fit = { slope: slope, mx: mx, my: my };
+    fit.at = lineAt(fit);
+    return fit;
   }
+  // The fitted line's value at x, read from the fit's own numbers (so a fit that crossed the worker seam gets it back).
+  function lineAt(fit) { return function (x) { return fit.my + fit.slope * (x - fit.mx); }; }
   var rateCache = {};
   function wiggleRate(c, f) {
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
@@ -1890,22 +1901,27 @@
     return { out: k, reach: sizes[k - 1] * Math.pow(sizes[k] / sizes[k - 1], Math.max(0, Math.min(1, t))), toEdge: false };
   }
   var reachCache = {};
+  // D (rung 22's drift) at the Julia ray point whose first-order image λη lies nearest the circle: the drift's own size
+  // there. Read from X's own numbers (rung 23's bends, rung 20's first Julia ray, λ, the point), so X.dAt comes back
+  // whole when X crosses the worker seam.
+  function reachDAt(X) {
+    var S = X.S, P = X.point, jr = X.R.jrays[0], lamAbs = Math.hypot(S.lam[0], S.lam[1]);
+    return function (r) {
+      var best = null;
+      S.bends.forEach(function (B) { var z = jr[B.j], d = Math.abs(Math.log(lamAbs * Math.hypot(z[0] - P[0], z[1] - P[1]) / r)); if (!best || d < best.d) best = { d: d, D: Math.hypot(B.D[0], B.D[1]) }; });
+      return best ? best.D : null;
+    };
+  }
   function wiggleReach(c, f) {
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in reachCache) return reachCache[key];
     var S = wiggleSecond(c, f); if (!S) return (reachCache[key] = null);
     // r = R.top × s / 0.1: the 0.1 circle is rung 20's biggest to the bit (R.top = RATE_TOP × rung 16's circle).
-    var R = S.R, P = S.point, copy = R.top / REACH_LIST[REACH_START], lamAbs = Math.hypot(S.lam[0], S.lam[1]), jr = R.jrays[0];
+    var R = S.R, P = S.point, copy = R.top / REACH_LIST[REACH_START];
     var cuts = function (rays, r) { return rays.map(function (ry) { return rayCut(ry, P, r); }); };
     // A predicted ray far out can overflow (exp of a big exponent: NaN points); a cut there is no cut, the gap null, not NaN.
     var gapOn = function (rays, r) { var a = cuts(rays, r / R.size), b = cuts(rays, r); return a.concat(b).some(function (x) { return x === null || !isFinite(x); }) ? null : cutGap(a, b, R.turn); };
-    // D (rung 22's drift) at the Julia ray point whose first-order image λη lies nearest the circle: the drift's own size there.
-    var dAt = function (r) {
-      var best = null;
-      S.bends.forEach(function (B) { var z = jr[B.j], d = Math.abs(Math.log(lamAbs * Math.hypot(z[0] - P[0], z[1] - P[1]) / r)); if (!best || d < best.d) best = { d: d, D: Math.hypot(B.D[0], B.D[1]) }; });
-      return best ? best.D : null;
-    };
     var edge = -1;
     var circles = REACH_LIST.map(function (s, i) {
       var r = R.top * (s / REACH_LIST[REACH_START]), mc = cuts(R.mrays, r), mc2 = cuts(R.mrays, r / R.size), ok = mc.concat(mc2).every(function (x) { return x !== null; });
@@ -1921,8 +1937,9 @@
     var first = reachOf(held.map(function (C) { return C.r1; }), sizes), second = reachOf(held.map(function (C) { return C.r2; }), sizes);
     var big = REACH_START;
     var X = { c: c, f: f, S: S, R: R, point: P, copy: copy, circles: circles, edge: edge, edgeSize: edge < circles.length ? circles[edge].s : null,
-      lastSize: circles[edge - 1].s, big: big, first: first, second: second,
-      dReach: second.reach ? dAt(second.reach * copy) * second.reach * copy : null, dCopy: dAt(REACH_LIST[big] * copy) * copy };
+      lastSize: circles[edge - 1].s, big: big, first: first, second: second, dReach: null, dCopy: null };
+    var dAt = reachDAt(X);
+    X.dReach = second.reach ? dAt(second.reach * copy) * second.reach * copy : null; X.dCopy = dAt(REACH_LIST[big] * copy) * copy;
     X.dAt = dAt;
     X.choices = reachChoices(second, REACH_LIST[big]);
     return (reachCache[key] = X);
@@ -1935,9 +1952,34 @@
     return { ids: ['barely', 'two', 'more', 'edge'], right: right };
   }
   // The view on circle i of REACH_LIST round the copy's fork (the Mandelbrot set), and which circle a view is on (−1: none).
+  // Where rungs 24–39 open (step 44): each copy × fork's point and rung 20's top circle (R.top), as wiggleReach works them
+  // out, to the bit (test.js checks every entry against wiggleReach). Opening a rung, or picking a copy or a fork, flies
+  // there from this table instead of working the chain up to rung 24 out on the page's main thread (~3 s on 1/9 · 8/63).
+  // [x, y, R.top]; a copy × fork not here falls back to wiggleReach.
+  var REACH_HOME = {
+    '3.7|1.2': [-1.782233250969636, -1.0270881890309737e-36, 0.0004877666246692724],
+    '3.7|1.3': [-1.7576944921030517, 0.01768034411750332, 0.0004877666246692724],
+    '3.7|1.4': [-1.7484021321123493, 0.011698601225746412, 0.0004877666246692724],
+    '1.5|1.2': [-0.1660846134277615, 1.0401032409607598, 0.0002159572942014646],
+    '1.5|1.3': [-0.15288857870789643, 1.0389353303273414, 0.0002159572942014646],
+    '1.5|1.4': [-0.15142391432572458, 1.034662413293091, 0.0002159572942014646],
+    '7.15|1.2': [-1.9423125659874918, -5.348969493981737e-34, 0.00002490175533351735],
+    '7.15|1.3': [-1.9409080630491942, 0.0009434993507625896, 0.00002490175533351735],
+    '7.15|1.4': [-1.9404411201961485, 0.0005904912643804867, 0.00002490175533351735],
+    '1.9|1.2': [0.35903231171873834, 0.684787958428184, 0.00001368853895509164],
+    '1.9|1.3': [0.35984880988134643, 0.6852803066372898, 0.00001368853895509164],
+    '1.9|1.4': [0.36009210159382476, 0.6850787718048262, 0.00001368853895509164]
+  };
+  function reachHome(c, f) {
+    c = copyState(c); f = forkState(f); if (!c || !f) return null;
+    var h = REACH_HOME[copyKey(c) + '|' + copyKey(f)];
+    if (h) return { point: [h[0], h[1]], top: h[2] };
+    var X = wiggleReach(c, f);
+    return X ? { point: X.point, top: X.R.top } : null;
+  }
   function reachView(c, f, i) {
-    var X = wiggleReach(c, f); if (!X || !(i >= 0 && i < REACH_LIST.length) || i !== Math.floor(i)) return null;
-    return ringView(X.point, X.circles[i].r);
+    var H = reachHome(c, f); if (!H || !(i >= 0 && i < REACH_LIST.length) || i !== Math.floor(i)) return null;
+    return ringView(H.point, H.top * (REACH_LIST[i] / REACH_LIST[REACH_START]));
   }
   function reachCircle(view, c, f) {
     var X = wiggleReach(c, f); if (!X || view.j) return -1;
@@ -1981,6 +2023,10 @@
     return { X1: X1, X2: X2, d3: d3, o3: o3, c3: c3, Du: Du };
   }
   var thirdCache = {};
+  // |(D − a₂)λη| (the Lambert-W variable) on the first ray where it meets circle sz (× the copy), read from T's own bends.
+  function thirdDuAt(T) {
+    return function (sz) { var t = sz * T.X.copy, q = T.bends.reduce(function (b, p) { return !b || Math.abs(Math.log(p.u / t)) < Math.abs(Math.log(b.u / t)) ? p : b; }, null); return q ? q.du : null; };
+  }
   function wiggleThird(c, f) {
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
@@ -2047,7 +2093,7 @@
       first: X.first, second: X.second, third: third, solved: solved, worst: worst, lastSize: X.lastSize, edgeSize: X.edgeSize,
       dReach: third.reach ? X.dAt(third.reach * X.copy) * third.reach * X.copy : null };
     // |(D − a₂)λη| (the Lambert-W variable) on the first ray where it meets circle sz (× the copy): the wall is 1/e.
-    T.duAt = function (sz) { var t = sz * X.copy, q = Fs.reduce(function (b, p) { return !b || Math.abs(Math.log(p.u / t)) < Math.abs(Math.log(b.u / t)) ? p : b; }, null); return q ? q.du : null; };
+    T.duAt = thirdDuAt(T);
     T.wall = { first: first0(X.first), second: first0(X.second), third: first0(third) };
     T.choices = thirdChoices(X.second, third);
     return (thirdCache[key] = T);
@@ -3398,33 +3444,157 @@
         p: C.order ? C.order.p : null, mono: C.order ? C.order.mono : null, ds: C.ds, d: C.d, was: C.was, err: C.err, pts: C.pts }; }) };
   }
   function bothPut(c, f, S) { c = copyState(c); f = forkState(f); if (c && f) bothCache[copyKey(c) + '|' + copyKey(f)] = S; }
-  // Ask for one copy × fork (once): in the worker where there is one, else worked out here off the click. then() runs
-  // once when that copy × fork lands. Requests queue in the worker in the order asked. Callbacks are kept per copy × fork
-  // and each function once (callers pass a stable function): a table re-asking its pending rows on every reply must not
-  // pile up callbacks (it did: they multiplied with each reply until the page froze).
-  var bothWorker = null, bothAsked = {}, bothThen = {};
+  // Rungs 28–38 (step 44): the chain in the worker too. Each rung's copy × fork is the chain wiggle → … → that rung
+  // (wiggleFine … wiggleLimit), up to ~12 s on 1/9 · 8/63's 1/4 fork. The worker works it out and posts chainSlim: every
+  // chain cache entry it holds for that copy × fork (wiggle … limit), packed (packGraph below) with shared parts kept
+  // shared and no closures (no closure crosses a worker). The four closures the chain keeps (a fit's at, rung 24's dAt, rung 25's
+  // duAt, rung 27's sides) are listed with the object that held them; chainPut gives at, dAt and duAt back from the
+  // object's own numbers (lineAt, reachDAt, thirdDuAt) and files every entry where its wiggle* looks, so the page reads
+  // the worker's result as the chain's own and nothing below it is worked out again on the page's thread.
+  var CHAIN = ['wiggle', 'rate', 'log', 'start', 'second', 'reach', 'third', 'past', 'whole', 'fine', 'leave', 'sign', 'curve', 'finer', 'solved', 'fourth', 'eta', 'eps', 'ruler', 'limit'];
+  var CHAIN_RUNGS = { 28: 'fine', 29: 'leave', 30: 'sign', 31: 'curve', 32: 'finer', 33: 'solved', 34: 'fourth', 35: 'eta', 36: 'eps', 37: 'ruler', 38: 'limit' };
+  var chainCaches = { wiggle: wiggleCache, rate: rateCache, log: logCache, start: startCache, second: secondCache, reach: reachCache, third: thirdCache, past: pastCache,
+    whole: wholeCache, fine: fineCache, leave: leaveCache, sign: signCache, curve: curveCache, finer: finerCache, solved: solvedCache, fourth: fourthCache, eta: etaCache,
+    eps: epsCache, ruler: rulerCache, limit: limitCache };
+  var chainFns = { fine: wiggleFine, leave: wiggleLeave, sign: wiggleSign, curve: wiggleCurve, finer: wiggleFiner, solved: wiggleSolved, fourth: wiggleFourth, eta: wiggleEta,
+    eps: wiggleEps, ruler: wiggleRuler, limit: wiggleLimit };
+  // A closure the seam cannot give back (rung 27's sides needs the Newton state it closed over): calling it says so, never a silent wrong answer.
+  function chainLost(k) { return function () { throw new Error('mandel.js: ' + k + '() did not cross the worker seam; work this copy × fork out on this thread to call it'); }; }
+  var CHAIN_MEND = { at: lineAt, dAt: reachDAt, duAt: thirdDuAt };
+  function chainKey(c, f) { c = copyState(c); f = forkState(f); return c && f ? copyKey(c) + '|' + copyKey(f) : null; }
+  function chainReady(md, c, f) { var k = chainKey(c, f), n = CHAIN_RUNGS[md]; return !!k && !!n && k in chainCaches[n]; }
+  function leaveReady(c, f) { return chainReady(29, c, f); }
+  // Work rung md out for one copy × fork (in the worker, or here when there is none). The rung's own result.
+  function chainWork(md, c, f) { var n = CHAIN_RUNGS[md]; return n ? chainFns[n](c, f) : null; }
+  // The seam's codec. Rung 38's chain for 1/9 · 8/63's 1/4 fork is ~1.5 million objects, 1.4 million of them [x, y]
+  // pairs: structured clone took ~365 ms on the page's thread to read that back. packGraph writes the graph as three
+  // flat lists instead: ops (Int32Array: what comes next), nums (Float64Array: every number, -0 / NaN / ±Infinity kept)
+  // and strs/shapes (each string and each object's key list once). Both buffers are transferred (no copy) and
+  // unpackGraph rebuilds the graph in plain JS: every object and pair once, shared parts kept shared (a back-reference
+  // by creation order), holes kept, key order kept. A closure is written as an empty slot and listed (object id, key).
+  var PK = { num: 0, pair: 1, arr: 2, obj: 3, ref: 4, str: 5, nul: 6, undef: 7, yes: 8, no: 9, fn: 10, hole: 11 };
+  function packGraph(root) {
+    var ops = [], nums = [], strs = [], strAt = new Map(), shapes = [], shapeAt = new Map(), seen = new Map(), fns = [], next = 0;
+    var str = function (x) { var i = strAt.get(x); if (i === undefined) { i = strs.length; strs.push(x); strAt.set(x, i); } return i; };
+    var put = function (v) {
+      var t = typeof v;
+      if (t === 'number') { ops.push(PK.num); nums.push(v); return; }
+      if (v === null) { ops.push(PK.nul); return; }
+      if (t === 'undefined') { ops.push(PK.undef); return; }
+      if (t === 'boolean') { ops.push(v ? PK.yes : PK.no); return; }
+      if (t === 'string') { ops.push(PK.str, str(v)); return; }
+      if (t !== 'object') throw new Error('packGraph: cannot carry a ' + t);
+      var id = seen.get(v);
+      if (id !== undefined) { ops.push(PK.ref, id); return; }
+      seen.set(v, id = next++);
+      var i, n;
+      if (Array.isArray(v)) {
+        if (Object.keys(v).length > v.length) throw new Error('packGraph: an array with named keys');
+        if (v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number') { ops.push(PK.pair); nums.push(v[0], v[1]); return; }
+        ops.push(PK.arr, v.length);
+        for (i = 0; i < v.length; i++) {
+          if (!(i in v)) ops.push(PK.hole);
+          else if (typeof v[i] === 'function') { ops.push(PK.fn); fns.push(id, str(String(i))); }
+          else put(v[i]);
+        }
+        return;
+      }
+      var keys = Object.keys(v), sk = keys.join('\u0000'), sh = shapeAt.get(sk);
+      if (sh === undefined) { sh = shapes.length; shapes.push(keys); shapeAt.set(sk, sh); }
+      ops.push(PK.obj, sh);
+      for (i = 0, n = keys.length; i < n; i++) {
+        var x = v[keys[i]];
+        if (typeof x === 'function') { ops.push(PK.fn); fns.push(id, str(keys[i])); } else put(x);
+      }
+    };
+    put(root);
+    return { ops: Int32Array.from(ops), nums: Float64Array.from(nums), strs: strs, shapes: shapes, fns: fns };
+  }
+  // { root, objs (every object by creation order), fns: [[object, key], …] }
+  function unpackGraph(P) {
+    var ops = P.ops, nums = P.nums, strs = P.strs, shapes = P.shapes, objs = [], oi = 0, ni = 0;
+    var get = function () {
+      var op = ops[oi++], i, n, o;
+      switch (op) {
+        case 0: return nums[ni++];
+        case 1: o = [nums[ni], nums[ni + 1]]; ni += 2; objs.push(o); return o;
+        case 2:
+          n = ops[oi++]; o = new Array(n); objs.push(o);
+          for (i = 0; i < n; i++) { if (ops[oi] === 11) oi++; else if (ops[oi] === 10) { oi++; o[i] = undefined; } else o[i] = get(); }
+          return o;
+        case 3:
+          var keys = shapes[ops[oi++]]; o = {}; objs.push(o);
+          for (i = 0, n = keys.length; i < n; i++) { if (ops[oi] === 10) { oi++; o[keys[i]] = undefined; } else o[keys[i]] = get(); }
+          return o;
+        case 4: return objs[ops[oi++]];
+        case 5: return strs[ops[oi++]];
+        case 6: return null;
+        case 7: return undefined;
+        case 8: return true;
+        case 9: return false;
+      }
+      throw new Error('unpackGraph: bad op ' + op + ' at ' + (oi - 1));
+    };
+    var root = get(), fl = [];
+    if (oi !== ops.length || ni !== nums.length) throw new Error('unpackGraph: ' + (ops.length - oi) + ' ops and ' + (nums.length - ni) + ' numbers left over');
+    for (var k = 0; k < P.fns.length; k += 2) fl.push([objs[P.fns[k]], strs[P.fns[k + 1]]]);
+    return { root: root, objs: objs, fns: fl };
+  }
+  // Every chain entry the worker holds for c × f, packed: { slim, c, f, names, pack }. chainPut unpacks it.
+  function chainSlim(c, f) {
+    var key = chainKey(c, f); if (!key) return null;
+    var caches = {};
+    CHAIN.forEach(function (n) { if (key in chainCaches[n]) caches[n] = chainCaches[n][key]; });
+    return { slim: true, c: copyState(c), f: forkState(f), names: Object.keys(caches), pack: packGraph(caches) };
+  }
+  // The buffers a chainSlim result can hand over without a copy (postMessage's transfer list).
+  function chainTransfer(S) { return S && S.pack ? [S.pack.ops.buffer, S.pack.nums.buffer] : []; }
+  function chainPut(c, f, S) {
+    var key = chainKey(c, f); if (!key || !S || !(S.pack || S.caches)) return;
+    if (!S.caches) {
+      var G = unpackGraph(S.pack);
+      G.fns.forEach(function (p) { p[0][p[1]] = CHAIN_MEND[p[1]] ? CHAIN_MEND[p[1]](p[0]) : chainLost(p[1]); });
+      S.caches = G.root; S.pack = null;
+    }
+    CHAIN.forEach(function (n) { if (n in S.caches && !(key in chainCaches[n])) chainCaches[n][key] = S.caches[n]; });
+  }
+  // Ask for one piece of ladder work (once): in the worker where there is one, else worked out here off the click. then()
+  // runs once when it lands. Requests queue in the worker in the order asked. Callbacks are kept per request and each
+  // function once (callers pass a stable function): a table re-asking its pending rows on every reply must not pile up
+  // callbacks (it did: they multiplied with each reply until the page froze). One worker for rung 39 and rungs 28–38.
+  var ladderWorker = null, ladderAsked = {}, ladderHave = {}, ladderThen = {};
+  function ladderDone() { Object.keys(ladderThen).forEach(function (k) { if (!ladderHave[k]()) return; var t = ladderThen[k]; delete ladderThen[k]; t.forEach(function (fn) { fn(); }); }); }
+  function ladderAsk(key, msg, have, here, then, url) {
+    if (have()) return;
+    if (then) { var list = ladderThen[key] || (ladderThen[key] = []); if (list.indexOf(then) < 0) list.push(then); }
+    ladderHave[key] = have;
+    if (ladderAsked[key]) return;
+    ladderAsked[key] = here;
+    if (!ladderWorker && typeof Worker !== 'undefined') {
+      try {
+        ladderWorker = new Worker(url || '/both-worker.js');
+        ladderWorker.onmessage = function (e) { var d = e.data; if (d.S) chainPut(d.c, d.f, d.S); else bothPut(d.c, d.f, d.B); ladderDone(); };
+        // no silent stall: a worker that fails hands every request still out back to this thread
+        ladderWorker.onerror = function (e) {
+          if (typeof console !== 'undefined') console.warn('ladder: the worker failed (' + (e && e.message) + '); working on the main thread');
+          ladderWorker = false;
+          setTimeout(function () { Object.keys(ladderAsked).forEach(function (k) { if (!ladderHave[k]()) ladderAsked[k](); }); ladderDone(); }, 30);
+        };
+      } catch (err) { ladderWorker = false; }
+    }
+    if (ladderWorker) ladderWorker.postMessage(msg);
+    else setTimeout(function () { here(); ladderDone(); }, 30);
+  }
+  // Rung 39: one copy × fork, posted as { c, f }; the worker answers bothSlim(wiggleBoth).
   function bothAsk(c, f, then, url) {
     c = copyState(c); f = forkState(f); if (!c || !f) return;
-    var key = copyKey(c) + '|' + copyKey(f);
-    if (key in bothCache) return;
-    if (then) { var list = bothThen[key] || (bothThen[key] = []); if (list.indexOf(then) < 0) list.push(then); }
-    if (bothAsked[key]) return;
-    bothAsked[key] = 1;
-    var done = function () { Object.keys(bothThen).forEach(function (k) { if (!(k in bothCache)) return; var t = bothThen[k]; delete bothThen[k]; t.forEach(function (fn) { fn(); }); }); };
-    if (!bothWorker && typeof Worker !== 'undefined') {
-      try {
-        bothWorker = new Worker(url || '/both-worker.js');
-        bothWorker.onmessage = function (e) { bothPut(e.data.c, e.data.f, e.data.B); done(); };
-        // no silent stall: a worker that fails hands every request still out back to this thread
-        bothWorker.onerror = function (e) {
-          if (typeof console !== 'undefined') console.warn('rung 39: the worker failed (' + (e && e.message) + '); working on the main thread');
-          bothWorker = false;
-          setTimeout(function () { Object.keys(bothAsked).forEach(function (k) { if (!(k in bothCache)) { var p = k.split('|'), cf = function (s) { var a = s.split('.'); return { k: +a[0], n: +a[1] }; }; bothPut(cf(p[0]), cf(p[1]), bothSlim(wiggleBoth(cf(p[0]), cf(p[1])))); } }); done(); }, 30);
-        };
-      } catch (err) { bothWorker = false; }
-    }
-    if (bothWorker) bothWorker.postMessage({ c: c, f: f });
-    else setTimeout(function () { bothPut(c, f, bothSlim(wiggleBoth(c, f))); done(); }, 30);
+    ladderAsk('39|' + chainKey(c, f), { c: c, f: f }, function () { return bothReady(c, f); }, function () { bothPut(c, f, bothSlim(wiggleBoth(c, f))); }, then, url);
+  }
+  // Rungs 28–38: one rung × copy × fork, posted as { md, c, f }; the worker answers chainSlim after chainWork. With no
+  // worker the same chainWork runs here (no copy: the caches fill as they always did).
+  function chainAsk(md, c, f, then, url) {
+    c = copyState(c); f = forkState(f); if (!c || !f || !CHAIN_RUNGS[md]) return;
+    ladderAsk(md + '|' + chainKey(c, f), { md: md, c: c, f: f }, function () { return chainReady(md, c, f); }, function () { chainWork(md, c, f); }, then, url);
   }
 
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
@@ -3604,12 +3774,12 @@
     landStep: landStep, angleOrbit: angleOrbit, misiurewicz: misiurewicz, landing: landing, landView: landView,
     PAIR_NS: PAIR_NS, PAIR_LIST: PAIR_LIST, PAIR_START: PAIR_START, pairState: pairState, parsePair: parsePair, pairKey: pairKey,
     pairStep: pairStep, periodOf: periodOf, chordsCross: chordsCross, lavaurs: lavaurs, partnerOf: partnerOf, pairChoices: pairChoices,
-    pairing: pairing, inPairWake: inPairWake, pairView: pairView, rootAt: rootAt,
+    pairing: pairing, pairName: pairName, inPairWake: inPairWake, pairView: pairView, rootAt: rootAt,
     TIP_LIST: TIP_LIST, TIP_START: TIP_START, TIP_DEPTH: TIP_DEPTH, tipState: tipState, parseTip: parseTip, headBlockAngle: headBlockAngle, tuneHead: tuneHead, orbitShape: orbitShape, tipTuning: tipTuning, tipChoices: tipChoices, tipView: tipView, copyFrame: copyFrame,
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, chainPut: chainPut, chainAsk: chainAsk, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, REACH_HOME: REACH_HOME, reachHome: reachHome, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,
     COPY_LIST: COPY_LIST, TUNE_LIST: TUNE_LIST, COPY_START: COPY_START, TUNE_START: TUNE_START, copyKey: copyKey, copyState: copyState, tuneState: tuneState,
@@ -3809,7 +3979,7 @@
     var wholeGuess = null;
     // Rung 28: the guess at whether the fine ruler moves the solved equation's reach by more than 0.05 (a fineChoices id),
     // and the copy × fork being worked out off the click (rung 27's lines take seconds: a skeleton shows meanwhile).
-    var fineGuess = null, fineTimer = 0;
+    var fineGuess = null;
     // Rung 29: the guess at where the solved equation leaves 5% against the dropped terms' prediction (a leaveChoices id);
     // the copy × fork is worked out off the click as rung 28's (it reads rung 28's fine ruler).
     var leaveGuess = null;
@@ -3837,10 +4007,9 @@
     // Rung 39: the guess at rung 36's worst circle with both rulers at their limit (under / stays / grows, bothChoices).
     var bothGuess = null;
     function bothLanded() { if (md === 39) ladderChanged(); }  // one stable callback: bothAsk keeps each function once
-    function fineLater(c, f) {
-      if (fineTimer) return;
-      fineTimer = setTimeout(function () { fineTimer = 0; wiggleFine(c, f); if (md === 30) wiggleSign(c, f); if (md === 31) wiggleCurve(c, f); if (md === 32) wiggleFiner(c, f); if (md === 33) wiggleSolved(c, f); if (md === 34) wiggleFourth(c, f); if (md === 35) wiggleEta(c, f); if (md === 36) wiggleEps(c, f); if (md === 37) wiggleRuler(c, f); if (md === 38) wiggleLimit(c, f); if (md >= 28 && md <= 39) ladderChanged(); }, 30);
-    }
+    // Rungs 28–38 ask the worker for their copy × fork (chainAsk); the skeleton stays until the reply lands.
+    function chainLanded() { if (md >= 28 && md <= 38) ladderChanged(); }  // one stable callback: ladderAsk keeps each function once
+    function fineLater(c, f) { chainAsk(md, c, f, chainLanded); }
     // The turn the renderer paints this view through, about the point P: rung 18's λ (J_c through λ), rung 19's
     // k · arg ρ (zoom ρ^k, turned so it sits where the picture before it sat), else null.
     function paintTurn(v) {
@@ -3999,7 +4168,7 @@
       }
       if (md === 29) {
         // From J_c alone, the dropped terms' prediction of where the solved equation leaves 5%, against the fine ruler; null while worked out.
-        var cm29 = copyNow(), fm29 = forkNow(), ok29 = fineReady(cm29, fm29), L29 = ok29 ? wiggleLeave(cm29, fm29) : null, d29 = L29 ? reachCircle(view, cm29, fm29) : -1;
+        var cm29 = copyNow(), fm29 = forkNow(), ok29 = leaveReady(cm29, fm29), L29 = ok29 ? wiggleLeave(cm29, fm29) : null, d29 = L29 ? reachCircle(view, cm29, fm29) : -1;
         if (!ok29) fineLater(cm29, fm29);
         L.wleave = { j: j, c: cm29, f: fm29, L: L29, F: L29 ? L29.F : null, pending: !ok29, T: L29 ? L29.T : null, S: L29 ? L29.S : null, R: L29 ? L29.R : null, d: d29, circle: L29 && d29 >= 0 ? L29.circles[d29] : null,
           picked: !!copy, forkPicked: !!tuned, guess: leaveGuess, ids: ['further', 'close', 'nearer'] };
@@ -5335,14 +5504,14 @@
       // copy; the guess clears (it is about this copy × fork's numbers). reachFly: circle i of REACH_LIST.
       reachCopyPick: function (m) {
         m = copyState(m);
-        if (!m || (md < 24 || md > 39) || !wiggleReach(m, forkNow())) return;
+        if (!m || (md < 24 || md > 39) || !reachHome(m, forkNow())) return;
         copy = m; tuned = forkNow(); reachGuess = null; thirdGuess = null; pastGuess = null; wholeGuess = null; fineGuess = null; leaveGuess = null; signGuess = null; curveGuess = null; finerGuess = null; solvedGuess = null; fourthGuess = null; etaGuess = null; epsGuess = null; rulerGuess = null; limitGuess = null; bothGuess = null; shotView = null;
         set(reachView(m, tuned, REACH_START), true, true);
         ladderChanged();
       },
       reachForkPick: function (m) {
         m = forkState(m);
-        if (!m || (md < 24 || md > 39) || !wiggleReach(copyNow(), m)) return;
+        if (!m || (md < 24 || md > 39) || !reachHome(copyNow(), m)) return;
         tuned = m; copy = copyNow(); reachGuess = null; thirdGuess = null; pastGuess = null; wholeGuess = null; fineGuess = null; leaveGuess = null; signGuess = null; curveGuess = null; finerGuess = null; solvedGuess = null; fourthGuess = null; etaGuess = null; epsGuess = null; rulerGuess = null; limitGuess = null; bothGuess = null; shotView = null;
         set(reachView(copy, m, REACH_START), true, true);
         ladderChanged();

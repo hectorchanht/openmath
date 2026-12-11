@@ -4354,6 +4354,146 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       });
     }));
   }
+  // --- Step 44: the chain in the worker (rungs 28–38 off the page's main thread) ---
+  {
+    // Field by field: every number, string, null and array slot the same (Object.is; ms timings only present), shared parts kept shared; a
+    // function on the full side is a function on the slim side (given back, or one that says it did not cross).
+    const sameDeep = (a, b, seen = new Map(), p = '') => {
+      if (typeof a === 'function') return typeof b === 'function' ? null : p + ' (function lost)';
+      if (a === null || typeof a !== 'object') return Object.is(a, b) ? null : `${p}: ${a} vs ${b}`;
+      if (b === null || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return p + ' (shape)';
+      if (seen.has(a)) return seen.get(a) === b ? null : p + ' (sharing lost)';
+      seen.set(a, b);
+      const ka = Object.keys(a), kb = Object.keys(b);
+      if (ka.length !== kb.length || ka.some((k, i) => k !== kb[i])) return p + ' (keys ' + ka.filter((k) => !kb.includes(k)).concat(kb.filter((k) => !ka.includes(k))).join(',') + ')';
+      for (const k of ka) { if (k === 'ms') continue; const d = sameDeep(a[k], b[k], seen, p + '.' + k); if (d) return d; }  // ms: wall-clock timings, as noMs
+      return null;
+    };
+    const FN = { 28: 'wiggleFine', 29: 'wiggleLeave', 30: 'wiggleSign', 31: 'wiggleCurve', 32: 'wiggleFiner', 33: 'wiggleSolved', 34: 'wiggleFourth', 35: 'wiggleEta', 36: 'wiggleEps', 37: 'wiggleRuler', 38: 'wiggleLimit' };
+    const CF = { wiggle: 'wiggle', rate: 'wiggleRate', log: 'wiggleLog', start: 'wiggleStart', second: 'wiggleSecond', reach: 'wiggleReach', third: 'wiggleThird', past: 'wigglePast', whole: 'wiggleWhole',
+      fine: 'wiggleFine', leave: 'wiggleLeave', sign: 'wiggleSign', curve: 'wiggleCurve', finer: 'wiggleFiner', solved: 'wiggleSolved', fourth: 'wiggleFourth', eta: 'wiggleEta', eps: 'wiggleEps', ruler: 'wiggleRuler', limit: 'wiggleLimit' };
+    // Where rungs 24–39 open: REACH_HOME = wiggleReach's point and R.top to the bit, for exactly the 12 copy × fork; every
+    // circle's view from it = the view from wiggleReach (so opening a rung works nothing of the chain out on the page).
+    {
+      const keys = [], badH = [];
+      M.COPY_LIST.forEach((c) => M.FORK_LIST.forEach((f) => {
+        const k = M.copyKey(c) + '|' + M.copyKey(f), h = M.REACH_HOME[k], X = M.wiggleReach(c, f); keys.push(k);
+        if (!h || !Object.is(h[0], X.point[0]) || !Object.is(h[1], X.point[1]) || !Object.is(h[2], X.R.top)) badH.push(k);
+        M.REACH_LIST.forEach((s, i) => { const a = M.reachView(c, f, i), b = M.ringView(X.point, X.circles[i].r); if (!a || !Object.is(a.x, b.x) || !Object.is(a.y, b.y) || !Object.is(a.z, b.z)) badH.push(k + '@' + i); });
+      }));
+      ok(badH.length === 0 && Object.keys(M.REACH_HOME).sort().join() === keys.sort().join(), 'REACH_HOME = wiggleReach\'s point and R.top to the bit for the 12 copy × fork, every circle\'s view the same' + (badH.length ? ': ' + badH.join(' ') : ''));
+      ok(M.reachHome({ k: 1, n: 3 }, { k: 1, n: 2 }) === null && M.reachView({ k: 3, n: 7 }, { k: 1, n: 2 }, 99) === null, 'reachHome refuses a copy not offered; reachView a circle not on the list');
+      ok(!/reachView[^\n]*\n[^\n]*wiggleReach\(c, f\); if \(!X \|\| !\(i/.test(msrc) && /function reachView\(c, f, i\) \{\n    var H = reachHome\(c, f\)/.test(msrc) && (msrc.match(/\|\| !reachHome\((m, forkNow\(\)|copyNow\(\), m)\)\) return;/g) || []).length === 2,
+        'opening rungs 24–39, and picking a copy or a fork there, reads REACH_HOME (no chain on the page\'s thread to find the view)');
+      // A table row's label: pairName's lo and hi = pairing's, with no ray traced; the page's labels use it.
+      const page44 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+      const allPairs = M.COPY_LIST.concat(M.TUNE_LIST || []), badN = allPairs.filter((c) => { const a = M.pairName(c), b = M.pairing(c); return !a || a.lo.join() !== b.lo.join() || a.hi.join() !== b.hi.join(); });
+      ok(badN.length === 0 && M.pairName({ k: 2, n: 4 }) === null && !/M\.pairing\(/.test(page44) && (page44.match(/M\.pairName\(/g) || []).length === 22,
+        'pairName = pairing\'s lo and hi for every copy (no ray traced); every table label on the page reads pairName');
+    }
+    // The codec: whatever the chain holds comes back the same — -0, NaN, ±Infinity, holes, strings, booleans, null,
+    // undefined, key order, shared objects and shared pairs kept shared, cycles, a closure listed with its object.
+    {
+      const pr = [1.5, -2], sh = { a: 1 }, holes = [1, , 3], g = { z: -0, n: NaN, i: -Infinity, s: 'ok', t: true, f: false, u: undefined, nl: null, pr, pr2: pr, sh, list: [sh, [sh, pr]], holes, fn: () => 1, deep: [[[[0.1]]]], arr: [[1, 2], [3, 4], [5, 6]] };
+      g.self = g;
+      const P = structuredClone(M.packGraph(g)), G = M.unpackGraph(P), r = G.root;
+      ok(Object.is(r.z, -0) && Number.isNaN(r.n) && r.i === -Infinity && r.s === 'ok' && r.t === true && r.f === false && 'u' in r && r.u === undefined && r.nl === null && r.pr2 === r.pr && r.pr.join() === '1.5,-2' &&
+        r.list[0] === r.sh && r.list[1][0] === r.sh && r.list[1][1] === r.pr && !(1 in r.holes) && r.holes.length === 3 && r.self === r && r.deep[0][0][0][0] === 0.1 && JSON.stringify(r.arr) === '[[1,2],[3,4],[5,6]]' &&
+        Object.keys(r).join() === Object.keys(g).join() && 'fn' in r && r.fn === undefined && G.fns.length === 1 && G.fns[0][0] === r && G.fns[0][1] === 'fn', 'packGraph / unpackGraph: numbers to the bit, holes, key order, sharing, cycles, a closure listed');
+      const odd = [1, 2]; odd.extra = 1;
+      let threw2 = ''; try { M.packGraph({ odd }); } catch (e) { threw2 = e.message; }
+      ok(/named keys/.test(threw2), 'packGraph refuses what it cannot carry (an array with named keys) instead of dropping it');
+    }
+    ok(M.CHAIN.join() === Object.keys(CF).join() && Object.keys(M.CHAIN_RUNGS).join() === Object.keys(FN).join() && Object.keys(FN).every((md) => CF[M.CHAIN_RUNGS[md]] === FN[md]),
+      'the chain seam names every cache from rung 19 (wiggle) to rung 38 (limit), and rungs 28–38 each by its own wiggle*');
+    // The worker in node (vm + stand-in importScripts), asked md 28..38 for one copy × fork in order, then 39: each reply,
+    // after structured clone, filed into a fresh mandel.js, reads back as the full wiggle* numbers, field by field.
+    const wpost = [], wctx = { setTimeout, structuredClone };
+    wctx.self = wctx; wctx.postMessage = (m) => wpost.push(structuredClone(m));
+    wctx.importScripts = (u) => { if (u !== '/mandel.js') throw new Error('worker loads ' + u); vm.runInContext(msrc, wctx); };
+    vm.createContext(wctx); vm.runInContext(wsrc, wctx);
+    const cc = { k: 3, n: 7 }, ff = { k: 1, n: 2 };
+    for (let md = 28; md <= 38; md++) {
+      const t0 = Date.now();
+      wctx.onmessage({ data: { md, c: cc, f: ff } });
+      const got = wpost[wpost.length - 1], ms = Date.now() - t0;
+      const pctx = { setTimeout }; vm.createContext(pctx); vm.runInContext(msrc, pctx);
+      const P = pctx.OpenMathMandel, n = M.CHAIN_RUNGS[md];
+      ok(got.md === md && got.c.n === 7 && got.f.n === 2 && got.S && got.S.slim && got.S.names.includes(n) && got.S.pack.ops instanceof Int32Array && got.S.pack.nums instanceof Float64Array && !P.chainReady(md, cc, ff), `md=${md}: the worker posts { md, c, f, S } with rung ${md}'s ${n} in it (${ms} ms in node)`);
+      P.chainPut(cc, ff, got.S);
+      const full = M[FN[md]](cc, ff), slim = P[FN[md]](cc, ff), d = sameDeep(full, slim);
+      ok(P.chainReady(md, cc, ff) && slim === got.S.caches[n] && d === null, `md=${md}: ${FN[md]} read from the worker's reply = the full numbers, field by field` + (d ? ' — first difference at ' + d : ''));
+      // every chain entry below the rung came with it (nothing below is worked out again on the page's thread)
+      const below = M.CHAIN.slice(0, M.CHAIN.indexOf(n) + 1), miss = below.filter((k) => !(k in got.S.caches) || got.S.caches[k] !== P[CF[k]](cc, ff));
+      ok(miss.length === 0, `md=${md}: every chain entry from wiggle to ${n} is filed from the reply (${below.length} entries)` + (miss.length ? '; missing ' + miss.join(',') : ''));
+      if (md === 38) {
+        const all = M.CHAIN.map((k) => [k, sameDeep(M[CF[k]](cc, ff), P[CF[k]](cc, ff))]).filter((x) => x[1]);
+        ok(all.length === 0, 'md=38: all 20 chain entries from the reply = the full ones, field by field' + (all.length ? ': ' + all.map((x) => x[0] + ' ' + x[1]).join('; ') : ''));
+        // the closures given back answer as the originals do; the one that cannot cross says so when called
+        const R0 = M.wiggleRate(cc, ff), R1 = P.wiggleRate(cc, ff), X0 = M.wiggleReach(cc, ff), X1 = P.wiggleReach(cc, ff), T0 = M.wiggleThird(cc, ff), T1 = P.wiggleThird(cc, ff);
+        ok([-1, 0, 0.5, 2, 3.7].every((x) => R1.jfit.at(x) === R0.jfit.at(x) && R1.mfit.at(x) === R0.mfit.at(x)) && [0.01, 0.05, 0.1, 0.3].every((r) => X1.dAt(r * X0.copy) === X0.dAt(r * X0.copy) && T1.duAt(r) === T0.duAt(r)),
+          'fit.at, rung 24\'s dAt and rung 25\'s duAt come back across the seam and answer as the originals');
+        ok(JSON.stringify(P.ratePlot(R1, 390)) === JSON.stringify(M.ratePlot(R0, 390)), 'rung 20\'s plot drawn from a rate that crossed the seam = drawn from the original');
+        const Q1 = P.wiggleWhole(cc, ff).points[0].Q;
+        let threw = '';
+        try { Q1.sides('whole', Q1.whole); } catch (e) { threw = e.message; }
+        ok(/did not cross the worker seam/.test(threw), 'rung 27\'s sides, which cannot cross, throws a clear error when called (no silent wrong answer): ' + threw);
+      }
+    }
+    // md 39 still answers as before beside the chain, from the same worker
+    wctx.onmessage({ data: { c: cc, f: ff } });
+    ok(wpost.length === 12 && wpost[11].B && noMs(wpost[11].B) === noMs(S0), 'the same worker still posts rung 39 (bothSlim) for { c, f }, after the chain');
+    // chainAsk: with a Worker it posts { md, c, f } to /both-worker.js and files the reply; then() once; not asked again.
+    const sent5 = [], ctx5 = { setTimeout };
+    ctx5.Worker = function (url) { const me = this; this.postMessage = (m) => { sent5.push([url, m]); wctx.postMessage = (r) => me.onmessage({ data: structuredClone(r) }); wctx.onmessage({ data: structuredClone(m) }); }; };
+    vm.createContext(ctx5); vm.runInContext(msrc, ctx5);
+    const M5 = ctx5.OpenMathMandel;
+    let land5 = 0;
+    const cb5 = () => land5++;
+    M5.chainAsk(36, cc, ff, cb5);
+    ok(sent5.length === 1 && sent5[0][0] === '/both-worker.js' && sent5[0][1].md === 36 && sent5[0][1].c.n === 7 && land5 === 1 && M5.chainReady(36, cc, ff) && M5.fineReady(cc, ff) && M5.epsReady(cc, ff) && sameDeep(M.wiggleEps(cc, ff), M5.wiggleEps(cc, ff)) === null,
+      'chainAsk(36) posts { md, c, f } to /both-worker.js, files every entry of the reply (fine … eps ready), then() once');
+    M5.chainAsk(36, cc, ff, cb5); M5.chainAsk(28, cc, ff, cb5);
+    ok(sent5.length === 1 && land5 === 1, 'a rung already filed (or one below it) is not asked again');
+    M5.bothAsk(cc, ff, cb5);
+    ok(sent5.length === 2 && sent5[1][1].md === undefined && land5 === 2 && M5.bothReady(cc, ff), 'rung 39 and rungs 28–38 share the one worker');
+    M5.chainAsk(28, { k: 1, n: 3 }, { k: 1, n: 3 }, cb5); M5.chainAsk(40, cc, ff, cb5);
+    ok(sent5.length === 2 && land5 === 2, 'a fork not offered, or a rung outside 28–38, is not asked');
+    // A table re-asking every pending row on each reply must not pile up callbacks (the shared seam, rungs 28–38 too).
+    {
+      const queue = [], ctx6 = { setTimeout };
+      ctx6.Worker = function () { const me = this; this.postMessage = (m) => queue.push(() => me.onmessage({ data: { md: m.md, c: m.c, f: m.f, S: { slim: true, caches: { fine: { slim: true } }, fns: [] } } })); };
+      vm.createContext(ctx6); vm.runInContext(msrc, ctx6);
+      const M6 = ctx6.OpenMathMandel, pairs = [];
+      M6.COPY_LIST.forEach((c) => M6.FORK_LIST.forEach((f) => pairs.push([c, f])));
+      let calls = 0;
+      const rowLanded = () => { calls++; pairs.forEach((p) => { if (!M6.chainReady(28, p[0], p[1])) M6.chainAsk(28, p[0], p[1], rowLanded); }); };
+      pairs.forEach((p) => M6.chainAsk(28, p[0], p[1], rowLanded));
+      for (let i = 0; i < 3; i++) pairs.forEach((p) => M6.chainAsk(28, p[0], p[1], rowLanded));
+      const posted6 = queue.length;
+      while (queue.length) queue.shift()();
+      ok(posted6 === 12 && calls === 12 && pairs.every((p) => M6.chainReady(28, p[0], p[1])), `rung 28's 12 rows re-asked on every reply: 12 requests posted, the row callback once per landing (${calls} calls)`);
+    }
+    // No silent stall: with no Worker, or a worker that fails, chainAsk works the rung out on this thread (the full objects).
+    for (const kind of ['none', 'fails']) {
+      const ctx7 = { setTimeout, console: { warn: () => {} } };
+      ctx7.self = ctx7;
+      if (kind === 'fails') ctx7.Worker = function () { const me = this; this.postMessage = () => setTimeout(() => me.onerror({ message: 'test' }), 5); };
+      vm.createContext(ctx7); vm.runInContext(msrc, ctx7);
+      const M7 = ctx7.OpenMathMandel;
+      asyncChecks.push(new Promise((res) => {
+        M7.chainAsk(29, cc, ff, () => {
+          const L7 = M7.wiggleLeave(cc, ff);
+          ok(M7.leaveReady(cc, ff) && sameDeep(M.wiggleLeave(cc, ff), L7) === null && typeof M7.wiggleReach(cc, ff).dAt === 'function',
+            `chainAsk with ${kind === 'none' ? 'no Worker' : 'a worker that fails'} works rung 29 out on this thread: the same numbers`);
+          res();
+        });
+      }));
+    }
+    // The ladder asks the worker for rungs 28–38 (no setTimeout working the chain out on the page's thread); rung 29 waits on its own entry.
+    ok(/function fineLater\(c, f\) \{ chainAsk\(md, c, f, chainLanded\); \}/.test(msrc) && !/fineTimer/.test(msrc) && /ok29 = leaveReady\(cm29, fm29\)/.test(msrc) && (msrc.match(/fineLater\(cm(2[89]|3[0-8]), fm\1\)/g) || []).length === 11,
+      'the ladder asks the worker (chainAsk) for each of rungs 28–38 while its skeleton shows; rung 29 waits on rung 29\'s own entry');
+  }
   // URL: md=39&mc=&mt= round-trips beside the rule state, a Julia view and rungs 6..38.
   const rv = M.reachView({ k: 1, n: 5 }, { k: 1, n: 2 }, 0), jv = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
   const ownQ = (v, md, tuned) => M.ownQuery(v, md, [1, 2, 1, 3], { p: 1, q: 3, b: 2 }, { p: 1, q: 2, b: 3 }, { p: 1, q: 4 }, { p: 2, q: 5 }, { k: 5, n: 12 }, { k: 1, n: 5 }, { k: 1, n: 5 }, tuned);
@@ -4681,7 +4821,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const fn29 = html.slice(html.indexOf('function leaves('), html.indexOf('function wholeName'));
     ok(/mlvw\.hidden=!K\.pending/.test(fn29) && /if\(K\.pending\)\{put\(mlvi,'',''\)/.test(fn29) && !/Loading|Working|Tracing|計緊|畫緊/.test(fn29), 'rung 29 shows the skeleton (question lines + 44px pills) while the copy × fork is worked out, no text placeholder');
     const tab29 = html.slice(html.indexOf('function leaveTable'), html.indexOf('function leaves('));
-    ok(/class="sk"><i><\/i>/.test(tab29) && !/Loading|Working out|計緊/.test(tab29), 'rung 29\'s table shows skeleton cells (no text placeholder) while rows are worked out');
+    ok(/class="sk"><i><\/i>/.test(tab29) && !/Loading|Working out|計緊/.test(tab29) && /M\.chainAsk\(29,p\[0\],p\[1\],\w+RowLanded\)/.test(tab29) && !/setTimeout\(/.test(tab29) && /M\.leaveReady\(p\[0\],p\[1\]\)/.test(tab29), 'rung 29\'s table shows skeleton cells (no text placeholder) while each row is asked of the worker (chainAsk)');
     ok(/height:auto" role="img"/.test(html.slice(html.indexOf('function leavePlot'), html.indexOf('var leaveRows'))) && /\['pred','#f5a623',Q\.predicted/.test(html) && /\['meas','#f2f0ea',Q\.measured/.test(html), 'rung 29 plot: height from the width, never stretched; predicted / measured on rung 24\'s log axis');
     ok(/A size has no sign/.test(html) && /大細冇正負/.test(html) && /most of them is the same on both circles and cancels/.test(html) && /兩個圈大部分一樣，抵消咗/.test(html), 'rung 29 Why (between two circles the dropped terms mostly cancel; a size has no sign) is EN + 繁中');
     // STATUS's and Why's numbers hold.
@@ -4709,7 +4849,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const fn31 = html.slice(html.indexOf('function curves('), html.indexOf('function signName('));
     ok(/mcvw\.hidden=!K\.pending/.test(fn31) && /if\(K\.pending\)\{put\(mcvi,'',''\)/.test(fn31) && !/Loading|Working|Tracing|計緊|畫緊/.test(fn31), 'rung 31 shows the skeleton (question lines + 44px pills) while the copy × fork is worked out, no text placeholder');
     const tab31 = html.slice(html.indexOf('function curveTable'), html.indexOf('function curves('));
-    ok(/class="sk"><i><\/i>/.test(tab31) && !/Loading|Working out|計緊/.test(tab31) && /setTimeout\(/.test(tab31) && /Math\.abs\(Q\.off\)>0\.05/.test(tab31), 'rung 31\'s table shows skeleton cells (no text placeholder), works rows out one at a time off the click, marks rows more than 0.05 off');
+    ok(/class="sk"><i><\/i>/.test(tab31) && !/Loading|Working out|計緊/.test(tab31) && /M\.chainAsk\(31,p\[0\],p\[1\],\w+RowLanded\)/.test(tab31) && !/setTimeout\(/.test(tab31) && /Math\.abs\(Q\.off\)>0\.05/.test(tab31), 'rung 31\'s table shows skeleton cells (no text placeholder), asks the worker for each row (chainAsk), never on this thread, marks rows more than 0.05 off');
     const plot31 = html.slice(html.indexOf('function curvePlot'), html.indexOf('var curveRows'));
     ok(/height:auto" role="img"/.test(plot31) && /\['pred','#f5a623',Q\.predicted/.test(plot31) && /\['meas','#f2f0ea',Q\.measured/.test(plot31) && /c\.first-1/.test(plot31) && /\[0\.05,-0\.05\]/.test(plot31) && /Math\.log10\(v\)\+2\)\/2/.test(plot31), 'rung 31 plot: height from the width, never stretched; rung 30 / second order / measured, signed, on rung 24\'s log axis with both 5% lines');
     ok(/To second order that is b − θ′a \(rung 30\) plus three terms: ½θ″a²/.test(html) && /θ′aa′/.test(html) && /− b′a, the turn read where the stretched point came from/.test(html) && /ℓ\* \+ a\(ℓ\*\) = ℓ/.test(html) && /去到二階，即係 b − θ′a（第 30 級）加三項：½θ″a²/.test(html), 'rung 31 Why (the stretch carries the cut along the ray; the winding, the stretch and the turn change on the way) is EN + 繁中');
@@ -4735,7 +4875,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const fn33 = html.slice(html.indexOf('function solveds('), html.indexOf('function curveName('));
     ok(/msvw\.hidden=!K\.pending/.test(fn33) && /if\(K\.pending\)\{put\(msvi,'',''\)/.test(fn33) && !/Loading|Working|Tracing|Solving|計緊|畫緊|解緊/.test(fn33), 'rung 33 shows the skeleton (question lines + 44px pills) while the copy × fork is worked out, no text placeholder');
     const tab33 = html.slice(html.indexOf('function solvedTable'), html.indexOf('function solveds('));
-    ok(/class="sk"><i><\/i>/.test(tab33) && !/Loading|Working out|計緊/.test(tab33) && /setTimeout\(/.test(tab33) && /Math\.abs\(Q\.off\)>0\.05/.test(tab33) && /Q\.closer/.test(tab33) && /Q\.signs<Q\.ofSign/.test(tab33), 'rung 33\'s table shows skeleton cells (no text placeholder), works rows out one at a time off the click, marks rows more than 0.05 off, an edge no nearer and a lost sign');
+    ok(/class="sk"><i><\/i>/.test(tab33) && !/Loading|Working out|計緊/.test(tab33) && /M\.chainAsk\(33,p\[0\],p\[1\],\w+RowLanded\)/.test(tab33) && !/setTimeout\(/.test(tab33) && /Math\.abs\(Q\.off\)>0\.05/.test(tab33) && /Q\.closer/.test(tab33) && /Q\.signs<Q\.ofSign/.test(tab33), 'rung 33\'s table shows skeleton cells (no text placeholder), asks the worker for each row (chainAsk), never on this thread, marks rows more than 0.05 off, an edge no nearer and a lost sign');
     const plot33 = html.slice(html.indexOf('function solvedPlot'), html.indexOf('var solvedRows'));
     ok(/height:auto" role="img"/.test(plot33) && /\['pred','#f5a623',Q\.predicted/.test(plot33) && /\['meas','#f2f0ea',Q\.measured/.test(plot33) && /c\.moved-1/.test(plot33) && /\[0\.05,-0\.05\]/.test(plot33) && /Math\.log10\(v\)\+2\)\/2/.test(plot33) && /id="svClip"/.test(plot33), 'rung 33 plot: height from the width, never stretched; δ̃ added, δ solved in and the fine ruler, signed, on rung 24\'s log axis with both 5% lines');
     ok(/Solved in, the edge reads −5\.84%: 0\.87 points from the measured, further than δ̃ added \(0\.64\), not within 0\.5/.test(html) && /nearer the measured than δ̃ did on 6 and further on 6/.test(html) && /0\.67, 0\.78, 0\.58 and 0\.94 of the copy against 0\.70, 0\.79, 0\.60 and holds: 3 of 4 within 0\.05/.test(html) && /46 of the 48 circles past 0\.2/.test(html) && /\+0\.12% against −0\.76%/.test(html) && /\+0\.98% against −0\.46%/.test(html) && /the 74 of 64,746 it leaves out lie more than 3 times past the copy's edge/.test(html) && /So the 0\.87 points are δ's own: a series cut at third order/.test(html), 'rung 33 Why states the tested numbers (EN)');
@@ -4758,7 +4898,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const fn34 = html.slice(html.indexOf('function fourths('), html.indexOf('function curveName('));
     ok(fn34.length > 100 && /mfow\.hidden=!K\.pending/.test(fn34) && /if\(K\.pending\)\{put\(mfoi,'',''\)/.test(fn34) && !/Loading|Working|Tracing|Solving|計緊|畫緊|解緊/.test(fn34), 'rung 34 shows the skeleton (question lines + 44px pills) while the copy × fork is worked out, no text placeholder');
     const tab34 = html.slice(html.indexOf('function fourthTable'), html.indexOf('function fourths('));
-    ok(/class="sk"><i><\/i>/.test(tab34) && !/Loading|Working out|計緊/.test(tab34) && /setTimeout\(/.test(tab34) && /Math\.abs\(Q\.off\)>0\.05/.test(tab34) && /Q\.closer/.test(tab34) && /Q\.shrinks/.test(tab34) && /Q\.signs<Q\.ofSign/.test(tab34), 'rung 34\'s table shows skeleton cells (no text placeholder), works rows out one at a time off the click, marks rows more than 0.05 off, an edge no nearer, a series that grows at the edge and a lost sign');
+    ok(/class="sk"><i><\/i>/.test(tab34) && !/Loading|Working out|計緊/.test(tab34) && /M\.chainAsk\(34,p\[0\],p\[1\],\w+RowLanded\)/.test(tab34) && !/setTimeout\(/.test(tab34) && /Math\.abs\(Q\.off\)>0\.05/.test(tab34) && /Q\.closer/.test(tab34) && /Q\.shrinks/.test(tab34) && /Q\.signs<Q\.ofSign/.test(tab34), 'rung 34\'s table shows skeleton cells (no text placeholder), asks the worker for each row (chainAsk), never on this thread, marks rows more than 0.05 off, an edge no nearer, a series that grows at the edge and a lost sign');
     const plot34 = html.slice(html.indexOf('function fourthPlot'), html.indexOf('var fourthRows'));
     ok(/height:auto" role="img"/.test(plot34) && /\['pred','#f5a623',Q\.predicted/.test(plot34) && /\['meas','#f2f0ea',Q\.measured/.test(plot34) && /c\.third-1/.test(plot34) && /\[0\.05,-0\.05\]/.test(plot34) && /Math\.log10\(v\)\+2\)\/2/.test(plot34) && /id="foClip"/.test(plot34), 'rung 34 plot: height from the width, never stretched; the third order, the fourth and the fine ruler, signed, on rung 24\'s log axis with both 5% lines');
     ok(/1\/9 · 8\/63's edge now reads −4\.65%: 0\.32 points from the measured, within 0\.5/.test(html) && /\|h₄η⁴\| \/ \|h₃η³\| 1\.14–2\.02 on the worst ray/.test(html) && /\|Qε⁴\| \/ \|Kε³\| at most 0\.87/.test(html) && /−7\.16% → −5\.37% against −7\.04%/.test(html) && /−7\.83% → −4\.84% against −7\.54%/.test(html) && /−6\.96% → −4\.56% against −6\.32%/.test(html) && /0\.85, holds, holds against 0\.70, 0\.79, 0\.60: 1 of 4 within 0\.05/.test(html) && /the 657 of 64,746 points it leaves out all lie more than 2\.4 times past the copy's edge/.test(html) && /the sign is right on all 48 circles past 0\.2/.test(html) && /There are no mixed εη terms to add/.test(html), 'rung 34 Why states the tested numbers (EN)');
@@ -4782,7 +4922,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const fn35 = html.slice(html.indexOf('function etas('), html.indexOf('function curveName('));
     ok(fn35.length > 100 && /meww\.hidden=!K\.pending/.test(fn35) && /if\(K\.pending\)\{put\(mewi,'',''\)/.test(fn35) && !/Loading|Working|Tracing|Solving|計緊|畫緊|解緊/.test(fn35), 'rung 35 shows the skeleton (question lines + 44px pills) while the copy × fork is worked out, no text placeholder');
     const tab35 = html.slice(html.indexOf('function etaTable'), html.indexOf('function etas('));
-    ok(/class="sk"><i><\/i>/.test(tab35) && !/Loading|Working out|計緊/.test(tab35) && /setTimeout\(/.test(tab35) && /Math\.abs\(Q\.off\)>0\.05/.test(tab35) && /Q\.closer/.test(tab35) && /Q\.shrinks/.test(tab35) && /Q\.seriesMiss/.test(tab35) && /Q\.signs<Q\.ofSign/.test(tab35), 'rung 35\'s table shows skeleton cells (no text placeholder), works rows out one at a time off the click, marks rows more than 0.05 off, an edge no nearer, an ε series that grows at the edge and a lost sign');
+    ok(/class="sk"><i><\/i>/.test(tab35) && !/Loading|Working out|計緊/.test(tab35) && /M\.chainAsk\(35,p\[0\],p\[1\],\w+RowLanded\)/.test(tab35) && !/setTimeout\(/.test(tab35) && /Math\.abs\(Q\.off\)>0\.05/.test(tab35) && /Q\.closer/.test(tab35) && /Q\.shrinks/.test(tab35) && /Q\.seriesMiss/.test(tab35) && /Q\.signs<Q\.ofSign/.test(tab35), 'rung 35\'s table shows skeleton cells (no text placeholder), asks the worker for each row (chainAsk), never on this thread, marks rows more than 0.05 off, an edge no nearer, an ε series that grows at the edge and a lost sign');
     const plot35 = html.slice(html.indexOf('function etaPlot'), html.indexOf('var etaRows'));
     ok(/height:auto" role="img"/.test(plot35) && /\['pred','#f5a623',Q\.predicted/.test(plot35) && /\['meas','#f2f0ea',Q\.measured/.test(plot35) && /c\.fourth-1/.test(plot35) && /\[0\.05,-0\.05\]/.test(plot35) && /Math\.log10\(v\)\+2\)\/2/.test(plot35) && /id="etClip"/.test(plot35), 'rung 35 plot: height from the width, never stretched; the fourth order, the η side whole and the fine ruler, signed, on rung 24\'s log axis with both 5% lines');
     ok(/All four 1\/4 forks land at the copy's edge within 0\.11 points of the measured: −7\.04% against −7\.04%, −7\.52% against −7\.54%, −6\.22% against −6\.32%, −4\.87% against −4\.97%/.test(html) && /0\.71, 0\.79, 0\.60 and hold, against 0\.70, 0\.79, 0\.60 and holds: all 4 within 0\.05/.test(html) && /rung 34's η series sat 36–72% off the whole η side/.test(html) && /\|Qε⁴\| \/ \|Kε³\| at most 0\.87/.test(html) && /the 643 of 64,746 points Newton leaves out all lie more than 2\.2 times past the copy's edge/.test(html) && /So the miss lived on the η side/.test(html), 'rung 35 Why states the tested numbers (EN)');
@@ -4806,7 +4946,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const fn36 = html.slice(html.indexOf('function epss('), html.indexOf('function curveName('));
     ok(fn36.length > 100 && /mepw\.hidden=!K\.pending/.test(fn36) && /if\(K\.pending\)\{put\(mepi,'',''\)/.test(fn36) && !/Loading|Working|Tracing|Solving|計緊|畫緊|解緊/.test(fn36), 'rung 36 shows the skeleton (question lines + 44px pills) while the copy × fork is worked out, no text placeholder');
     const tab36 = html.slice(html.indexOf('function epsTable'), html.indexOf('function epss('));
-    ok(/class="sk"><i><\/i>/.test(tab36) && !/Loading|Working out|計緊/.test(tab36) && /setTimeout\(/.test(tab36) && /Math\.abs\(Q\.off\)>0\.05/.test(tab36) && /Q\.worst>0\.0005/.test(tab36) && /Q\.seriesMiss/.test(tab36) && /Q\.signs<Q\.ofSign/.test(tab36), 'rung 36\'s table shows skeleton cells (no text placeholder), works rows out one at a time off the click, marks a worst circle over 0.05 points, a reach more than 0.05 off and a lost sign');
+    ok(/class="sk"><i><\/i>/.test(tab36) && !/Loading|Working out|計緊/.test(tab36) && /M\.chainAsk\(36,p\[0\],p\[1\],\w+RowLanded\)/.test(tab36) && !/setTimeout\(/.test(tab36) && /Math\.abs\(Q\.off\)>0\.05/.test(tab36) && /Q\.worst>0\.0005/.test(tab36) && /Q\.seriesMiss/.test(tab36) && /Q\.signs<Q\.ofSign/.test(tab36), 'rung 36\'s table shows skeleton cells (no text placeholder), asks the worker for each row (chainAsk), never on this thread, marks a worst circle over 0.05 points, a reach more than 0.05 off and a lost sign');
     const plot36 = html.slice(html.indexOf('function epsPlot'), html.indexOf('var epsRows'));
     ok(/height:auto" role="img"/.test(plot36) && /off\(c,'eta'\)/.test(plot36) && /off\(c,'pred'\)/.test(plot36) && /\[0\.05,-0\.05\]/.test(plot36) && /\[0\.13,-0\.13\]/.test(plot36) && /Math\.log10\(v\)\+2\)\/2/.test(plot36) && /id="epClip"/.test(plot36), 'rung 36 plot: height from the width, never stretched; predicted minus measured for the η side whole and both sides whole, on rung 24\'s log axis with ±0.05 points and the ruler\'s own ±0.13');
     ok(/All four 1\/4 forks now land on the measured at the copy's edge: −7\.04% against −7\.04%, −7\.54% against −7\.54%, −6\.31% against −6\.32%, −4\.97% against −4\.97%; their worst circle drops from up to 0\.10 points to at most 0\.015/.test(html) && /0\.70, 0\.79, 0\.60 and hold, against 0\.70, 0\.79, 0\.60 and holds \(each within 0\.001\)/.test(html) && /the ε series was at most 0\.33% off the whole ε side, and that was the last 0\.1 points/.test(html) && /the worst circle is 0\.094 points \(was 0\.103\), 11 of 12 under 0\.05/.test(html) && /inside the fine ruler's own 0\.13% \(rung 28\)/.test(html) && /the 4,281 of 64,746 points Newton leaves out all lie more than 2\.1 times past the copy's edge/.test(html), 'rung 36 Why states the tested numbers (EN)');
@@ -4830,7 +4970,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const fn37 = html.slice(html.indexOf('function rulers('), html.indexOf('function curveName('));
     ok(fn37.length > 100 && /mrlw\.hidden=!K\.pending/.test(fn37) && /if\(K\.pending\)\{put\(mrli,'',''\)/.test(fn37) && !/Loading|Working|Tracing|Solving|計緊|畫緊|解緊/.test(fn37), 'rung 37 shows the skeleton (question lines + 44px pills) while the copy × fork is worked out, no text placeholder');
     const tab37 = html.slice(html.indexOf('function rulerTable'), html.indexOf('function rulers('));
-    ok(/class="sk"><i><\/i>/.test(tab37) && !/Loading|Working out|計緊/.test(tab37) && /setTimeout\(/.test(tab37) && /Q\.worst\[16\]>0\.0003/.test(tab37) && /Q\.move>0\.001/.test(tab37) && /Q\.measured\[32\]/.test(tab37), 'rung 37\'s table shows skeleton cells (no text placeholder), works rows out one at a time off the click, marks a 16-a-level worst circle over 0.03 points and a reach that moves with the ruler');
+    ok(/class="sk"><i><\/i>/.test(tab37) && !/Loading|Working out|計緊/.test(tab37) && /M\.chainAsk\(37,p\[0\],p\[1\],\w+RowLanded\)/.test(tab37) && !/setTimeout\(/.test(tab37) && /Q\.worst\[16\]>0\.0003/.test(tab37) && /Q\.move>0\.001/.test(tab37) && /Q\.measured\[32\]/.test(tab37), 'rung 37\'s table shows skeleton cells (no text placeholder), asks the worker for each row (chainAsk), never on this thread, marks a 16-a-level worst circle over 0.03 points and a reach that moves with the ruler');
     const plot37 = html.slice(html.indexOf('function rulerPlot'), html.indexOf('var rulerRows'));
     ok(/height:auto" role="img"/.test(plot37) && /line\(8,/.test(plot37) && /line\(16,/.test(plot37) && /line\(32,/.test(plot37) && /\[0\.03,-0\.03\]/.test(plot37) && /Math\.log10\(v\)\+2\)\/2/.test(plot37) && /id="rlClip"/.test(plot37), 'rung 37 plot: height from the width, never stretched; rung 36\'s prediction minus the measured on 8, 16 and 32 points a level, on rung 24\'s log axis with ±0.03 points');
     ok(/what it left on each circle, up to 0\.094 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01 of the copy\)/.test(html) && /all 57,555 roots inside twice the copy's edge sit on the parameter ray's 16-a-level points within 1\.4e-9 of the distance to c/.test(html) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(html) && /up to 0\.031 points, 1\/5 · 4\/15's 1\/2 fork at 0\.01 of the copy again, a third of what the 8-a-level ruler left \(traced 64 a level, 0\.035/.test(html) && /on the 1\/4 forks at most 0\.002/.test(html) && /No measured reach moves by 0\.001 of the copy on any ruler/.test(html) && /the last 0\.09 points were the ruler, on both sides/.test(html), 'rung 37 Why states the tested numbers (EN)');
@@ -4854,7 +4994,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const fn38 = html.slice(html.indexOf('function limits('), html.indexOf('function curveName('));
     ok(fn38.length > 100 && /mlmw\.hidden=!K\.pending/.test(fn38) && /if\(K\.pending\)\{put\(mlmi,'',''\)/.test(fn38) && !/Loading|Working|Tracing|Solving|計緊|畫緊|解緊/.test(fn38), 'rung 38 shows the skeleton (question lines + 44px pills) while the copy × fork is worked out, no text placeholder');
     const tab38 = html.slice(html.indexOf('function limitTable'), html.indexOf('function limits('));
-    ok(/class="sk"><i><\/i>/.test(tab38) && !/Loading|Working out|計緊/.test(tab38) && /setTimeout\(/.test(tab38) && /M\.LIMIT_RUNGS\.map/.test(tab38) && /Q\.reads\[8\]\[md\]/.test(tab38) && /Q\.reads\.lim\[md\]/.test(tab38) && /Q\.changed\.length\?' class="x"'/.test(tab38), 'rung 38\'s tables: rungs × answer (8 a level vs the limit, a change marked), and all 12 copy × fork as skeleton cells worked out one at a time off the click');
+    ok(/class="sk"><i><\/i>/.test(tab38) && !/Loading|Working out|計緊/.test(tab38) && /M\.chainAsk\(38,p\[0\],p\[1\],\w+RowLanded\)/.test(tab38) && !/setTimeout\(/.test(tab38) && /M\.LIMIT_RUNGS\.map/.test(tab38) && /Q\.reads\[8\]\[md\]/.test(tab38) && /Q\.reads\.lim\[md\]/.test(tab38) && /Q\.changed\.length\?' class="x"'/.test(tab38), 'rung 38\'s tables: rungs × answer (8 a level vs the limit, a change marked), and all 12 copy × fork as skeleton cells, each row asked of the worker (chainAsk)');
     const plot38 = html.slice(html.indexOf('function limitPlot'), html.indexOf('function limitTable'));
     ok(/height:auto" role="img"/.test(plot38) && /line\(1,/.test(plot38) && /line\(2,/.test(plot38) && /line\(3,/.test(plot38) && /line\(4,'#f5a623'/.test(plot38) && /c\.bound\/c\.g\[0\]/.test(plot38) && /Math\.log10\(v\)\+2\)\/2/.test(plot38) && /id="lmClip"/.test(plot38), 'rung 38 plot: height from the width, never stretched; each circle\'s gap against the 8-a-level one at 16, 32, 64 and the limit (with its bound), on rung 24\'s log axis');
     ok(/not one clean 1\/S²\. Circle by circle only 103 of 156 settle monotonely \(p from 0\.65 to 10, median 1\.75\)/.test(html) && /p from 1\.1 to 2\.9 \(8 → 16 → 32\) and 1\.5 to 2\.8 \(16 → 32 → 64\)/.test(html) && /The limit moves a gap at most 0\.13 points from the 8-a-level ruler, known to within 0\.006/.test(html) && /107 of 108 stand on every ruler, 8, 16, 32, 64 and the limit/.test(html) && /drops from 0\.094 points to 0\.035, under rung 36's 0\.05/.test(html), 'rung 38 Why states the tested numbers (EN)');
@@ -4885,7 +5025,10 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(/相差唔夠 0\.000003 個百分點/.test(html) && /156 個圈有 103 個單調；兩個極限每個圈相差唔夠 0\.000001 個百分點/.test(html) && /推去極限佢郁 0\.035 個百分點（每個極限準到 0\.006）/.test(html) && /唔係成條方程差咗/.test(html), 'rung 39 Why states the tested numbers (繁中)');
     ok(st && /New: Both rulers' limit \(rung 39\)/.test(st[1]) && /within 0\.000003 points/.test(st[1]) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(st[1]) && /was the predicted side's own 16-a-level chord/.test(st[1]) && /Web Worker/.test(st[1]) &&
       /新：兩把尺嘅極限（第 39 級）/.test(st[2]) && /唔係成條方程差咗/.test(st[2]) && (st[1].match(/New:/g) || []).length === 1 && (st[2].match(/新：/g) || []).length === 1, 'STATUS (EN + 繁中) names the shipped rung 39 (both rulers\' limit) and its numbers as the one new thing');
-    ok(st && /Next: the chain in the worker/.test(st[1]) && /下一步：條鏈搬入 worker/.test(st[2]), 'STATUS (EN + 繁中) names step 44 (the chain in the worker) as next');
+    ok(st && !/Next: the chain in the worker/.test(st[1]) && !/下一步：條鏈搬入 worker/.test(st[2]), 'STATUS (EN + 繁中) no longer names step 44 (the chain in the worker, shipped) as next');
+    ok(st && /Also new: the chain in the worker — rungs 28–38 now work their copy × fork out in the Web Worker/.test(st[1]) && /from 4\.0–10\.6 s to under 0\.08 s/.test(st[1]) && /text, numbers and 12-row tables unchanged/.test(st[1]) &&
+      /仲有新嘅：條鏈搬入咗 worker/.test(st[2]) && /4\.0–10\.6 秒跌到唔夠 0\.08 秒/.test(st[2]) &&
+      /Next: the rest of the chain in the worker — rungs 20–27 and rung 39's circles/.test(st[1]) && /下一步：條鏈其餘部分搬入 worker/.test(st[2]), 'STATUS (EN + 繁中) names step 44 (the chain in the worker) shipped with its measure, and step 45 (the rest of the chain) next');
     ok(/<script src="\/mandel\.js"><\/script>/.test(html) && fs.existsSync(path.join(__dirname, 'both-worker.js')), 'the worker file ships beside the page (served at /both-worker.js, which mandel.js asks for)');
   }
   // Rung 32: a finer solved ray.
@@ -4903,7 +5046,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const fn32 = html.slice(html.indexOf('function finers('), html.indexOf('function curveName('));
     ok(/mfrw\.hidden=!K\.pending/.test(fn32) && /if\(K\.pending\)\{put\(mfri,'',''\)/.test(fn32) && !/Loading|Working|Tracing|計緊|畫緊/.test(fn32), 'rung 32 shows the skeleton (question lines + 44px pills) while the copy × fork is worked out, no text placeholder');
     const tab32 = html.slice(html.indexOf('function finerTable'), html.indexOf('function finers('));
-    ok(/class="sk"><i><\/i>/.test(tab32) && !/Loading|Working out|計緊/.test(tab32) && /setTimeout\(/.test(tab32) && /Math\.abs\(Q\.off\)>0\.05/.test(tab32) && /Q\.ruler>0\.001/.test(tab32), 'rung 32\'s table shows skeleton cells (no text placeholder), works rows out one at a time off the click, marks rows more than 0.05 off and a ruler that moved 0.1%');
+    ok(/class="sk"><i><\/i>/.test(tab32) && !/Loading|Working out|計緊/.test(tab32) && /M\.chainAsk\(32,p\[0\],p\[1\],\w+RowLanded\)/.test(tab32) && !/setTimeout\(/.test(tab32) && /Math\.abs\(Q\.off\)>0\.05/.test(tab32) && /Q\.ruler>0\.001/.test(tab32), 'rung 32\'s table shows skeleton cells (no text placeholder), asks the worker for each row (chainAsk), never on this thread, marks rows more than 0.05 off and a ruler that moved 0.1%');
     const plot32 = html.slice(html.indexOf('function finerPlot'), html.indexOf('var finerRows'));
     ok(/height:auto" role="img"/.test(plot32) && /\['pred','#f5a623',Q\.predicted/.test(plot32) && /\['meas','#f2f0ea',Q\.measured/.test(plot32) && /c\.was\.meas-1/.test(plot32) && /c\.walk-1/.test(plot32) && /\[0\.05,-0\.05\]/.test(plot32) && /Math\.log10\(v\)\+2\)\/2/.test(plot32), 'rung 32 plot: height from the width, never stretched; both rulers, the second order and all orders on the ray, signed, on rung 24\'s log axis with both 5% lines');
     ok(/The ruler holds still: the solved gaps move by under 0\.1%, every measured miss by under 0\.1 points \(1\/9 · 8\/63's edge: −4\.97% again\)/.test(html) && /0\.65, 0\.77, 0\.57 and 0\.94 against 0\.70, 0\.79, 0\.60 and holds, 3 of 4 within 0\.05/.test(html) && /all 48 circles past 0\.2\. So the edge is the prediction's, not the ruler's/.test(html) && /0\.46 points apart on 7\/15 · 8\/15's 1\/4 fork with 8 points a level, 0\.55 with 16/.test(html) && /10 to 30 points along the ray/.test(html) && /within 0\.01 points of the moved points on every circle of all 12/.test(html) && /−5\.61% at 1\/9 · 8\/63's edge/.test(html) && /1\.13 points past the measured −4\.97%, 0\.49 are higher orders and 0\.64 belong to δ̃ itself/.test(html), 'rung 32 Why states the tested numbers (EN)');
@@ -4926,7 +5069,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const fn30 = html.slice(html.indexOf('function signs('), html.indexOf('function leaves('));
     ok(/msgw\.hidden=!K\.pending/.test(fn30) && /if\(K\.pending\)\{put\(msgi,'',''\)/.test(fn30) && !/Loading|Working|Tracing|計緊|畫緊/.test(fn30), 'rung 30 shows the skeleton (question lines + 44px pills) while the copy × fork is worked out, no text placeholder');
     const tab30 = html.slice(html.indexOf('function signTable'), html.indexOf('function signs('));
-    ok(/class="sk"><i><\/i>/.test(tab30) && !/Loading|Working out|計緊/.test(tab30) && /setTimeout\(/.test(tab30), 'rung 30\'s table shows skeleton cells (no text placeholder) and works rows out one at a time off the click');
+    ok(/class="sk"><i><\/i>/.test(tab30) && !/Loading|Working out|計緊/.test(tab30) && /M\.chainAsk\(30,p\[0\],p\[1\],\w+RowLanded\)/.test(tab30) && !/setTimeout\(/.test(tab30), 'rung 30\'s table shows skeleton cells (no text placeholder) and asks the worker for each row (chainAsk), never on this thread');
     const plot30 = html.slice(html.indexOf('function signPlot'), html.indexOf('var signRows'));
     ok(/height:auto" role="img"/.test(plot30) && /\['pred','#f5a623',Q\.predicted/.test(plot30) && /\['meas','#f2f0ea',Q\.measured/.test(plot30) && /\[0\.05,-0\.05\]/.test(plot30) && /Math\.log10\(v\)\+2\)\/2/.test(plot30), 'rung 30 plot: height from the width, never stretched; signed predicted / measured on rung 24\'s log axis with both 5% lines');
     ok(/the cut moves by Im δ̃ − Re δ̃ · dθ\/d log r/.test(html) && /切點移 Im δ̃ − Re δ̃ · dθ\/d log r/.test(html) && /δ̃ = δ \/ \(1 − \(D − a₂\)ε\)/.test(html), 'rung 30 Why (a turn, a stretch by the winding, over the equation\'s own slope) is EN + 繁中');
@@ -4952,7 +5095,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const fn28 = html.slice(html.indexOf('function fines('), html.indexOf('function wholeName'));
     ok(/mfnw\.hidden=!K\.pending/.test(fn28) && /if\(K\.pending\)\{put\(mfni,'',''\)/.test(fn28) && !/Loading|Working|Tracing|計緊|畫緊/.test(fn28) && /\.skwait \.skb\{[^}]*height:44px[^}]*animation:shim/.test(html) && /prefers-reduced-motion:reduce\)\{\.skwait \.skl,\.skwait \.skb\{animation:none\}/.test(html), 'rung 28 shows a skeleton (question lines + 44px pills, no shimmer under reduced motion) while its rays are traced, no text placeholder');
     const tab28 = html.slice(html.indexOf('function fineTable'), html.indexOf('function fines('));
-    ok(/class="sk"><i><\/i>/.test(tab28) && !/Loading|Working out|計緊/.test(tab28), 'rung 28\'s table shows skeleton cells (no text placeholder) while rows are worked out');
+    ok(/class="sk"><i><\/i>/.test(tab28) && !/Loading|Working out|計緊/.test(tab28) && /M\.chainAsk\(28,p\[0\],p\[1\],\w+RowLanded\)/.test(tab28) && !/setTimeout\(/.test(tab28), 'rung 28\'s table shows skeleton cells (no text placeholder) while each row is asked of the worker (chainAsk)');
     ok(/height:auto" role="img"/.test(html.slice(html.indexOf('function finePlot'), html.indexOf('var fineRows'))) && /'qsolved','#f5a623'/.test(html) && /'fsolved','#f2f0ea'/.test(html) && /\['ruler','#9a97a3'/.test(html), 'rung 28 plot: height from the width, never stretched; coarse / fine on rung 24\'s log axis');
     ok(/Was rungs 20–27's measuring tape good enough\?/.test(html) && /第 20–27 級把尺夠唔夠準？/.test(html) && /the noise hid no trend and invented none/.test(html) && /冇遮住任何趨勢，亦冇造出任何趨勢/.test(html), 'rung 28 Why (the noise hid no trend and invented none) is EN + 繁中');
     // STATUS's and Why's numbers hold.
@@ -5142,7 +5285,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/The ε side whole \(rung 36\)/.test(readme) && /land on the measured at the copy's edge \(−7\.04\/−7\.04, −7\.54\/−7\.54, −6\.31\/−6\.32, −4\.97\/−4\.97%\)/.test(readme) && /reaches 0\.70, 0\.79, 0\.60, holds against 0\.70, 0\.79, 0\.60, holds \(each within 0\.001\)/.test(readme) && /every circle of all 12 within 0\.094 points/.test(readme) && !/Next: the ε side whole/.test(readme) && /- Rung 36:/.test(readme), 'README status names rung 36 shipped');
   ok(/The ruler checked \(rung 37\)/.test(readme) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(readme) && /up to 0\.031 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01×\)/.test(readme) && /The last 0\.09 points were the ruler/.test(readme) && !/Next: the ruler's limit/.test(readme) && !/Next: the ruler checked/.test(readme) && /- Rung 37:/.test(readme), 'README status names rung 37 shipped, step 42 no longer next');
   ok(/The ruler's limit \(rung 38\)/.test(readme) && /107 of 108 verdicts stand on every ruler/.test(readme) && /rung 36 on 1\/5 · 4\/15's 1\/2 fork \(worst circle 0\.094 → 0\.035 points/.test(readme) && /103 of 156 circles monotone: no single 1\/S²/.test(readme) && !/Next: both rulers' limit/.test(readme) && /- Rung 38:/.test(readme), 'README status names rung 38 shipped and step 43 (both rulers\' limit) next');
-  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Next: the chain in the worker/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js`/.test(readme), 'README status names rung 39 shipped and step 44 (the chain in the worker) next');
+  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && /Next: the rest of the chain in the worker/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js`/.test(readme), 'README status names rung 39 shipped and step 44 (the chain in the worker) next');
   ok(/The whole equation \(rung 27\)/.test(readme) && /0\.1–2\.4%/.test(readme) && /2\.5–3\.4%/.test(readme) && /0\.73–0\.91/.test(readme) && !/Next: a finer ruler/.test(readme) && !/Next: the whole equation/.test(readme) && /- Rung 27:/.test(readme), 'README status names rung 27 shipped and step 32 next');
   // Every element handle in the explorer's script is declared once (a second `mks=` once sent rung 5's words into rung 14's panel).
   const decl = (html.match(/var mdB=\$\('mdBtn'\)[^;]*;/) || [''])[0], names = [...decl.matchAll(/[,\s](\w+)=(?:\$\(|document\.)/g)].map((x) => x[1]);
