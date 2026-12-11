@@ -1932,7 +1932,8 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     // The views: each decade's circle round c, framed at 360 and 1280 px, under MAX_ZOOM; the decade reads back.
     for (let d = 0; d <= 4; d++) {
       const v = M.rateView(c, fk, d), r = D[d].r;
-      ok(v.x === P[0] && v.y === P[1] && !v.j && v.z < M.MAX_ZOOM && M.rateDecade(v, c, fk) === d, `${tag}, decade ${d}: on c at zoom ${v.z.toExponential(2)} (under MAX_ZOOM), the decade reads back`);
+      // within 1e-12 of R.top, not ===: rateView reads REACH_HOME (step 45), whose numbers another engine's Math may round one ulp apart
+      ok(Math.abs(v.x - P[0]) <= 1e-12 * R.top && Math.abs(v.y - P[1]) <= 1e-12 * R.top && !v.j && v.z < M.MAX_ZOOM && M.rateDecade(v, c, fk) === d, `${tag}, decade ${d}: on c at zoom ${v.z.toExponential(2)} (under MAX_ZOOM), the decade reads back`);
       for (const [Wd, H] of [[360, 450], [1280, 760]]) {
         const u = M.unitsPerPx(v, Wd, H), Q = M.complexToPx(v, P[0], P[1], Wd, H), Rr = r / u;
         ok(Math.abs(Q.px - Wd / 2) < 1 && Math.abs(Q.py - H / 2) < 1 && Rr > 60 && Q.px - Rr - 20 > 0 && Q.px + Rr + 20 < Wd && Q.py - Rr - 20 > 0 && Q.py + Rr + 20 < H, `${tag}, decade ${d}: frames its circle (${Wd}×${H}, circle ${Rr.toFixed(0)} px)`);
