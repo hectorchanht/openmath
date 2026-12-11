@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Step 44's measure: does any ladder rung hold the page's main thread? Headless Chrome (CDP), 390 px, a fresh tab per rung.
+// Step 44's measure (step 45: rungs 20–27 and 39 too): does any ladder rung hold the page's main thread? Headless Chrome (CDP), 390 px, a fresh tab per rung.
 //   node scripts/ladder-longtasks.mjs <base url> <out.json> open  28,29,…  [port]
 //     long tasks from navigation until the rung answers (+1.5 s), time to answer, panel text before and after a guess
+//     (answered: the rung's skeleton hidden, or none, as on a page from before step 45, and its guess buttons drawn)
 //   node scripts/ladder-longtasks.mjs <base url> <out.json> table 28,29,…  [port]
 //     guess, wait for the 12-row table, panel text with the table, the longest task while it filled (4 tabs at once)
 // Each rung opens on 1/9 · 8/63's 1/4 fork (mc=1.9&mt=1.4), the slowest copy × fork. Needs Google Chrome; node ≥ 22.
@@ -38,7 +39,7 @@ async function tab() {
   const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true }, sessionId)).result.value;
   return { sessionId, targetId, ev, errs };
 }
-const answered = (md) => `(function(){var r=document.getElementById('mRung${md}');if(!r||r.hidden||document.readyState!=='complete')return false;var w=r.querySelector('.skwait');var b=r.querySelector('[aria-labelledby$="Say"] button');return !!w&&w.hidden&&!!b;})()`;
+const answered = (md) => `(function(){var r=document.getElementById('mRung${md}');if(!r||r.hidden||document.readyState!=='complete')return false;var w=r.querySelector('.skwait');var b=r.querySelector('[aria-labelledby$="Say"] button');return (!w||w.hidden)&&!!b;})()`;
 const text = (md) => `(function(){var r=document.getElementById('mRung${md}');return r?r.innerText:null;})()`;
 const tableDone = (md) => `(function(){var r=document.getElementById('mRung${md}');if(!r)return false;var tb=r.querySelectorAll('tbody tr');return tb.length>=12&&!r.querySelector('tbody .sk');})()`;
 const guess = (md) => `document.querySelector('#mRung${md} [aria-labelledby$="Say"] button').click()`;

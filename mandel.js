@@ -1550,16 +1550,19 @@
     return [{ id: 'two', v: 2 }, { id: 'less', v: about }, { id: 'ten', v: 10 }, { id: 'hundred', v: 100 }];
   }
   // The view on decade d's circle round the copy's fork: rung 16's ring view (the Mandelbrot set).
+  // Read from REACH_HOME (reachHome below: the fork's point and R.top, d's circle top × 10^−d as wiggleRate draws it), so
+  // opening rungs 20–23 or picking a copy or a fork never works rung 20 out on the page's main thread (step 45).
   function rateView(c, f, d) {
-    var R = wiggleRate(c, f); if (!R || !(d >= 0 && d <= RATE_DECADES) || d !== Math.floor(d)) return null;
-    return ringView(R.point, R.decades[d].r);
+    var H = reachHome(c, f); if (!H || !(d >= 0 && d <= RATE_DECADES) || d !== Math.floor(d)) return null;
+    return ringView(H.point, H.top * Math.pow(10, -d));
   }
   // Which decade a view is on (centred on the fork, at one of the five zooms, not a Julia set), or −1.
+  // From REACH_HOME too; z within 1e-9 (not ===): its numbers may sit one ulp off another engine's own wiggleRate.
   function rateDecade(view, c, f) {
-    var R = wiggleRate(c, f); if (!R || view.j) return -1;
-    var tol = R.decades[RATE_DECADES].r * 1e-3;
-    if (Math.abs(view.x - R.point[0]) > tol || Math.abs(view.y - R.point[1]) > tol) return -1;
-    for (var d = 0; d <= RATE_DECADES; d++) if (view.z === ringView(R.point, R.decades[d].r).z) return d;
+    var H = reachHome(c, f); if (!H || view.j) return -1;
+    var tol = H.top * Math.pow(10, -RATE_DECADES) * 1e-3;
+    if (Math.abs(view.x - H.point[0]) > tol || Math.abs(view.y - H.point[1]) > tol) return -1;
+    for (var d = 0; d <= RATE_DECADES; d++) if (Math.abs(view.z / ringView(H.point, H.top * Math.pow(10, -d)).z - 1) < 1e-9) return d;
     return -1;
   }
   // The log-log plot laid out in a w-px-wide box (height from the width, never stretched): x = decades down from the
@@ -1982,12 +1985,14 @@
     var H = reachHome(c, f); if (!H || !(i >= 0 && i < REACH_LIST.length) || i !== Math.floor(i)) return null;
     return ringView(H.point, H.top * (REACH_LIST[i] / REACH_LIST[REACH_START]));
   }
+  // From REACH_HOME as reachView (step 45: rung 39 and rungs 24–27 read their circle with no chain on this thread);
+  // circle i's r is R.top × s / 0.1 as wiggleReach draws it.
   function reachCircle(view, c, f) {
-    var X = wiggleReach(c, f); if (!X || view.j) return -1;
-    var tol = X.circles[0].r * 1e-3;
-    if (Math.abs(view.x - X.point[0]) > tol || Math.abs(view.y - X.point[1]) > tol) return -1;
+    var H = reachHome(c, f); if (!H || view.j) return -1;
+    var rOf = function (i) { return H.top * (REACH_LIST[i] / REACH_LIST[REACH_START]); }, tol = rOf(0) * 1e-3;
+    if (Math.abs(view.x - H.point[0]) > tol || Math.abs(view.y - H.point[1]) > tol) return -1;
     // z within 1e-9 (not ===): REACH_HOME's views come from numbers another engine's Math may round one ulp apart.
-    for (var i = 0; i < REACH_LIST.length; i++) if (Math.abs(view.z / ringView(X.point, X.circles[i].r).z - 1) < 1e-9) return i;
+    for (var i = 0; i < REACH_LIST.length; i++) if (Math.abs(view.z / ringView(H.point, rOf(i)).z - 1) < 1e-9) return i;
     return -1;
   }
 
@@ -3454,11 +3459,12 @@
   // object's own numbers (lineAt, reachDAt, thirdDuAt) and files every entry where its wiggle* looks, so the page reads
   // the worker's result as the chain's own and nothing below it is worked out again on the page's thread.
   var CHAIN = ['wiggle', 'rate', 'log', 'start', 'second', 'reach', 'third', 'past', 'whole', 'fine', 'leave', 'sign', 'curve', 'finer', 'solved', 'fourth', 'eta', 'eps', 'ruler', 'limit'];
-  var CHAIN_RUNGS = { 28: 'fine', 29: 'leave', 30: 'sign', 31: 'curve', 32: 'finer', 33: 'solved', 34: 'fourth', 35: 'eta', 36: 'eps', 37: 'ruler', 38: 'limit' };
+  var CHAIN_RUNGS = { 20: 'rate', 21: 'log', 22: 'start', 23: 'second', 24: 'reach', 25: 'third', 26: 'past', 27: 'whole', 28: 'fine', 29: 'leave', 30: 'sign', 31: 'curve', 32: 'finer', 33: 'solved', 34: 'fourth', 35: 'eta', 36: 'eps', 37: 'ruler', 38: 'limit' };
   var chainCaches = { wiggle: wiggleCache, rate: rateCache, log: logCache, start: startCache, second: secondCache, reach: reachCache, third: thirdCache, past: pastCache,
     whole: wholeCache, fine: fineCache, leave: leaveCache, sign: signCache, curve: curveCache, finer: finerCache, solved: solvedCache, fourth: fourthCache, eta: etaCache,
     eps: epsCache, ruler: rulerCache, limit: limitCache };
-  var chainFns = { fine: wiggleFine, leave: wiggleLeave, sign: wiggleSign, curve: wiggleCurve, finer: wiggleFiner, solved: wiggleSolved, fourth: wiggleFourth, eta: wiggleEta,
+  var chainFns = { rate: wiggleRate, log: wiggleLog, start: wiggleStart, second: wiggleSecond, reach: wiggleReach, third: wiggleThird, past: wigglePast,
+    whole: wiggleWhole, fine: wiggleFine, leave: wiggleLeave, sign: wiggleSign, curve: wiggleCurve, finer: wiggleFiner, solved: wiggleSolved, fourth: wiggleFourth, eta: wiggleEta,
     eps: wiggleEps, ruler: wiggleRuler, limit: wiggleLimit };
   // A closure the seam cannot give back (rung 27's sides needs the Newton state it closed over): calling it says so, never a silent wrong answer.
   function chainLost(k) { return function () { throw new Error('mandel.js: ' + k + '() did not cross the worker seam; work this copy × fork out on this thread to call it'); }; }
@@ -3492,12 +3498,15 @@
       var i, n;
       if (Array.isArray(v)) {
         if (Object.keys(v).length > v.length) throw new Error('packGraph: an array with named keys');
-        if (v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number') { ops.push(PK.pair); nums.push(v[0], v[1]); return; }
+        // Elements are read with .at(), never v[i] (step 45): a keyed load here sees every array the chain holds, and V8
+        // turns a [x, y] pair's double elements into object elements to keep that load's map list short. Every pair the
+        // worker packed then made its own later work (cmul …) slow: wiggleBoth after rung 24's reply took 44 s, not 19 s.
+        var a0 = v.length === 2 ? v.at(0) : null, a1 = v.length === 2 ? v.at(1) : null;
+        if (typeof a0 === 'number' && typeof a1 === 'number') { ops.push(PK.pair); nums.push(a0, a1); return; }
         ops.push(PK.arr, v.length);
         for (i = 0; i < v.length; i++) {
           if (!(i in v)) ops.push(PK.hole);
-          else if (typeof v[i] === 'function') { ops.push(PK.fn); fns.push(id, str(String(i))); }
-          else put(v[i]);
+          else { var x = v.at(i); if (typeof x === 'function') { ops.push(PK.fn); fns.push(id, str(String(i))); } else put(x); }
         }
         return;
       }
@@ -4009,8 +4018,8 @@
     // Rung 39: the guess at rung 36's worst circle with both rulers at their limit (under / stays / grows, bothChoices).
     var bothGuess = null;
     function bothLanded() { if (md === 39) ladderChanged(); }  // one stable callback: bothAsk keeps each function once
-    // Rungs 28–38 ask the worker for their copy × fork (chainAsk); the skeleton stays until the reply lands.
-    function chainLanded() { if (md >= 28 && md <= 38) ladderChanged(); }  // one stable callback: ladderAsk keeps each function once
+    // Rungs 20–38 ask the worker for their copy × fork (chainAsk; rung 39 for rung 24's circles); the skeleton stays until the reply lands.
+    function chainLanded() { if (md >= 20 && md <= 39) ladderChanged(); }  // one stable callback: ladderAsk keeps each function once
     function fineLater(c, f) { chainAsk(md, c, f, chainLanded); }
     // The turn the renderer paints this view through, about the point P: rung 18's λ (J_c through λ), rung 19's
     // k · arg ρ (zoom ρ^k, turned so it sits where the picture before it sat), else null.
@@ -4142,29 +4151,33 @@
       }
       if (md === 22) {
         // Rung 20's circles for this copy × fork, the whole gap predicted (four stages), the circle on show, the guess.
-        var cm22 = copyNow(), fm22 = forkNow(), G22 = wiggleStart(cm22, fm22);
-        L.wstart = { j: j, c: cm22, f: fm22, G: G22, R: G22 ? G22.R : null, d: G22 ? rateDecade(view, cm22, fm22) : -1, picked: !!copy, forkPicked: !!tuned,
+        var cm22 = copyNow(), fm22 = forkNow(), ok22 = chainReady(22, cm22, fm22), G22 = ok22 ? wiggleStart(cm22, fm22) : null;
+        if (!ok22) chainAsk(22, cm22, fm22, chainLanded);
+        L.wstart = { j: j, c: cm22, f: fm22, G: G22, pending: !ok22, R: G22 ? G22.R : null, d: G22 ? rateDecade(view, cm22, fm22) : -1, picked: !!copy, forkPicked: !!tuned,
           guess: startGuess, ids: ['less', 'same', 'few', 'ten'] };
         L.wstart.right = G22 && startGuess !== null ? startGuess === G22.choices.right : false;
       }
       if (md === 23) {
         // Rung 22's prediction carried to ε² (four stages), rung 20's circles, the circle on show, the guess.
-        var cm23 = copyNow(), fm23 = forkNow(), S23 = wiggleSecond(cm23, fm23);
-        L.wsecond = { j: j, c: cm23, f: fm23, S: S23, G: S23 ? S23.G : null, R: S23 ? S23.R : null, d: S23 ? rateDecade(view, cm23, fm23) : -1, picked: !!copy, forkPicked: !!tuned,
+        var cm23 = copyNow(), fm23 = forkNow(), ok23 = chainReady(23, cm23, fm23), S23 = ok23 ? wiggleSecond(cm23, fm23) : null;
+        if (!ok23) chainAsk(23, cm23, fm23, chainLanded);
+        L.wsecond = { j: j, c: cm23, f: fm23, S: S23, pending: !ok23, G: S23 ? S23.G : null, R: S23 ? S23.R : null, d: S23 ? rateDecade(view, cm23, fm23) : -1, picked: !!copy, forkPicked: !!tuned,
           guess: secondGuess, ids: ['barely', 'part', 'close', 'over'] };
         L.wsecond.right = S23 && secondGuess !== null ? secondGuess === S23.choices.right : false;
       }
       if (md === 24) {
         // Rung 23's orders on circles out to the whole copy, the measurement's edge, where each order leaves 5%, the guess.
-        var cm24 = copyNow(), fm24 = forkNow(), X24 = wiggleReach(cm24, fm24), d24 = X24 ? reachCircle(view, cm24, fm24) : -1;
-        L.wreach = { j: j, c: cm24, f: fm24, X: X24, S: X24 ? X24.S : null, R: X24 ? X24.R : null, d: d24, circle: X24 && d24 >= 0 ? X24.circles[d24] : null,
+        var cm24 = copyNow(), fm24 = forkNow(), ok24 = chainReady(24, cm24, fm24), X24 = ok24 ? wiggleReach(cm24, fm24) : null, d24 = X24 ? reachCircle(view, cm24, fm24) : -1;
+        if (!ok24) chainAsk(24, cm24, fm24, chainLanded);
+        L.wreach = { j: j, c: cm24, f: fm24, X: X24, pending: !ok24, S: X24 ? X24.S : null, R: X24 ? X24.R : null, d: d24, circle: X24 && d24 >= 0 ? X24.circles[d24] : null,
           picked: !!copy, forkPicked: !!tuned, guess: reachGuess, ids: ['barely', 'two', 'more', 'edge'] };
         L.wreach.right = X24 && reachGuess !== null ? reachGuess === X24.choices.right : false;
       }
       if (md === 25) {
         // Rung 24's circles, the first / second / third orders and rung 22's equation solved, where each leaves 5%, the guess.
-        var cm25 = copyNow(), fm25 = forkNow(), T25 = wiggleThird(cm25, fm25), d25 = T25 ? reachCircle(view, cm25, fm25) : -1;
-        L.wthird = { j: j, c: cm25, f: fm25, X: T25, T: T25, S: T25 ? T25.S : null, R: T25 ? T25.R : null, d: d25, circle: T25 && d25 >= 0 ? T25.circles[d25] : null,
+        var cm25 = copyNow(), fm25 = forkNow(), ok25 = chainReady(25, cm25, fm25), T25 = ok25 ? wiggleThird(cm25, fm25) : null, d25 = T25 ? reachCircle(view, cm25, fm25) : -1;
+        if (!ok25) chainAsk(25, cm25, fm25, chainLanded);
+        L.wthird = { j: j, c: cm25, f: fm25, X: T25, T: T25, pending: !ok25, S: T25 ? T25.S : null, R: T25 ? T25.R : null, d: d25, circle: T25 && d25 >= 0 ? T25.circles[d25] : null,
           picked: !!copy, forkPicked: !!tuned, guess: thirdGuess, ids: ['nearer', 'same', 'further'] };
         L.wthird.right = T25 && thirdGuess !== null ? thirdGuess === T25.choices.right : false;
       }
@@ -4234,8 +4247,10 @@
       }
       if (md === 39) {
         // Rung 36's predicted gaps at 8, 16, 32 and 64 points a level, carried to no chord beside the measured limit; worked
-        // out in the Web Worker (bothAsk), rung 24's circles (wiggleReach) drawn meanwhile. null while worked out.
-        var cm39 = copyNow(), fm39 = forkNow(), ok39 = bothReady(cm39, fm39), Q39 = ok39 ? wiggleBoth(cm39, fm39) : null, X39 = wiggleReach(cm39, fm39), d39 = X39 ? reachCircle(view, cm39, fm39) : -1;
+        // out in the Web Worker (bothAsk), rung 24's circles drawn meanwhile once rung 24's entry lands (chainAsk(24), asked
+        // first: the worker answers in the order asked). null while worked out.
+        var cm39 = copyNow(), fm39 = forkNow(), ok39 = bothReady(cm39, fm39), Q39 = ok39 ? wiggleBoth(cm39, fm39) : null, r39 = chainReady(24, cm39, fm39), X39 = r39 ? wiggleReach(cm39, fm39) : null, d39 = X39 ? reachCircle(view, cm39, fm39) : -1;
+        if (!r39) chainAsk(24, cm39, fm39, chainLanded);
         if (!ok39) bothAsk(cm39, fm39, bothLanded);
         L.wboth = { j: j, c: cm39, f: fm39, Q: Q39, X: X39, pending: !ok39, R: X39 ? X39.R : null, S: X39 ? X39.S : null, d: d39, circle: X39 && d39 >= 0 ? X39.circles[d39] : null,
           picked: !!copy, forkPicked: !!tuned, guess: bothGuess, ids: ['under', 'stays', 'grows'] };
@@ -4267,31 +4282,40 @@
       }
       if (md === 27) {
         // Rung 24's circles read ray by ray, the equation solved with its series pieces, each side whole, both whole; the guess.
-        var cm27 = copyNow(), fm27 = forkNow(), W27 = wiggleWhole(cm27, fm27), d27 = W27 ? reachCircle(view, cm27, fm27) : -1;
-        L.wwhole = { j: j, c: cm27, f: fm27, W: W27, T: W27 ? W27.T : null, S: W27 ? W27.S : null, R: W27 ? W27.R : null, d: d27, circle: W27 && d27 >= 0 ? W27.circles[d27] : null,
+        var cm27 = copyNow(), fm27 = forkNow(), ok27 = chainReady(27, cm27, fm27), W27 = ok27 ? wiggleWhole(cm27, fm27) : null, d27 = W27 ? reachCircle(view, cm27, fm27) : -1;
+        if (!ok27) chainAsk(27, cm27, fm27, chainLanded);
+        L.wwhole = { j: j, c: cm27, f: fm27, W: W27, pending: !ok27, T: W27 ? W27.T : null, S: W27 ? W27.S : null, R: W27 ? W27.R : null, d: d27, circle: W27 && d27 >= 0 ? W27.circles[d27] : null,
           picked: !!copy, forkPicked: !!tuned, guess: wholeGuess, ids: ['whole', 'further', 'same'] };
         L.wwhole.right = W27 && wholeGuess !== null ? wholeGuess === W27.choices.right : false;
       }
       if (md === 26) {
         // Rung 24's circles read ray by ray (past the edge too), the orders and the solved equation against it, the guess.
-        var cm26 = copyNow(), fm26 = forkNow(), V26 = wigglePast(cm26, fm26), d26 = V26 ? reachCircle(view, cm26, fm26) : -1;
-        L.wpast = { j: j, c: cm26, f: fm26, V: V26, T: V26 ? V26.T : null, S: V26 ? V26.S : null, R: V26 ? V26.R : null, d: d26, circle: V26 && d26 >= 0 ? V26.circles[d26] : null,
+        var cm26 = copyNow(), fm26 = forkNow(), ok26 = chainReady(26, cm26, fm26), V26 = ok26 ? wigglePast(cm26, fm26) : null, d26 = V26 ? reachCircle(view, cm26, fm26) : -1;
+        if (!ok26) chainAsk(26, cm26, fm26, chainLanded);
+        L.wpast = { j: j, c: cm26, f: fm26, V: V26, pending: !ok26, T: V26 ? V26.T : null, S: V26 ? V26.S : null, R: V26 ? V26.R : null, d: d26, circle: V26 && d26 >= 0 ? V26.circles[d26] : null,
           picked: !!copy, forkPicked: !!tuned, guess: pastGuess, ids: ['whole', 'most', 'soon'] };
         L.wpast.right = V26 && pastGuess !== null ? pastGuess === V26.choices.right : false;
       }
       if (md === 21) {
         // Rung 20's circles and gaps for this copy × fork, the climb predicted from dρ/dc, the decade on show and the
         // guess at which of this copy's forks climbs fastest (its forks' predictions computed only once guessed).
-        var cm21 = copyNow(), fm21 = forkNow(), G21 = wiggleLog(cm21, fm21);
-        L.wlog = { j: j, c: cm21, f: fm21, G: G21, R: G21 ? G21.R : null, d: G21 ? rateDecade(view, cm21, fm21) : -1, picked: !!copy, forkPicked: !!tuned,
-          guess: logGuess, choices: logGuess !== null ? logChoices(cm21) : null, ids: FORK_LIST.map(copyKey).concat(['same']), drifts: FORK_LIST.map(function (f) { var X = forkTuning(cm21, f); return X ? { f: f, drift: rhoDrift(X.point, X.hops, X.loop).drift, size: Math.hypot.apply(null, tanLei(X.point, X.hops, X.loop).rho) } : null; }) };
+        // Every fork of the copy is asked of the worker (this fork first): the drifts and the choices read all three
+        // (each fork's wiggleLog: drift and size are rhoDrift's and |ρ| on its fork's own point, to the bit).
+        var cm21 = copyNow(), fm21 = forkNow(), ok21 = chainReady(21, cm21, fm21);
+        if (!ok21) chainAsk(21, cm21, fm21, chainLanded);
+        FORK_LIST.forEach(function (f) { if (!chainReady(21, cm21, f)) chainAsk(21, cm21, f, chainLanded); });
+        var all21 = FORK_LIST.every(function (f) { return chainReady(21, cm21, f); }), G21 = ok21 && all21 ? wiggleLog(cm21, fm21) : null;
+        L.wlog = { j: j, c: cm21, f: fm21, G: G21, pending: !(ok21 && all21), R: G21 ? G21.R : null, d: G21 ? rateDecade(view, cm21, fm21) : -1, picked: !!copy, forkPicked: !!tuned,
+          guess: logGuess, choices: G21 && logGuess !== null ? logChoices(cm21) : null, ids: FORK_LIST.map(copyKey).concat(['same']),
+          drifts: FORK_LIST.map(function (f) { var Lf = all21 ? wiggleLog(cm21, f) : null; return Lf ? { f: f, drift: Lf.drift, size: Lf.size } : null; }) };
         L.wlog.right = L.wlog.choices ? logGuess === L.wlog.choices.right : false;
       }
       if (md === 20) {
         // The gaps after one ρ-zoom on five circles (four decades), their log-log slopes, the decade on show (−1: not
         // one of them) and the guess at the Mandelbrot set's shrink per decade.
-        var cm20 = copyNow(), fm20 = forkNow(), R20 = wiggleRate(cm20, fm20);
-        L.rate = { j: j, c: cm20, f: fm20, R: R20, d: R20 ? rateDecade(view, cm20, fm20) : -1, picked: !!copy, forkPicked: !!tuned,
+        var cm20 = copyNow(), fm20 = forkNow(), ok20 = chainReady(20, cm20, fm20), R20 = ok20 ? wiggleRate(cm20, fm20) : null;
+        if (!ok20) chainAsk(20, cm20, fm20, chainLanded);
+        L.rate = { j: j, c: cm20, f: fm20, R: R20, pending: !ok20, d: R20 ? rateDecade(view, cm20, fm20) : -1, picked: !!copy, forkPicked: !!tuned,
           guess: rateGuess, right: rateGuess === 'less' };
       }
       if (md === 3) {
@@ -5458,14 +5482,14 @@
       // circle; the guess clears (it is about this copy × fork's numbers).
       startCopyPick: function (m) {
         m = copyState(m);
-        if (!m || md !== 22 || !wiggleStart(m, forkNow())) return;
+        if (!m || md !== 22 || !reachHome(m, forkNow())) return;
         copy = m; tuned = forkNow(); startGuess = null; shotView = null;
         set(rateView(m, tuned, 0), true, true);
         ladderChanged();
       },
       startForkPick: function (m) {
         m = forkState(m);
-        if (!m || md !== 22 || !wiggleStart(copyNow(), m)) return;
+        if (!m || md !== 22 || !reachHome(copyNow(), m)) return;
         tuned = m; copy = copyNow(); startGuess = null; shotView = null;
         set(rateView(copy, m, 0), true, true);
         ladderChanged();
@@ -5477,7 +5501,7 @@
       },
       // Rung 22: guess the Mandelbrot gap against the Julia gap on the biggest circle (less / same / few / ten).
       startGuess: function (g) {
-        if (md !== 22 || startGuess !== null || ['less', 'same', 'few', 'ten'].indexOf(g) < 0) return;
+        if (md !== 22 || startGuess !== null || !chainReady(22, copyNow(), forkNow()) || ['less', 'same', 'few', 'ten'].indexOf(g) < 0) return;
         startGuess = g;
         ladderChanged();
       },
@@ -5485,14 +5509,14 @@
       // circle; the guess clears (it is about this copy × fork's numbers).
       secondCopyPick: function (m) {
         m = copyState(m);
-        if (!m || md !== 23 || !wiggleSecond(m, forkNow())) return;
+        if (!m || md !== 23 || !reachHome(m, forkNow())) return;
         copy = m; tuned = forkNow(); secondGuess = null; shotView = null;
         set(rateView(m, tuned, 0), true, true);
         ladderChanged();
       },
       secondForkPick: function (m) {
         m = forkState(m);
-        if (!m || md !== 23 || !wiggleSecond(copyNow(), m)) return;
+        if (!m || md !== 23 || !reachHome(copyNow(), m)) return;
         tuned = m; copy = copyNow(); secondGuess = null; shotView = null;
         set(rateView(copy, m, 0), true, true);
         ladderChanged();
@@ -5526,7 +5550,7 @@
       // Rung 24: guess how much further the second order reaches (barely / two / more / edge).
       // Rung 25: guess where the third order leaves 5%, against the second order (nearer / same / further).
       thirdGuess: function (g) {
-        if (md !== 25 || thirdGuess !== null || ['nearer', 'same', 'further'].indexOf(g) < 0) return;
+        if (md !== 25 || thirdGuess !== null || !chainReady(25, copyNow(), forkNow()) || ['nearer', 'same', 'further'].indexOf(g) < 0) return;
         thirdGuess = g;
         ladderChanged();
       },
@@ -5605,23 +5629,23 @@
         ladderChanged();
       },
       wholeGuess: function (g) {
-        if (md !== 27 || wholeGuess !== null || ['whole', 'further', 'same'].indexOf(g) < 0) return;
+        if (md !== 27 || wholeGuess !== null || !chainReady(27, copyNow(), forkNow()) || ['whole', 'further', 'same'].indexOf(g) < 0) return;
         wholeGuess = g;
         ladderChanged();
       },
       pastGuess: function (g) {
-        if (md !== 26 || pastGuess !== null || ['whole', 'most', 'soon'].indexOf(g) < 0) return;
+        if (md !== 26 || pastGuess !== null || !chainReady(26, copyNow(), forkNow()) || ['whole', 'most', 'soon'].indexOf(g) < 0) return;
         pastGuess = g;
         ladderChanged();
       },
       reachGuess: function (g) {
-        if (md !== 24 || reachGuess !== null || ['barely', 'two', 'more', 'edge'].indexOf(g) < 0) return;
+        if (md !== 24 || reachGuess !== null || !chainReady(24, copyNow(), forkNow()) || ['barely', 'two', 'more', 'edge'].indexOf(g) < 0) return;
         reachGuess = g;
         ladderChanged();
       },
       // Rung 23: guess what the ε² terms do on the biggest circle (barely / part / close / over).
       secondGuess: function (g) {
-        if (md !== 23 || secondGuess !== null || ['barely', 'part', 'close', 'over'].indexOf(g) < 0) return;
+        if (md !== 23 || secondGuess !== null || !chainReady(23, copyNow(), forkNow()) || ['barely', 'part', 'close', 'over'].indexOf(g) < 0) return;
         secondGuess = g;
         ladderChanged();
       },
@@ -5629,14 +5653,14 @@
       // circle; the guess clears when the copy changes (it is about the copy's forks), stays when only the fork does.
       logCopyPick: function (m) {
         m = copyState(m);
-        if (!m || md !== 21 || !wiggleLog(m, forkNow())) return;
+        if (!m || md !== 21 || !reachHome(m, forkNow())) return;
         copy = m; tuned = forkNow(); logGuess = null; shotView = null;
         set(rateView(m, tuned, 0), true, true);
         ladderChanged();
       },
       logForkPick: function (m) {
         m = forkState(m);
-        if (!m || md !== 21 || !wiggleLog(copyNow(), m)) return;
+        if (!m || md !== 21 || !reachHome(copyNow(), m)) return;
         tuned = m; copy = copyNow(); shotView = null;
         set(rateView(copy, m, 0), true, true);
         ladderChanged();
@@ -5648,7 +5672,7 @@
       },
       // Rung 21: guess whose gap / r climbs fastest among this copy's forks (a fork key, or 'same').
       logGuess: function (g) {
-        if (md !== 21 || logGuess !== null || FORK_LIST.map(copyKey).concat(['same']).indexOf(g) < 0) return;
+        if (md !== 21 || logGuess !== null || !FORK_LIST.every(function (f) { return chainReady(21, copyNow(), f); }) || FORK_LIST.map(copyKey).concat(['same']).indexOf(g) < 0) return;
         logGuess = g;
         ladderChanged();
       },
@@ -5656,7 +5680,7 @@
       // the guess clears.
       rateCopyPick: function (m) {
         m = copyState(m);
-        if (!m || md !== 20 || !wiggleRate(m, forkNow())) return;
+        if (!m || md !== 20 || !reachHome(m, forkNow())) return;
         copy = m; tuned = forkNow(); rateGuess = null; shotView = null;
         set(rateView(m, tuned, 0), true, true);
         ladderChanged();
@@ -5664,7 +5688,7 @@
       // Rung 20: pick the fork (a bulb's junction, URL mt=1.q): the copy's twin of it; the guess clears.
       rateForkPick: function (m) {
         m = forkState(m);
-        if (!m || md !== 20 || !wiggleRate(copyNow(), m)) return;
+        if (!m || md !== 20 || !reachHome(copyNow(), m)) return;
         tuned = m; copy = copyNow(); rateGuess = null; shotView = null;
         set(rateView(copy, m, 0), true, true);
         ladderChanged();
@@ -5677,7 +5701,7 @@
       },
       // Rung 20: guess how much the Mandelbrot gap shrinks when the circle shrinks 10× (a choice id: two, less, ten, hundred).
       rateGuess: function (g) {
-        var R = md === 20 && wiggleRate(copyNow(), forkNow());
+        var R = md === 20 && chainReady(20, copyNow(), forkNow()) && wiggleRate(copyNow(), forkNow());
         if (!R || rateGuess !== null || !R.choices.some(function (q) { return q.id === g; })) return;
         rateGuess = g;
         ladderChanged();

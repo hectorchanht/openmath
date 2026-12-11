@@ -4369,7 +4369,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       for (const k of ka) { if (k === 'ms') continue; const d = sameDeep(a[k], b[k], seen, p + '.' + k); if (d) return d; }  // ms: wall-clock timings, as noMs
       return null;
     };
-    const FN = { 28: 'wiggleFine', 29: 'wiggleLeave', 30: 'wiggleSign', 31: 'wiggleCurve', 32: 'wiggleFiner', 33: 'wiggleSolved', 34: 'wiggleFourth', 35: 'wiggleEta', 36: 'wiggleEps', 37: 'wiggleRuler', 38: 'wiggleLimit' };
+    const FN = { 20: 'wiggleRate', 21: 'wiggleLog', 22: 'wiggleStart', 23: 'wiggleSecond', 24: 'wiggleReach', 25: 'wiggleThird', 26: 'wigglePast', 27: 'wiggleWhole', 28: 'wiggleFine', 29: 'wiggleLeave', 30: 'wiggleSign', 31: 'wiggleCurve', 32: 'wiggleFiner', 33: 'wiggleSolved', 34: 'wiggleFourth', 35: 'wiggleEta', 36: 'wiggleEps', 37: 'wiggleRuler', 38: 'wiggleLimit' };
     const CF = { wiggle: 'wiggle', rate: 'wiggleRate', log: 'wiggleLog', start: 'wiggleStart', second: 'wiggleSecond', reach: 'wiggleReach', third: 'wiggleThird', past: 'wigglePast', whole: 'wiggleWhole',
       fine: 'wiggleFine', leave: 'wiggleLeave', sign: 'wiggleSign', curve: 'wiggleCurve', finer: 'wiggleFiner', solved: 'wiggleSolved', fourth: 'wiggleFourth', eta: 'wiggleEta', eps: 'wiggleEps', ruler: 'wiggleRuler', limit: 'wiggleLimit' };
     // Where rungs 24–39 open: REACH_HOME = wiggleReach's point and R.top to the bit, for exactly the 12 copy × fork; every
@@ -4384,8 +4384,8 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       }));
       ok(badH.length === 0 && Object.keys(M.REACH_HOME).sort().join() === keys.sort().join(), 'REACH_HOME = wiggleReach\'s point and R.top (within 1e-12, whatever the engine\'s last bit) for the 12 copy × fork; every circle\'s view the same and read back as that circle' + (badH.length ? ': ' + badH.join(' ') : ''));
       ok(M.reachHome({ k: 1, n: 3 }, { k: 1, n: 2 }) === null && M.reachView({ k: 3, n: 7 }, { k: 1, n: 2 }, 99) === null, 'reachHome refuses a copy not offered; reachView a circle not on the list');
-      ok(!/reachView[^\n]*\n[^\n]*wiggleReach\(c, f\); if \(!X \|\| !\(i/.test(msrc) && /function reachView\(c, f, i\) \{\n    var H = reachHome\(c, f\)/.test(msrc) && (msrc.match(/\|\| !reachHome\((m, forkNow\(\)|copyNow\(\), m)\)\) return;/g) || []).length === 2,
-        'opening rungs 24–39, and picking a copy or a fork there, reads REACH_HOME (no chain on the page\'s thread to find the view)');
+      ok(!/reachView[^\n]*\n[^\n]*wiggleReach\(c, f\); if \(!X \|\| !\(i/.test(msrc) && /function reachView\(c, f, i\) \{\n    var H = reachHome\(c, f\)/.test(msrc) && (msrc.match(/\|\| !reachHome\((m, forkNow\(\)|copyNow\(\), m)\)\) return;/g) || []).length === 10,
+        'opening rungs 20–39, and picking a copy or a fork there (rungs 20, 21, 22, 23 and 24–39: 10 handlers), reads REACH_HOME (no chain on the page\'s thread to find the view)');
       // A table row's label: pairName's lo and hi = pairing's, with no ray traced; the page's labels use it.
       const page44 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
       const allPairs = M.COPY_LIST.concat(M.TUNE_LIST || []), badN = allPairs.filter((c) => { const a = M.pairName(c), b = M.pairing(c); return !a || a.lo.join() !== b.lo.join() || a.hi.join() !== b.hi.join(); });
@@ -4406,7 +4406,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       ok(/named keys/.test(threw2), 'packGraph refuses what it cannot carry (an array with named keys) instead of dropping it');
     }
     ok(M.CHAIN.join() === Object.keys(CF).join() && Object.keys(M.CHAIN_RUNGS).join() === Object.keys(FN).join() && Object.keys(FN).every((md) => CF[M.CHAIN_RUNGS[md]] === FN[md]),
-      'the chain seam names every cache from rung 19 (wiggle) to rung 38 (limit), and rungs 28–38 each by its own wiggle*');
+      'the chain seam names every cache from rung 19 (wiggle) to rung 38 (limit), and rungs 20–38 each by its own wiggle*');
     // The worker in node (vm + stand-in importScripts), asked md 28..38 for one copy × fork in order, then 39: each reply,
     // after structured clone, filed into a fresh mandel.js, reads back as the full wiggle* numbers, field by field.
     const wpost = [], wctx = { setTimeout, structuredClone };
@@ -4494,6 +4494,110 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     // The ladder asks the worker for rungs 28–38 (no setTimeout working the chain out on the page's thread); rung 29 waits on its own entry.
     ok(/function fineLater\(c, f\) \{ chainAsk\(md, c, f, chainLanded\); \}/.test(msrc) && !/fineTimer/.test(msrc) && /ok29 = leaveReady\(cm29, fm29\)/.test(msrc) && (msrc.match(/fineLater\(cm(2[89]|3[0-8]), fm\1\)/g) || []).length === 11,
       'the ladder asks the worker (chainAsk) for each of rungs 28–38 while its skeleton shows; rung 29 waits on rung 29\'s own entry');
+  }
+  // --- Step 45: the rest of the chain in the worker (rungs 20–27, rung 39's circles) ---
+  {
+    const sameDeep = (a, b, seen = new Map(), p = '') => {
+      if (typeof a === 'function') return typeof b === 'function' ? null : p + ' (function lost)';
+      if (a === null || typeof a !== 'object') return Object.is(a, b) ? null : `${p}: ${a} vs ${b}`;
+      if (b === null || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return p + ' (shape)';
+      if (seen.has(a)) return seen.get(a) === b ? null : p + ' (sharing lost)';
+      seen.set(a, b);
+      const ka = Object.keys(a), kb = Object.keys(b);
+      if (ka.length !== kb.length || ka.some((k, i) => k !== kb[i])) return p + ' (keys)';
+      for (const k of ka) { if (k === 'ms') continue; const d = sameDeep(a[k], b[k], seen, p + '.' + k); if (d) return d; }
+      return null;
+    };
+    const FN45 = { 20: 'wiggleRate', 21: 'wiggleLog', 22: 'wiggleStart', 23: 'wiggleSecond', 24: 'wiggleReach', 25: 'wiggleThird', 26: 'wigglePast', 27: 'wiggleWhole' };
+    const fnOf = (k) => 'wiggle' + (k === 'wiggle' ? '' : k[0].toUpperCase() + k.slice(1));
+    ok(Object.keys(FN45).every((md) => M.CHAIN_RUNGS[md] && fnOf(M.CHAIN_RUNGS[md]) === FN45[md]), 'CHAIN_RUNGS names rungs 20–27 by their own wiggle* (rate … whole)');
+    // Slim = full, field by field: a fresh worker per rung (its reply holds wiggle … that rung and nothing above), filed into a fresh page.
+    const cc = { k: 3, n: 7 }, ff = { k: 1, n: 3 };
+    for (let md = 20; md <= 27; md++) {
+      const wpost = [], wctx = { setTimeout, structuredClone };
+      wctx.self = wctx; wctx.postMessage = (m) => wpost.push(structuredClone(m));
+      wctx.importScripts = () => vm.runInContext(msrc, wctx);
+      vm.createContext(wctx); vm.runInContext(wsrc, wctx);
+      wctx.onmessage({ data: { md, c: cc, f: ff } });
+      const got = wpost[0], n = M.CHAIN_RUNGS[md], pctx = { setTimeout }; vm.createContext(pctx); vm.runInContext(msrc, pctx);
+      const P = pctx.OpenMathMandel, before = P.chainReady(md, cc, ff);
+      P.chainPut(cc, ff, got.S);
+      const below = M.CHAIN.slice(0, M.CHAIN.indexOf(n) + 1), above = M.CHAIN.slice(M.CHAIN.indexOf(n) + 1);
+      // (rung 21's log sits beside the chain, not under it: rungs 22–27 do not read it)
+      const names = got.S.names, diffs = names.map((k) => [k, sameDeep(M[fnOf(k)](cc, ff), P[fnOf(k)](cc, ff))]).filter((x) => x[1]);
+      const shape = names.includes(n) && names.includes('wiggle') && names.includes('rate') && names.every((k) => below.includes(k)) && !above.some((k) => k in got.S.caches) && below.filter((k) => k !== 'log').every((k) => names.includes(k));
+      ok(!before && got.md === md && P.chainReady(md, cc, ff) && P[FN45[md]](cc, ff) === got.S.caches[n] && shape && diffs.length === 0,
+        `md=${md}: the worker's reply holds wiggle … ${n} (${names.join(' ')}), each read back = the full numbers, field by field` + (diffs.length ? ' — ' + diffs.map((x) => x[0] + x[1]).join('; ') : ''));
+    }
+    // Rungs 20–23's views and decades from REACH_HOME = from wiggleRate (within 1e-12, the engine's last bit aside), no chain on the click.
+    const badR = [];
+    M.COPY_LIST.forEach((c) => M.FORK_LIST.forEach((f) => {
+      const R0 = M.wiggleRate(c, f), tol = 1e-12 * R0.top;
+      for (let d = 0; d <= M.RATE_DECADES; d++) {
+        const a = M.rateView(c, f, d), b = M.ringView(R0.point, R0.decades[d].r);
+        if (!a || Math.abs(a.x - b.x) > tol || Math.abs(a.y - b.y) > tol || Math.abs(a.z / b.z - 1) > 1e-12 || M.rateDecade(a, c, f) !== d || M.rateDecade(b, c, f) !== d) badR.push(M.copyKey(c) + '|' + M.copyKey(f) + '@' + d);
+      }
+      // rung 21's drifts read each fork's wiggleLog: the same numbers as rhoDrift / |ρ| on forkTuning's point (one engine: to the bit)
+      const X = M.forkTuning(c, f), Lg = M.wiggleLog(c, f);
+      if (Lg.drift !== M.rhoDrift(X.point, X.hops, X.loop).drift || Lg.size !== Math.hypot.apply(null, M.tanLei(X.point, X.hops, X.loop).rho)) badR.push('drift ' + M.copyKey(c) + '|' + M.copyKey(f));
+    }));
+    ok(badR.length === 0 && M.rateView({ k: 3, n: 7 }, { k: 1, n: 2 }, 5) === null && M.rateDecade(M.HOME, { k: 3, n: 7 }, { k: 1, n: 2 }) === -1,
+      'rateView / rateDecade from REACH_HOME = from wiggleRate for every decade of the 12 copy × fork; rung 21\'s drifts = each fork\'s wiggleLog' + (badR.length ? ': ' + badR.join(' ') : ''));
+    const fsrc = (name) => { const i = msrc.indexOf('function ' + name + '('); return msrc.slice(i, msrc.indexOf('\n  }', i)); };
+    ok(['rateView', 'rateDecade', 'reachCircle'].every((nm) => /reachHome\(c, f\)/.test(fsrc(nm)) && !/wiggle(Rate|Reach)\(/.test(fsrc(nm))), 'rateView, rateDecade and reachCircle read REACH_HOME, never wiggleRate / wiggleReach');
+    // The ladder: rungs 20–27 wait on their own entry and ask the worker; rung 39 draws rung 24's circles once its entry lands.
+    const li = msrc.indexOf('    function ladderState() {'), ls = msrc.slice(li, msrc.indexOf('\n    }\n', li));
+    const want = { 20: 'R20 = ok20 ? wiggleRate', 22: 'G22 = ok22 ? wiggleStart', 23: 'S23 = ok23 ? wiggleSecond', 24: 'X24 = ok24 ? wiggleReach', 25: 'T25 = ok25 ? wiggleThird', 26: 'V26 = ok26 ? wigglePast', 27: 'W27 = ok27 ? wiggleWhole' };
+    const missL = Object.keys(want).filter((md) => ls.indexOf(`ok${md} = chainReady(${md}, cm${md}, fm${md}), ${want[md]}(cm${md}, fm${md}) : null`) < 0 || ls.indexOf(`if (!ok${md}) chainAsk(${md}, cm${md}, fm${md}, chainLanded);`) < 0);
+    ok(missL.length === 0 && ls.indexOf('ok21 = chainReady(21, cm21, fm21)') >= 0 && ls.indexOf('FORK_LIST.forEach(function (f) { if (!chainReady(21, cm21, f)) chainAsk(21, cm21, f, chainLanded); });') >= 0 && ls.indexOf('G21 = ok21 && all21 ? wiggleLog(cm21, fm21) : null') >= 0 && !/forkTuning\(cm21/.test(ls),
+      'rungs 20–27 read their entry only once chainReady and else ask the worker (rung 21 for every fork of the copy; no forkTuning on the page)' + (missL.length ? ': ' + missL.join(',') : ''));
+    ok(ls.indexOf('r39 = chainReady(24, cm39, fm39), X39 = r39 ? wiggleReach(cm39, fm39) : null') >= 0 && ls.indexOf('if (!r39) chainAsk(24, cm39, fm39, chainLanded);') >= 0 && ls.indexOf('if (!r39) chainAsk(24') < ls.indexOf('if (!ok39) bothAsk('),
+      'rung 39 asks the worker for rung 24\'s entry (before rung 39\'s own) and draws its circles once it lands, never wiggleReach on the click');
+    ok(['rateGuess', 'startGuess', 'secondGuess', 'reachGuess', 'thirdGuess', 'pastGuess', 'wholeGuess', 'logGuess'].every((g) => { const i = msrc.indexOf('      ' + g + ': function'); return i > 0 && /chainReady\(/.test(msrc.slice(i, msrc.indexOf('\n      },', i))); }),
+      'no guess on rungs 20–27 while the entry is out (nothing worked out on the click)');
+    // The page: a skeleton per rung, the pending branch, the 12-row tables asked of the worker, no setTimeout chain left.
+    const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const W45 = [['Die', 'mwd', 4, 'rates'], ['Log', 'mlg', 4, 'logs'], ['Start', 'mst', 4, 'starts'], ['Second', 'msc', 4, 'seconds'], ['Reach', 'mrc', 4, 'reaches'], ['Third', 'mth', 3, 'thirds'], ['Past', 'mpe', 3, 'pasts'], ['Whole', 'mwh', 3, 'wholes']];
+    const missW = W45.filter(([nm, pre, nb, fn]) => {
+      const sk = `<div class="skwait" id="m${nm}Wait" aria-busy="true" hidden><span class="skl"></span><span class="skl"></span><span class="skl half"></span><div class="rtools">${'<span class="skb"></span>'.repeat(nb)}</div></div>\n<p class="big" id="m${nm}Say"`;
+      const i = page.indexOf('function ' + fn + '(L){'), body = page.slice(i, page.indexOf('\nfunction ', i + 1));
+      return i < 0 || page.indexOf(sk) < 0 || page.indexOf(`${pre}w=$('m${nm}Wait')`) < 0 || body.indexOf(`${pre}w.hidden=!K.pending;${pre}s.hidden=K.pending;`) < 0 || body.indexOf(`if(K.pending){put(${pre}i,'','');${pre}pl.innerHTML='';return;}`) < 0;
+    });
+    ok(missW.length === 0, 'rungs 20–27 each show a skeleton (rung 28\'s markup, one bar per choice) while their entry is out, the panel hidden' + (missW.length ? ': ' + missW.map((x) => x[0]).join(',') : ''));
+    const T45 = [['log', 21, 'wiggleLog'], ['start', 22, 'wiggleStart'], ['second', 23, 'wiggleSecond'], ['reach', 24, 'wiggleReach'], ['third', 25, 'wiggleThird'], ['past', 26, 'wigglePast'], ['whole', 27, 'wiggleWhole']];
+    const missT = T45.filter(([n, md, fn]) => page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i]&&M.chainReady(${md},p[0],p[1]))${n}Rows[i]=M.${fn}(p[0],p[1]);});`) < 0 || page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i])M.chainAsk(${md},p[0],p[1],${n}RowLanded);});}`) < 0 || new RegExp(n + 'Timer').test(page));
+    // every M.wiggle*( call on the page sits behind a *Ready( check on the same row
+    const calls = page.match(/M\.wiggle[A-Za-z]*\(/g) || [], guarded = page.match(/M\.[a-zA-Z]*Ready\([^)]*\)\)[a-zA-Z]*Rows\[i\]=M\.wiggle[A-Za-z]*\(/g) || [];
+    ok(missT.length === 0 && !/setTimeout\(function\(\)\{[a-z]*Rows\[/.test(page) && calls.length === guarded.length,
+      `rungs 21–27's 12-row tables ask the worker per row (chainAsk) and read a row only once it is filed; no setTimeout works the chain out on the page (${guarded.length} of ${calls.length} M.wiggle* calls guarded)` + (missT.length ? ': ' + missT.map((x) => x[0]).join(',') : ''));
+    // Packing must not touch what it packs: V8 turned every [x, y] pair packGraph read with v[i] from double to object
+    // elements, and the worker's own later work on that chain (rung 39 after rung 24's reply) ran 2–3× slower. A child
+    // node with natives syntax reads each pair's elements kind before and after chainSlim.
+    {
+      const probe = `const M = require(${JSON.stringify(path.join(__dirname, 'mandel.js'))}), c = { k: 3, n: 7 }, f = { k: 1, n: 3 };
+        M.wiggleReach(c, f); const J = M.wiggleRate(c, f).jrays, n = () => J.reduce((s, ry) => s + ry.filter((q) => %HasDoubleElements(q)).length, 0);
+        const a = n(), all = J.reduce((s, ry) => s + ry.length, 0); M.chainSlim(c, f); console.log(JSON.stringify([all, a, n()]));`;
+      let got = null;
+      try { got = JSON.parse(require('child_process').execFileSync(process.execPath, ['--allow-natives-syntax', '-e', probe], { encoding: 'utf8' }).trim()); } catch (e) { got = String(e.message).slice(0, 200); }
+      ok(Array.isArray(got) && got[0] > 1000 && got[1] === got[0] && got[2] === got[0], 'chainSlim leaves every [x, y] pair of the chain with double elements (packGraph reads with .at(), no keyed load): ' + JSON.stringify(got));
+      const pg = msrc.slice(msrc.indexOf('function packGraph('), msrc.indexOf('function unpackGraph('));
+      ok(!/\bv\[(i|0|1)\]/.test(pg.replace(/\/\/.*$/gm, '')), 'packGraph reads no array element with v[i] (the load that turned the pairs)');
+    }
+    // Fallback: with no Worker, chainAsk(22) works rungs 19–22 out on this thread (the full objects), then() once.
+    {
+      const ctx8 = { setTimeout, console: { warn: () => {} } };
+      ctx8.self = ctx8; vm.createContext(ctx8); vm.runInContext(msrc, ctx8);
+      const M8 = ctx8.OpenMathMandel;
+      asyncChecks.push(new Promise((res) => {
+        let n8 = 0;
+        M8.chainAsk(22, cc, ff, () => {
+          n8++;
+          ok(n8 === 1 && M8.chainReady(22, cc, ff) && M8.chainReady(20, cc, ff) && sameDeep(M.wiggleStart(cc, ff), M8.wiggleStart(cc, ff)) === null && typeof M8.wiggleRate(cc, ff).jfit.at === 'function',
+            'chainAsk(22) with no Worker works the chain out on this thread: the same numbers, then() once');
+          res();
+        });
+      }));
+    }
   }
   // URL: md=39&mc=&mt= round-trips beside the rule state, a Julia view and rungs 6..38.
   const rv = M.reachView({ k: 1, n: 5 }, { k: 1, n: 2 }, 0), jv = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
@@ -5029,7 +5133,10 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(st && !/Next: the chain in the worker/.test(st[1]) && !/下一步：條鏈搬入 worker/.test(st[2]), 'STATUS (EN + 繁中) no longer names step 44 (the chain in the worker, shipped) as next');
     ok(st && /Also new: the chain in the worker — rungs 28–38 now work their copy × fork out in the Web Worker/.test(st[1]) && /from 4\.0–10\.6 s to under 0\.08 s/.test(st[1]) && /text, numbers and 12-row tables unchanged/.test(st[1]) &&
       /仲有新嘅：條鏈搬入咗 worker/.test(st[2]) && /4\.0–10\.6 秒跌到唔夠 0\.08 秒/.test(st[2]) &&
-      /Next: the rest of the chain in the worker — rungs 20–27 and rung 39's circles/.test(st[1]) && /下一步：條鏈其餘部分搬入 worker/.test(st[2]), 'STATUS (EN + 繁中) names step 44 (the chain in the worker) shipped with its measure, and step 45 (the rest of the chain) next');
+      !/Next: the rest of the chain in the worker/.test(st[1]) && !/下一步：條鏈其餘部分搬入 worker/.test(st[2]), 'STATUS (EN + 繁中) names step 44 (the chain in the worker) shipped with its measure, and no longer step 45 as next');
+    ok(st && /Also new: the rest of the chain in the worker \(step 45\) — rungs 20–27 and rung 39's circles work their copy × fork out in the same Web Worker/.test(st[1]) && /fell from 0\.7–6\.7 s to none over 50 ms/.test(st[1]) && /packing a reply no longer slows the worker's own later work/.test(st[1]) &&
+      /仲有新嘅：條鏈其餘部分都搬入咗 worker（第 45 步）/.test(st[2]) && /由 0\.7–6\.7 秒跌到冇一件超過 50 毫秒/.test(st[2]) && /Next: rungs 13–19 in the worker too/.test(st[1]) && /下一步：第 13–19 級都搬入 worker/.test(st[2]) && (st[1].match(/Next:/g) || []).length === 1,
+      'STATUS (EN + 繁中) names step 45 (the rest of the chain in the worker) shipped with its measure, and step 46 (rungs 13–19) as the one next step');
     ok(/<script src="\/mandel\.js"><\/script>/.test(html) && fs.existsSync(path.join(__dirname, 'both-worker.js')), 'the worker file ships beside the page (served at /both-worker.js, which mandel.js asks for)');
   }
   // Rung 32: a finer solved ray.
@@ -5286,7 +5393,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/The ε side whole \(rung 36\)/.test(readme) && /land on the measured at the copy's edge \(−7\.04\/−7\.04, −7\.54\/−7\.54, −6\.31\/−6\.32, −4\.97\/−4\.97%\)/.test(readme) && /reaches 0\.70, 0\.79, 0\.60, holds against 0\.70, 0\.79, 0\.60, holds \(each within 0\.001\)/.test(readme) && /every circle of all 12 within 0\.094 points/.test(readme) && !/Next: the ε side whole/.test(readme) && /- Rung 36:/.test(readme), 'README status names rung 36 shipped');
   ok(/The ruler checked \(rung 37\)/.test(readme) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(readme) && /up to 0\.031 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01×\)/.test(readme) && /The last 0\.09 points were the ruler/.test(readme) && !/Next: the ruler's limit/.test(readme) && !/Next: the ruler checked/.test(readme) && /- Rung 37:/.test(readme), 'README status names rung 37 shipped, step 42 no longer next');
   ok(/The ruler's limit \(rung 38\)/.test(readme) && /107 of 108 verdicts stand on every ruler/.test(readme) && /rung 36 on 1\/5 · 4\/15's 1\/2 fork \(worst circle 0\.094 → 0\.035 points/.test(readme) && /103 of 156 circles monotone: no single 1\/S²/.test(readme) && !/Next: both rulers' limit/.test(readme) && /- Rung 38:/.test(readme), 'README status names rung 38 shipped and step 43 (both rulers\' limit) next');
-  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && /Next: the rest of the chain in the worker/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js`/.test(readme), 'README status names rung 39 shipped and step 44 (the chain in the worker) next');
+  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && !/Next: the rest of the chain in the worker/.test(readme) && /Also new: the rest of the chain in the worker \(step 45\)/.test(readme) && /Next: rungs 13–19 in the worker too/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /- Step 45 \(the rest of the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js` — the ladder's Web Worker \(one for rungs 20–39\)/.test(readme), 'README status names rung 39, step 44 and step 45 (the rest of the chain in the worker) shipped, step 46 (rungs 13–19) next');
   ok(/The whole equation \(rung 27\)/.test(readme) && /0\.1–2\.4%/.test(readme) && /2\.5–3\.4%/.test(readme) && /0\.73–0\.91/.test(readme) && !/Next: a finer ruler/.test(readme) && !/Next: the whole equation/.test(readme) && /- Rung 27:/.test(readme), 'README status names rung 27 shipped and step 32 next');
   // Every element handle in the explorer's script is declared once (a second `mks=` once sent rung 5's words into rung 14's panel).
   const decl = (html.match(/var mdB=\$\('mdBtn'\)[^;]*;/) || [''])[0], names = [...decl.matchAll(/[,\s](\w+)=(?:\$\(|document\.)/g)].map((x) => x[1]);
