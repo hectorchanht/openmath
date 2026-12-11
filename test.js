@@ -4327,6 +4327,22 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(sent.length === 1 && sent[0][0] === '/both-worker.js' && sent[0][1].c.n === 7 && sent[0][1].f.n === 2 && landed === 1 && S1 && S1.slim && noMs(S1) === noMs(S0) && M3.bothReady({ k: 3, n: 7 }, { k: 1, n: 2 }), 'bothAsk posts { c, f } to /both-worker.js, files the slim reply where wiggleBoth looks, and calls back once');
   M3.bothAsk({ k: 3, n: 7 }, { k: 1, n: 2 }, () => landed++);
   ok(sent.length === 1 && landed === 1, 'a copy × fork already worked out is not asked again');
+  // A table re-asking every pending row on each reply (as the page's 12-row table does) must not pile up callbacks: with a
+  // worker that answers later, each landing calls the stable row callback once, however often the rows were re-asked.
+  {
+    const queue = [], ctx4 = { setTimeout };
+    ctx4.Worker = function () { const me = this; this.postMessage = (m) => queue.push(() => me.onmessage({ data: { c: m.c, f: m.f, B: { slim: true, c: m.c, f: m.f } } })); };
+    vm.createContext(ctx4); vm.runInContext(msrc, ctx4);
+    const M4 = ctx4.OpenMathMandel, pairs = [];
+    M4.COPY_LIST.forEach((c) => M4.FORK_LIST.forEach((f) => pairs.push([c, f])));
+    let calls = 0;
+    const rowLanded = () => { calls++; pairs.forEach((p) => { if (!M4.bothReady(p[0], p[1])) M4.bothAsk(p[0], p[1], rowLanded); }); };
+    pairs.forEach((p) => M4.bothAsk(p[0], p[1], rowLanded));
+    for (let i = 0; i < 3; i++) pairs.forEach((p) => M4.bothAsk(p[0], p[1], rowLanded));
+    const posted4 = queue.length;
+    while (queue.length) queue.shift()();
+    ok(posted4 === 12 && calls === 12 && pairs.every((p) => M4.bothReady(p[0], p[1])), `12 rows re-asked on every reply: 12 requests posted, the row callback runs once per landing (${calls} calls), no pile-up`);
+  }
   // No silent stall: with no Worker, or a worker that fails, the request is worked out on this thread (a fresh mandel.js each).
   for (const kind of ['none', 'fails']) {
     const M2 = (() => { const ctx2 = { setTimeout }; ctx2.self = ctx2; if (kind === 'fails') ctx2.Worker = function () { const me = this; this.postMessage = () => setTimeout(() => me.onerror({}), 5); }; vm.createContext(ctx2); vm.runInContext(msrc, ctx2); return ctx2.OpenMathMandel; })();
@@ -4862,7 +4878,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const fn39 = html.slice(html.indexOf('function boths('), html.indexOf('function curveName('));
     ok(fn39.length > 100 && /mbtw\.hidden=!K\.pending/.test(fn39) && /if\(K\.pending\)\{put\(mbti,'',''\)/.test(fn39) && !/Loading|Working|Tracing|Solving|計緊|畫緊|解緊/.test(fn39), 'rung 39 shows the skeleton (question lines + 44px pills) while the worker works the copy × fork out, no text placeholder');
     const tab39 = html.slice(html.indexOf('var bothRows'), html.indexOf('function boths('));
-    ok(/class="sk"><i><\/i>/.test(tab39) && !/Loading|Working out|計緊/.test(tab39) && /M\.bothAsk\(p\[0\],p\[1\]/.test(tab39) && /Q\.rung38/.test(tab39) && /Q\.worst/.test(tab39) && /Q\.choices\.right/.test(tab39) && (tab39.match(/<td class="sk"><i><\/i><\/td>/g) || []).length === 4, 'rung 39\'s 12-row table: rung 38\'s 16-a-level column beside predicted∞ − measured∞, skeleton cells until the worker fills each row');
+    ok(/class="sk"><i><\/i>/.test(tab39) && !/Loading|Working out|計緊/.test(tab39) && /M\.bothAsk\(p\[0\],p\[1\],bothRowLanded\)/.test(tab39) && /function bothRowLanded\(\)/.test(tab39) && /Q\.rung38/.test(tab39) && /Q\.worst/.test(tab39) && /Q\.choices\.right/.test(tab39) && (tab39.match(/<td class="sk"><i><\/i><\/td>/g) || []).length === 4, 'rung 39\'s 12-row table: rung 38\'s 16-a-level column beside predicted∞ − measured∞, skeleton cells until the worker fills each row');
     const plot39 = html.slice(html.indexOf('function bothPlot'), html.indexOf('var bothRows'));
     ok(/height:auto" role="img"/.test(plot39) && /Math\.log10\(v\)\+2\)\/2/.test(plot39) && /Math\.abs\(c\.was\)\*100/.test(plot39) && /Math\.abs\(c\.d\)\*100/.test(plot39) && /Y\(0\.005\)/.test(plot39) && /id="btClip"/.test(plot39), 'rung 39 plot: height from the width, never stretched; per circle predicted∞ − measured∞ beside rung 38\'s 16-a-level column on rung 24\'s log axis, 0.005 marked');
     ok(/on every ruler, 8, 16, 32 and 64, rung 36's predicted gap is the measured one within 0\.000003 points on every circle of all 12/.test(html) && /p from 1\.1 to 2\.9 \(8 → 16 → 32\) and 1\.5 to 2\.8 \(16 → 32 → 64\), 103 of 156 circles monotone, and the two limits agree within 0\.000001 points/.test(html) && /carried to its limit it moves by 0\.035 points \(each limit known to 0\.006\)/.test(html) && /Not a miss of the whole equation/.test(html) && /rung 39 is worked out in a Web Worker/.test(html), 'rung 39 Why states the tested numbers (EN)');

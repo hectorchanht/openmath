@@ -3399,22 +3399,25 @@
   }
   function bothPut(c, f, S) { c = copyState(c); f = forkState(f); if (c && f) bothCache[copyKey(c) + '|' + copyKey(f)] = S; }
   // Ask for one copy × fork (once): in the worker where there is one, else worked out here off the click. then() runs
-  // when it lands. Requests queue in the worker in the order asked.
-  var bothWorker = null, bothAsked = {}, bothThen = [];
+  // once when that copy × fork lands. Requests queue in the worker in the order asked. Callbacks are kept per copy × fork
+  // and each function once (callers pass a stable function): a table re-asking its pending rows on every reply must not
+  // pile up callbacks (it did: they multiplied with each reply until the page froze).
+  var bothWorker = null, bothAsked = {}, bothThen = {};
   function bothAsk(c, f, then, url) {
     c = copyState(c); f = forkState(f); if (!c || !f) return;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in bothCache) return;
-    if (then) bothThen.push(then);
+    if (then) { var list = bothThen[key] || (bothThen[key] = []); if (list.indexOf(then) < 0) list.push(then); }
     if (bothAsked[key]) return;
     bothAsked[key] = 1;
-    var done = function () { var t = bothThen; bothThen = []; t.forEach(function (fn) { fn(); }); };
+    var done = function () { Object.keys(bothThen).forEach(function (k) { if (!(k in bothCache)) return; var t = bothThen[k]; delete bothThen[k]; t.forEach(function (fn) { fn(); }); }); };
     if (!bothWorker && typeof Worker !== 'undefined') {
       try {
         bothWorker = new Worker(url || '/both-worker.js');
         bothWorker.onmessage = function (e) { bothPut(e.data.c, e.data.f, e.data.B); done(); };
         // no silent stall: a worker that fails hands every request still out back to this thread
-        bothWorker.onerror = function () {
+        bothWorker.onerror = function (e) {
+          if (typeof console !== 'undefined') console.warn('rung 39: the worker failed (' + (e && e.message) + '); working on the main thread');
           bothWorker = false;
           setTimeout(function () { Object.keys(bothAsked).forEach(function (k) { if (!(k in bothCache)) { var p = k.split('|'), cf = function (s) { var a = s.split('.'); return { k: +a[0], n: +a[1] }; }; bothPut(cf(p[0]), cf(p[1]), bothSlim(wiggleBoth(cf(p[0]), cf(p[1])))); } }); done(); }, 30);
         };
@@ -3833,6 +3836,7 @@
     var limitGuess = null;
     // Rung 39: the guess at rung 36's worst circle with both rulers at their limit (under / stays / grows, bothChoices).
     var bothGuess = null;
+    function bothLanded() { if (md === 39) ladderChanged(); }  // one stable callback: bothAsk keeps each function once
     function fineLater(c, f) {
       if (fineTimer) return;
       fineTimer = setTimeout(function () { fineTimer = 0; wiggleFine(c, f); if (md === 30) wiggleSign(c, f); if (md === 31) wiggleCurve(c, f); if (md === 32) wiggleFiner(c, f); if (md === 33) wiggleSolved(c, f); if (md === 34) wiggleFourth(c, f); if (md === 35) wiggleEta(c, f); if (md === 36) wiggleEps(c, f); if (md === 37) wiggleRuler(c, f); if (md === 38) wiggleLimit(c, f); if (md >= 28 && md <= 39) ladderChanged(); }, 30);
@@ -4061,7 +4065,7 @@
         // Rung 36's predicted gaps at 8, 16, 32 and 64 points a level, carried to no chord beside the measured limit; worked
         // out in the Web Worker (bothAsk), rung 24's circles (wiggleReach) drawn meanwhile. null while worked out.
         var cm39 = copyNow(), fm39 = forkNow(), ok39 = bothReady(cm39, fm39), Q39 = ok39 ? wiggleBoth(cm39, fm39) : null, X39 = wiggleReach(cm39, fm39), d39 = X39 ? reachCircle(view, cm39, fm39) : -1;
-        if (!ok39) bothAsk(cm39, fm39, function () { if (md === 39) ladderChanged(); });
+        if (!ok39) bothAsk(cm39, fm39, bothLanded);
         L.wboth = { j: j, c: cm39, f: fm39, Q: Q39, X: X39, pending: !ok39, R: X39 ? X39.R : null, S: X39 ? X39.S : null, d: d39, circle: X39 && d39 >= 0 ? X39.circles[d39] : null,
           picked: !!copy, forkPicked: !!tuned, guess: bothGuess, ids: ['under', 'stays', 'grows'] };
         L.wboth.right = Q39 && bothGuess !== null ? bothGuess === Q39.choices.right : false;

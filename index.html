@@ -2492,6 +2492,7 @@ pw.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(Math.abs(
 C.filter(function(c){return c.d!==null;}).forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(Math.abs(c.d)*100).toFixed(1)+'" r="4" fill="#0b0b10" stroke="#f5a623" stroke-width="2"/>';});
 mbtpl.innerHTML=s+'</g></svg>';}
 var bothRows=null;
+function bothRowLanded(){var L2=ex.ladder();if(L2.md===39&&L2.wboth&&L2.wboth.guess!==null)bothAll(L2.wboth);}
 function bothAll(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!bothRows)bothRows=all.map(function(){return null;});
 all.forEach(function(p,i){if(!bothRows[i]&&M.bothReady(p[0],p[1]))bothRows[i]=M.wiggleBoth(p[0],p[1]);});
@@ -2505,7 +2506,7 @@ if(next<0){var w=0,wb=0,u=0,ms=0;bothRows.forEach(function(Q){w=Math.max(w,Q.wor
 put(mbtsm,'All 12 copy × fork: with the predicted side at 16 points a level rung 38 left a worst circle up to '+bothPt(wb)+' points; with both rulers at their limit every circle of all 12 is within '+bothPt(w)+' points (under 0.005 on '+u+' of 12). The 64-a-level predicted trace and solve took at most '+ms+' ms per copy × fork, in the Web Worker.',
 '12 個複製品 × 分叉：預測嗰邊每級 16 點嗰陣，第 38 級留低最差嘅圈最多 '+bothPt(wb)+' 個百分點；兩把尺都去到極限，12 個嘅每一個圈都喺 '+bothPt(w)+' 個百分點以內（12 個有 '+u+' 個低過 0.005）。每級 64 點嘅預測射線連解，每個複製品 × 分叉最多用 '+ms+' 毫秒，喺 Web Worker 度計。');return;}
 put(mbtsm,'','');
-all.forEach(function(p,i){if(!bothRows[i])M.bothAsk(p[0],p[1],function(){var L2=ex.ladder();if(L2.md===39&&L2.wboth&&L2.wboth.guess!==null)bothAll(L2.wboth);});});}
+all.forEach(function(p,i){if(!bothRows[i])M.bothAsk(p[0],p[1],bothRowLanded);});}
 function boths(L){var K=L.wboth,Q=K.Q,i;
 for(i=0;i<mbtcp.length;i++){var d=mbtcp[i].dataset;mbtcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mbtp.length;i++){var e=mbtp[i].dataset;mbtp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
