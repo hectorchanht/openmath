@@ -438,7 +438,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.ownQuery(M.HOME, md) === '?md=' + md && M.parseState('?md=' + md).z === M.HOME.z, 'md alone at the whole set: ?md=' + md);
   }
   ok(M.ownQuery(M.HOME, 0) === '' && M.mergeSearch('?md=2&f=k', M.KEYS, M.ownQuery(M.HOME, 0)) === '?f=k', 'closing the ladder drops md and keeps the rest');
-  for (const bad of ['?md=38', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
+  for (const bad of ['?md=39', '?md=', '?md=1x', '?md=0', '']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + JSON.stringify(bad));
 }
 
 // --- the explorer's ladder, rung 3: count the hops (where every colour comes from) ------
@@ -491,7 +491,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=2')));
   ok(M.parseLadder(url2) === 3 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=3 and Julia: ' + url2);
   ok(M.ownQuery(M.HOME, 3) === '?md=3', 'md=3 alone at the whole set');
-  for (const bad of ['?md=38', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=39', '?md=03', '?md=3.0', '?md= 3', '?md=-3']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
 }
 
 // --- the explorer's ladder, rung 4: the night side (every dark bulb is a loop length) ------
@@ -556,7 +556,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const url2 = M.mergeSearch(url, R.KEYS, R.serializeState(R.parseState('?f=s&n=2&d=1')));
   ok(M.parseLadder(url2) === 4 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=4 and Julia: ' + url2);
   ok(M.ownQuery(M.HOME, 4) === '?md=4', 'md=4 alone at the whole set');
-  for (const bad of ['?md=38', '?md=04', '?md=4.0', '?md=four', '?md=-4']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=39', '?md=04', '?md=4.0', '?md=four', '?md=-4']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
 }
 
 // --- the explorer's ladder, rung 5: spokes (each bulb's antenna has as many arms as its loop) ------
@@ -624,7 +624,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   }
   ok(M.spokeView(6) === null, 'no pill for loop 6: spokeView(6) is null');
   // URL: md=5 round-trips beside the rule state and the Julia state; bad md closes.
-  ok(M.RUNGS === 37, 'the explorer ladder has 37 rungs');
+  ok(M.RUNGS === 38, 'the explorer ladder has 38 rungs');
   const jq = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
   const url = M.mergeSearch('?f=k&n=4&d=1', M.KEYS, M.ownQuery(jq, 5)), q = M.parseQuery(url), back = M.parseState(url);
   ok(M.parseLadder(url) === 5 && q.f === 'k' && q.n === '4' && q.d === '1' && back.j === 1 && back.cx === -0.8 && near(back.y, -0.2, 1e-12), 'md=5 round-trips beside the rule state and the Julia state: ' + url);
@@ -633,8 +633,8 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(M.parseLadder(url2) === 5 && M.parseState(url2).j === 1, 'the rule exhibit rewriting its keys keeps md=5 and Julia: ' + url2);
   const fly = M.mergeSearch('?f=t&d=2', M.KEYS, M.ownQuery(M.spokeView(3), 5));
   ok(M.parseLadder(fly) === 5 && M.loopLength(0, 0, M.parseState(fly).x, M.parseState(fly).y, 6000) === 3 && R.parseState(fly).d === 2, 'a fly-to link (md=5 + the bulb view) round-trips beside the rule state: ' + fly);
-  ok(M.ownQuery(M.HOME, 5) === '?md=5' && M.ownQuery(M.HOME, 38) === '' && M.ownQuery(M.HOME, 4.5) === '', 'md=5 alone at the whole set; no md for 38 or 4.5');
-  for (const bad of ['?md=05', '?md=5.0', '?md=five', '?md=-5', '?md=38', '?md=38', '?md= 5']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  ok(M.ownQuery(M.HOME, 5) === '?md=5' && M.ownQuery(M.HOME, 39) === '' && M.ownQuery(M.HOME, 4.5) === '', 'md=5 alone at the whole set; no md for 39 or 4.5');
+  for (const bad of ['?md=05', '?md=5.0', '?md=five', '?md=-5', '?md=39', '?md=39', '?md= 5']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   for (const md of [1, 2, 3, 4, 5, 6, 7]) ok(M.parseLadder('?md=' + md) === md, 'md=' + md + ' opens rung ' + md);
 }
 
@@ -730,7 +730,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(vf.x === fv.x && vf.y === fv.y && vf.z === fv.z, 'a rung 6 link with a pair but no view opens on that pair\'s view, not the whole set');
   ok(M.isHome(M.viewFor('?md=5&mf=2.5.3.8')) && M.isHome(M.viewFor('?md=6&mf=1.2.1.4')) && M.viewFor('?md=6&mf=2.5.3.8&x=-1&y=0&z=2').x === -1 && M.viewFor('?md=6&mf=2.5.3.8&j=1&cx=-0.8&cy=0.156').j === 1, 'viewFor: only md=6 with a good pair; a view in the URL (Mandelbrot or Julia) wins');
   ok(M.parseFarey('?mf=1.2.1.3').join() === '1,2,1,3' && M.parseFarey('?mf=13.34.8.21').join() === '13,34,8,21', 'good mf parses (up to loop 55)');
-  for (const bad of ['?md=38', '?md=06', '?md=6.0', '?md=six']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=39', '?md=06', '?md=6.0', '?md=six']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(M.KEYS.includes('mf') && !R.KEYS.includes('mf') && !M.KEYS.some((k) => R.KEYS.includes(k)), 'mf is the explorer\'s own key; no key shared with rule.js');
 }
 
@@ -791,7 +791,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const vb = M.viewFor('?md=7&mb=1.2.1.3'), bv = M.bobView({ p: 1, q: 2, b: 3 });
   ok(vb.x === bv.x && vb.y === bv.y && vb.z === bv.z, 'a rung 7 link with a bulb but no view opens on that bulb\'s view, not the whole set');
   ok(M.isHome(M.viewFor('?md=6&mb=1.2.1.3')) && M.isHome(M.viewFor('?md=7&mb=1.4')) && M.viewFor('?md=7&mb=1.2.1.3&x=-1&y=0&z=2').x === -1 && M.viewFor('?md=7&mb=1.2.1.3&j=1&cx=-0.8&cy=0.156').j === 1, 'viewFor: only md=7 with a good mb; a view in the URL (Mandelbrot or Julia) wins');
-  for (const bad of ['?md=38', '?md=07', '?md=7.0', '?md=seven', '?md=-7', '?md=38']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=39', '?md=07', '?md=7.0', '?md=seven', '?md=-7', '?md=39']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(M.KEYS.includes('mb') && !R.KEYS.includes('mb') && !M.KEYS.some((k) => R.KEYS.includes(k)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((k) => R.KEYS.includes(k) && !M.KEYS.includes(k)), 'mb is the explorer\'s own key; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
 }
 
@@ -862,7 +862,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   for (const bad of ['?mj=1.5', '?mj=3.5', '?mj=1.2.1.4', '?mj=1.4.1.2', '?mj=1.2.2.3', '?mj=1.2.1', '?mj=01.2', '?mj=1.3.1.2.1', '?mj=a.b', '?mj=1.3 ', '?mj='])
     ok(M.parseJb(bad) === null, 'bad mj is dropped: ' + bad);
   ok(M.parseLadder('?md=8') === 8, 'md=8 opens rung 8');
-  for (const bad of ['?md=38', '?md=08', '?md=8.0', '?md=eight', '?md=-8', '?md=38']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=39', '?md=08', '?md=8.0', '?md=eight', '?md=-8', '?md=39']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(M.KEYS.includes('mj') && !R.KEYS.includes('mj') && !M.KEYS.some((k) => R.KEYS.includes(k)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((k) => R.KEYS.includes(k) && !M.KEYS.includes(k)), 'mj is the explorer\'s own key; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
 }
 
@@ -946,7 +946,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   for (const bad of ['?mr=1.5', '?mr=3.5', '?mr=1.2.1.3', '?mr=2.4', '?mr=01.3', '?mr=1.3.', '?mr=a.b', '?mr=1.3 ', '?mr='])
     ok(M.parseRay(bad) === null, 'bad mr is dropped: ' + bad);
   ok(M.parseLadder('?md=9') === 9, 'md=9 opens rung 9');
-  for (const bad of ['?md=38', '?md=09', '?md=9.0', '?md=nine', '?md=-9', '?md=38']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  for (const bad of ['?md=39', '?md=09', '?md=9.0', '?md=nine', '?md=-9', '?md=39']) ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(M.KEYS.includes('mr') && !R.KEYS.includes('mr') && !M.KEYS.some((k) => R.KEYS.includes(k)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((k) => R.KEYS.includes(k) && !M.KEYS.includes(k)), 'mr is the explorer\'s own key; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
 }
 
@@ -1017,7 +1017,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   for (const bad of ['?mw=1.5', '?mw=3.5', '?mw=1.2.1.3', '?mw=2.4', '?mw=01.3', '?mw=1.3.', '?mw=a.b', '?mw=1.3 ', '?mw='])
     ok(M.parseWake(bad) === null, 'bad mw is dropped: ' + bad);
   ok(M.parseLadder('?md=10') === 10, 'md=10 opens rung 10');
-  for (const bad of ['?md=38', '?md=010', '?md=01', '?md=1x', '?md=10.0', '?md=ten', '?md=-10', '?md=100', '?md=1 0', '?md=0'])
+  for (const bad of ['?md=39', '?md=010', '?md=01', '?md=1x', '?md=10.0', '?md=ten', '?md=-10', '?md=100', '?md=1 0', '?md=0'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   for (let k = 1; k <= 9; k++) ok(M.parseLadder('?md=' + k) === k, `md=${k} still opens rung ${k}`);
   ok(M.KEYS.includes('mw') && !R.KEYS.includes('mw') && !M.KEYS.some((k) => R.KEYS.includes(k)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((k) => R.KEYS.includes(k) && !M.KEYS.includes(k)), 'mw is the explorer\'s own key; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
@@ -1123,7 +1123,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   for (const bad of ['?ma=2.6', '?ma=1.13', '?ma=1.17', '?ma=6.6', '?ma=0.5', '?ma=01.6', '?ma=1.06', '?ma=1.6.', '?ma=a.b', '?ma=1/6', '?ma=1.6 ', '?ma='])
     ok(M.parseLand(bad) === null, 'bad ma is dropped: ' + bad);
   ok(M.parseLadder('?md=11') === 11, 'md=11 opens rung 11');
-  for (const bad of ['?md=38', '?md=011', '?md=11.0', '?md=1 1', '?md=eleven', '?md=-11', '?md=111'])
+  for (const bad of ['?md=39', '?md=011', '?md=11.0', '?md=1 1', '?md=eleven', '?md=-11', '?md=111'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   for (let k = 1; k <= 10; k++) ok(M.parseLadder('?md=' + k) === k, `md=${k} still opens rung ${k}`);
   ok(M.KEYS.includes('ma') && !R.KEYS.includes('ma') && !M.KEYS.some((kk) => R.KEYS.includes(kk)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((kk) => R.KEYS.includes(kk) && !M.KEYS.includes(kk)), 'ma is the explorer\'s own key; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
@@ -1210,7 +1210,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   for (const bad of ['?mp=1.6', '?mp=3.9', '?mp=1.13', '?mp=1.17', '?mp=7.7', '?mp=0.7', '?mp=01.7', '?mp=1.07', '?mp=1.7.', '?mp=a.b', '?mp=1/7', '?mp=1.7 ', '?mp='])
     ok(M.parsePair(bad) === null, 'bad mp is dropped: ' + bad);
   ok(M.parseLadder('?md=12') === 12, 'md=12 opens rung 12');
-  for (const bad of ['?md=38', '?md=012', '?md=12.0', '?md=1 2', '?md=twelve', '?md=-12', '?md=121'])
+  for (const bad of ['?md=39', '?md=012', '?md=12.0', '?md=1 2', '?md=twelve', '?md=-12', '?md=121'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   for (let k = 1; k <= 11; k++) ok(M.parseLadder('?md=' + k) === k, `md=${k} still opens rung ${k}`);
   ok(M.KEYS.includes('mp') && !R.KEYS.includes('mp') && !M.KEYS.some((kk) => R.KEYS.includes(kk)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((kk) => R.KEYS.includes(kk) && !M.KEYS.includes(kk)), 'mp is the explorer\'s own key; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
@@ -1303,7 +1303,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   for (const bad of ['?mt=2.3', '?mt=1.6', '?mt=1.5', '?mt=01.3', '?mt=1.3.', '?mt=1/3', '?mt=', '?mt=4.7'])
     ok(M.parseTune(bad) === null, 'bad mt is dropped: ' + bad);
   ok(M.parseLadder('?md=13') === 13, 'md=13 opens rung 13');
-  for (const bad of ['?md=38', '?md=013', '?md=13.0', '?md=1 3', '?md=thirteen', '?md=-13', '?md=131'])
+  for (const bad of ['?md=39', '?md=013', '?md=13.0', '?md=1 3', '?md=thirteen', '?md=-13', '?md=131'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   for (let k = 1; k <= 14; k++) ok(M.parseLadder('?md=' + k) === k, `md=${k} still opens rung ${k}`);
   ok(['mc', 'mt'].every((kk) => M.KEYS.includes(kk) && !R.KEYS.includes(kk)) && !M.KEYS.some((kk) => R.KEYS.includes(kk)) && ['f', 'n', 'ta', 'tr', 'fx', 'fy', 'fz', 'd'].every((kk) => R.KEYS.includes(kk) && !M.KEYS.includes(kk)), 'mc / mt are the explorer\'s own keys; no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
@@ -1391,7 +1391,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   for (const bad of ['?mt=1.3', '?mt=1.8', '?mt=2.4', '?mt=01.2', '?mt=1.2.', '?mt=1/2', '?mt=', '?mt=7.12'])
     ok(M.parseTip(bad) === null, 'bad tip mt is dropped: ' + bad);
   ok(M.parseLadder('?md=14') === 14, 'md=14 opens rung 14');
-  for (const bad of ['?md=38', '?md=014', '?md=14.0', '?md=1 4', '?md=fourteen', '?md=-14', '?md=141', '?md=99'])
+  for (const bad of ['?md=39', '?md=014', '?md=14.0', '?md=1 4', '?md=fourteen', '?md=-14', '?md=141', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 14 adds no URL key (mc / mt reused); no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
 }
@@ -1486,7 +1486,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   for (const bad of ['?mt=1.5', '?mt=2.3', '?mt=1.6', '?mt=01.3', '?mt=1.3.', '?mt=1/3', '?mt=', '?mt=9.56'])
     ok(M.parseFork(bad) === null, 'bad fork mt is dropped: ' + bad);
   ok(M.parseLadder('?md=15') === 15, 'md=15 opens rung 15');
-  for (const bad of ['?md=38', '?md=015', '?md=15.0', '?md=1 5', '?md=fifteen', '?md=-15', '?md=151', '?md=99'])
+  for (const bad of ['?md=39', '?md=015', '?md=15.0', '?md=1 5', '?md=fifteen', '?md=-15', '?md=151', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 15 adds no URL key (mc / mt reused); no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
 }
@@ -1583,7 +1583,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const closed = M.mergeSearch(url, M.KEYS, own(av, 0, null));
   ok(M.parseLadder(closed) === 0 && !('mc' in M.parseQuery(closed)) && !('mt' in M.parseQuery(closed)) && R.parseState(closed).f === 't', 'closing the ladder drops md, mc and mt, keeps the rule state: ' + closed);
   ok(M.parseLadder('?md=16') === 16, 'md=16 opens rung 16');
-  for (const bad of ['?md=38', '?md=016', '?md=16.0', '?md=1 6', '?md=sixteen', '?md=-16', '?md=161', '?md=99'])
+  for (const bad of ['?md=39', '?md=016', '?md=16.0', '?md=1 6', '?md=sixteen', '?md=-16', '?md=161', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 16 adds no URL key (mc / mt reused); no key shared with rule.js (f, n, ta, tr, fx, fy, fz, d)');
 }
@@ -1694,7 +1694,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const closed = M.mergeSearch(url, M.KEYS, own(M.HOME, 0, null));
   ok(M.parseLadder(closed) === 0 && !('mc' in M.parseQuery(closed)) && !('mt' in M.parseQuery(closed)) && R.parseState(closed).f === 't', 'closing the ladder drops md, mc and mt, keeps the rule state: ' + closed);
   ok(M.parseLadder('?md=17') === 17, 'md=17 opens rung 17');
-  for (const bad of ['?md=38', '?md=017', '?md=17.0', '?md=1 7', '?md=seventeen', '?md=-17', '?md=171', '?md=99'])
+  for (const bad of ['?md=39', '?md=017', '?md=17.0', '?md=1 7', '?md=seventeen', '?md=-17', '?md=171', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 17 adds no URL key (mc / mt + the Julia view reused); no key shared with rule.js');
 }
@@ -1783,7 +1783,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const closed = M.mergeSearch(url, M.KEYS, own(M.HOME, 0, null));
   ok(M.parseLadder(closed) === 0 && !('mc' in M.parseQuery(closed)) && !('mt' in M.parseQuery(closed)) && R.parseState(closed).f === 'b', 'closing the ladder drops md, mc and mt, keeps the rule state: ' + closed);
   ok(M.parseLadder('?md=18') === 18, 'md=18 opens rung 18');
-  for (const bad of ['?md=38', '?md=018', '?md=18.0', '?md=1 8', '?md=eighteen', '?md=-18', '?md=181', '?md=99'])
+  for (const bad of ['?md=39', '?md=018', '?md=18.0', '?md=1 8', '?md=eighteen', '?md=-18', '?md=181', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 18 adds no URL key (mc / mt + the view reused, the depth is its zoom); no key shared with rule.js');
 }
@@ -1869,7 +1869,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const closed = M.mergeSearch(url, M.KEYS, own(M.HOME, 0, null));
   ok(M.parseLadder(closed) === 0 && !('mc' in M.parseQuery(closed)) && !('mt' in M.parseQuery(closed)) && R.parseState(closed).f === 't', 'closing the ladder drops md, mc and mt, keeps the rule state: ' + closed);
   ok(M.parseLadder('?md=19') === 19, 'md=19 opens rung 19');
-  for (const bad of ['?md=38', '?md=019', '?md=19.0', '?md=1 9', '?md=nineteen', '?md=-19', '?md=191', '?md=99'])
+  for (const bad of ['?md=39', '?md=019', '?md=19.0', '?md=1 9', '?md=nineteen', '?md=-19', '?md=191', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 19 adds no URL key (mc / mt + the view reused, the zoom is its zoom); no key shared with rule.js');
 }
@@ -1963,7 +1963,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const closed = M.mergeSearch(url, M.KEYS, own(M.HOME, 0, null));
   ok(M.parseLadder(closed) === 0 && !('mc' in M.parseQuery(closed)) && !('mt' in M.parseQuery(closed)) && R.parseState(closed).f === 't', 'closing the ladder drops md, mc and mt, keeps the rule state: ' + closed);
   ok(M.parseLadder('?md=20') === 20, 'md=20 opens rung 20');
-  for (const bad of ['?md=38', '?md=020', '?md=20.0', '?md=2 0', '?md=twenty', '?md=-20', '?md=201', '?md=99'])
+  for (const bad of ['?md=39', '?md=020', '?md=20.0', '?md=2 0', '?md=twenty', '?md=-20', '?md=201', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 20 adds no URL key (mc / mt + the view reused, the decade is its zoom); no key shared with rule.js');
 }
@@ -2049,7 +2049,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const closed = M.mergeSearch(url, M.KEYS, own(M.HOME, 0, null));
   ok(M.parseLadder(closed) === 0 && !('mc' in M.parseQuery(closed)) && !('mt' in M.parseQuery(closed)) && R.parseState(closed).f === 'k', 'closing the ladder drops md, mc and mt, keeps the rule state: ' + closed);
   ok(M.parseLadder('?md=21') === 21, 'md=21 opens rung 21');
-  for (const bad of ['?md=38', '?md=021', '?md=21.0', '?md=2 1', '?md=twentyone', '?md=-21', '?md=211', '?md=99'])
+  for (const bad of ['?md=39', '?md=021', '?md=21.0', '?md=2 1', '?md=twentyone', '?md=-21', '?md=211', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 21 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -2149,7 +2149,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const closed = M.mergeSearch(url, M.KEYS, own(M.HOME, 0, null));
   ok(M.parseLadder(closed) === 0 && !('mc' in M.parseQuery(closed)) && !('mt' in M.parseQuery(closed)) && R.parseState(closed).f === 'k', 'closing the ladder drops md, mc and mt, keeps the rule state: ' + closed);
   ok(M.parseLadder('?md=22') === 22, 'md=22 opens rung 22');
-  for (const bad of ['?md=38', '?md=022', '?md=22.0', '?md=2 2', '?md=twentytwo', '?md=-22', '?md=221', '?md=99'])
+  for (const bad of ['?md=39', '?md=022', '?md=22.0', '?md=2 2', '?md=twentytwo', '?md=-22', '?md=221', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 22 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -2253,7 +2253,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const closed = M.mergeSearch(url, M.KEYS, own(M.HOME, 0, null));
   ok(M.parseLadder(closed) === 0 && !('mc' in M.parseQuery(closed)) && !('mt' in M.parseQuery(closed)) && R.parseState(closed).f === 't', 'closing the ladder drops md, mc and mt, keeps the rule state: ' + closed);
   ok(M.parseLadder('?md=23') === 23, 'md=23 opens rung 23');
-  for (const bad of ['?md=38', '?md=023', '?md=23.0', '?md=2 3', '?md=twentythree', '?md=-23', '?md=231', '?md=99'])
+  for (const bad of ['?md=39', '?md=023', '?md=23.0', '?md=2 3', '?md=twentythree', '?md=-23', '?md=231', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 23 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -2348,7 +2348,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const closed = M.mergeSearch(url, M.KEYS, own(M.HOME, 0, null));
   ok(M.parseLadder(closed) === 0 && !('mc' in M.parseQuery(closed)) && !('mt' in M.parseQuery(closed)) && R.parseState(closed).f === 't', 'closing the ladder drops md, mc and mt, keeps the rule state: ' + closed);
   ok(M.parseLadder('?md=24') === 24, 'md=24 opens rung 24');
-  for (const bad of ['?md=38', '?md=024', '?md=24.0', '?md=2 4', '?md=twentyfour', '?md=-24', '?md=241', '?md=99'])
+  for (const bad of ['?md=39', '?md=024', '?md=24.0', '?md=2 4', '?md=twentyfour', '?md=-24', '?md=241', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 24 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -2511,7 +2511,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const closed = M.mergeSearch(url, M.KEYS, own(M.HOME, 0, null));
   ok(M.parseLadder(closed) === 0 && !('mc' in M.parseQuery(closed)) && !('mt' in M.parseQuery(closed)) && R.parseState(closed).f === 't', 'closing the ladder drops md, mc and mt, keeps the rule state: ' + closed);
   ok(M.parseLadder('?md=25') === 25, 'md=25 opens rung 25');
-  for (const bad of ['?md=38', '?md=025', '?md=25.0', '?md=2 5', '?md=twentyfive', '?md=-25', '?md=251', '?md=99'])
+  for (const bad of ['?md=39', '?md=025', '?md=25.0', '?md=2 5', '?md=twentyfive', '?md=-25', '?md=251', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 25 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -2601,7 +2601,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.parseLadder(b2) === 26 && q3.mc === '7.15' && q3.mt === '1.4' && M.reachCircle(M.parseState(b2), { k: 7, n: 15 }, { k: 1, n: 4 }) === 11, `and back to rung 26: ${b2}`);
   }
   ok(M.parseLadder('?md=26') === 26, 'md=26 opens rung 26');
-  for (const bad of ['?md=38', '?md=026', '?md=26.0', '?md=2 6', '?md=twentysix', '?md=-26', '?md=261', '?md=99'])
+  for (const bad of ['?md=39', '?md=026', '?md=26.0', '?md=2 6', '?md=twentysix', '?md=-26', '?md=261', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 26 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -2738,7 +2738,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.parseLadder(b2) === 27 && q3.mc === '1.9' && q3.mt === '1.4' && M.reachCircle(M.parseState(b2), { k: 1, n: 9 }, { k: 1, n: 4 }) === 12, `and back to rung 27: ${b2}`);
   }
   ok(M.parseLadder('?md=27') === 27, 'md=27 opens rung 27');
-  for (const bad of ['?md=38', '?md=027', '?md=27.0', '?md=2 7', '?md=twentyseven', '?md=-27', '?md=271', '?md=99'])
+  for (const bad of ['?md=39', '?md=027', '?md=27.0', '?md=2 7', '?md=twentyseven', '?md=-27', '?md=271', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 27 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -2862,7 +2862,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.parseLadder(b2) === 28 && q3.mc === '1.5' && q3.mt === '1.4' && M.reachCircle(M.parseState(b2), { k: 1, n: 5 }, { k: 1, n: 4 }) === 11, `and back to rung 28: ${b2}`);
   }
   ok(M.parseLadder('?md=28') === 28, 'md=28 opens rung 28');
-  for (const bad of ['?md=38', '?md=028', '?md=28.0', '?md=2 8', '?md=twentyeight', '?md=-28', '?md=281', '?md=99'])
+  for (const bad of ['?md=39', '?md=028', '?md=28.0', '?md=2 8', '?md=twentyeight', '?md=-28', '?md=281', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 28 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -2945,7 +2945,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.parseLadder(b2) === 29 && q3.mc === '7.15' && q3.mt === '1.4' && M.reachCircle(M.parseState(b2), { k: 7, n: 15 }, { k: 1, n: 4 }) === 10, `and back to rung 29: ${b2}`);
   }
   ok(M.parseLadder('?md=29') === 29, 'md=29 opens rung 29');
-  for (const bad of ['?md=38', '?md=029', '?md=29.0', '?md=2 9', '?md=twentynine', '?md=-29', '?md=291', '?md=99'])
+  for (const bad of ['?md=39', '?md=029', '?md=29.0', '?md=2 9', '?md=twentynine', '?md=-29', '?md=291', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 29 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -3070,7 +3070,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.parseLadder(b2) === 30 && q3.mc === '1.5' && q3.mt === '1.4' && M.reachCircle(M.parseState(b2), { k: 1, n: 5 }, { k: 1, n: 4 }) === 11, `and back to rung 30: ${b2}`);
   }
   ok(M.parseLadder('?md=30') === 30, 'md=30 opens rung 30');
-  for (const bad of ['?md=38', '?md=030', '?md=30.0', '?md=3 0', '?md=thirty', '?md=-30', '?md=301', '?md=99'])
+  for (const bad of ['?md=39', '?md=030', '?md=30.0', '?md=3 0', '?md=thirty', '?md=-30', '?md=301', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 30 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -3186,7 +3186,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.parseLadder(b2) === 31 && q3.mc === '3.7' && q3.mt === '1.4' && M.reachCircle(M.parseState(b2), { k: 3, n: 7 }, { k: 1, n: 4 }) === 10, `and back to rung 31: ${b2}`);
   }
   ok(M.parseLadder('?md=31') === 31, 'md=31 opens rung 31');
-  for (const bad of ['?md=38', '?md=031', '?md=31.0', '?md=3 1', '?md=thirtyone', '?md=-31', '?md=311', '?md=99'])
+  for (const bad of ['?md=39', '?md=031', '?md=31.0', '?md=3 1', '?md=thirtyone', '?md=-31', '?md=311', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 31 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -3345,7 +3345,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.parseLadder(b2) === 32 && q3.mc === '3.7' && q3.mt === '1.4' && M.reachCircle(M.parseState(b2), { k: 3, n: 7 }, { k: 1, n: 4 }) === 10, `and back to rung 32: ${b2}`);
   }
   ok(M.parseLadder('?md=32') === 32, 'md=32 opens rung 32');
-  for (const bad of ['?md=38', '?md=032', '?md=32.0', '?md=3 2', '?md=thirtytwo', '?md=-32', '?md=321', '?md=99'])
+  for (const bad of ['?md=39', '?md=032', '?md=32.0', '?md=3 2', '?md=thirtytwo', '?md=-32', '?md=321', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 32 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -3449,7 +3449,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.parseLadder(b2) === 33 && q3.mc === '1.9' && q3.mt === '1.4' && M.reachCircle(M.parseState(b2), { k: 1, n: 9 }, { k: 1, n: 4 }) === 12, `and back to rung 33: ${b2}`);
   }
   ok(M.parseLadder('?md=33') === 33, 'md=33 opens rung 33');
-  for (const bad of ['?md=38', '?md=033', '?md=33.0', '?md=3 3', '?md=thirtythree', '?md=-33', '?md=331', '?md=99'])
+  for (const bad of ['?md=39', '?md=033', '?md=33.0', '?md=3 3', '?md=thirtythree', '?md=-33', '?md=331', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 33 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -3624,7 +3624,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.parseLadder(b2) === 34 && q3.mc === '1.9' && q3.mt === '1.4' && M.reachCircle(M.parseState(b2), { k: 1, n: 9 }, { k: 1, n: 4 }) === 12, `and back to rung 34: ${b2}`);
   }
   ok(M.parseLadder('?md=34') === 34, 'md=34 opens rung 34');
-  for (const bad of ['?md=38', '?md=034', '?md=34.0', '?md=3 4', '?md=thirtyfour', '?md=-34', '?md=341', '?md=99'])
+  for (const bad of ['?md=39', '?md=034', '?md=34.0', '?md=3 4', '?md=thirtyfour', '?md=-34', '?md=341', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 34 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -3766,7 +3766,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.parseLadder(b2) === 35 && q3.mc === '1.9' && q3.mt === '1.4' && M.reachCircle(M.parseState(b2), { k: 1, n: 9 }, { k: 1, n: 4 }) === 12, `and back to rung 35: ${b2}`);
   }
   ok(M.parseLadder('?md=35') === 35, 'md=35 opens rung 35');
-  for (const bad of ['?md=38', '?md=035', '?md=35.0', '?md=3 5', '?md=thirtyfive', '?md=-35', '?md=351', '?md=99'])
+  for (const bad of ['?md=39', '?md=035', '?md=35.0', '?md=3 5', '?md=thirtyfive', '?md=-35', '?md=351', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 35 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
@@ -3972,7 +3972,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   };
   const sameReach = (r, b) => r.toEdge === b.toEdge && (r.reach === null ? b.reach === null : Math.abs(r.reach - b.reach) < 1e-9 * b.reach);
   const num = (r) => r.toEdge ? 1 : r.reach === null ? 0 : r.reach;
-  ok(M.RUNGS === 37, 'rung 37 is the ladder\'s last rung');
+  ok(M.RUNGS >= 38, 'rung 37 is followed by rung 38');
   ok(M.RULER_SS.join() === '8,16,32' && M.RULER_TOL === 0.0003, 'rung 37 reads rung 36 against 8, 16 and 32 points a level and asks whether the worst circle drops under 0.03 points');
   const rows = [];
   let nRays = 0, nPts = 0, worstPt = 0, nRoot = 0, worstRoot = 0;
@@ -4053,9 +4053,154 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(M.parseLadder(b2) === 37 && q3.mc === '1.5' && q3.mt === '1.2' && M.reachCircle(M.parseState(b2), { k: 1, n: 5 }, { k: 1, n: 2 }) === 0, `and back to rung 37: ${b2}`);
   }
   ok(M.parseLadder('?md=37') === 37, 'md=37 opens rung 37');
-  for (const bad of ['?md=38', '?md=037', '?md=37.0', '?md=3 7', '?md=thirtyseven', '?md=-37', '?md=371', '?md=99'])
+  for (const bad of ['?md=39', '?md=037', '?md=37.0', '?md=3 7', '?md=thirtyseven', '?md=-37', '?md=371', '?md=99'])
     ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
   ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 37 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
+}
+
+// --- the explorer's ladder, rung 38: the ruler's limit (every circle's measured gap at 8, 16, 32 and 64 points a level, carried to no chord; rungs 28–36 re-read) ---
+{
+  const ab = (a) => Math.hypot(a[0], a[1]), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  // Brute force, nothing of mandel.js's tracer used: the point at level j / S of the parameter ray k/N, by Newton on
+  // z_n(c) = the Böttcher target (scalar arithmetic, the angle doubled from scratch), started from the point before it.
+  const newtonAt = (c0, k, N, j, S) => {
+    const R = 100, t = j / S, n = Math.ceil(t - 1e-12); let kn = k; for (let i = 0; i < n; i++) kn = (2 * kn) % N;
+    const r = Math.pow(R, Math.pow(2, n - t)), an = 2 * Math.PI * kn / N, wx = r * Math.cos(an), wy = r * Math.sin(an);
+    let cx = c0[0], cy = c0[1];
+    for (let it = 0; it < 64; it++) {
+      let x = cx, y = cy, dx = 1, dy = 0;
+      for (let i = 0; i < n; i++) { const ndx = 2 * (x * dx - y * dy) + 1, ndy = 2 * (x * dy + y * dx); dx = ndx; dy = ndy; const nx = x * x - y * y + cx; y = 2 * x * y + cy; x = nx; }
+      const ex = x - wx, ey = y - wy, dd = dx * dx + dy * dy, sx = (ex * dx + ey * dy) / dd, sy = (ey * dx - ex * dy) / dd;
+      cx -= sx; cy -= sy;
+      if (Math.hypot(sx, sy) < 1e-15 * Math.max(1, Math.hypot(cx, cy))) break;
+    }
+    return [cx, cy];
+  };
+  // Rung 26's reader written out (as rung 37's tests): last chord crossing, r / |ρ| turned by arg ρ against the partner on r.
+  const cutAt = (ray, P, r) => { let a = null; for (let i = 1; i < ray.length; i++) { const d0 = Math.hypot(ray[i - 1][0] - P[0], ray[i - 1][1] - P[1]), d1 = Math.hypot(ray[i][0] - P[0], ray[i][1] - P[1]); if (d0 >= r && d1 < r) { const t = (d0 - r) / (d0 - d1); a = Math.atan2(ray[i - 1][1] + t * (ray[i][1] - ray[i - 1][1]) - P[1], ray[i - 1][0] + t * (ray[i][0] - ray[i - 1][0]) - P[0]); } } return a; };
+  const readBF = (rays, P, circles, R0, pair) => { let prev = null; return circles.map((C) => {
+    const a = rays.map((ry) => cutAt(ry, P, C.r / R0.size)), b = rays.map((ry) => cutAt(ry, P, C.r));
+    if (a.concat(b).some((x) => x === null || !isFinite(x))) { prev = null; return null; }
+    const o = a.map((x, i) => { let v = wrap(x + R0.turn - b[pair[i]]); if (prev) v = prev[i] + wrap(v - prev[i]); return v; });
+    prev = o; return Math.max(...o.map(Math.abs)); }); };
+  const reachBF = (qs, ss) => {
+    const miss = (q) => q === null || Math.abs(q - 1) >= 0.05;
+    for (let k = 0; k < qs.length; k++) if (miss(qs[k]) && (k === qs.length - 1 || miss(qs[k + 1]))) {
+      if (!k) return { reach: null, toEdge: false };
+      const e0 = Math.abs(qs[k - 1] - 1), e1 = qs[k] === null ? Infinity : Math.abs(qs[k] - 1), t = isFinite(e1) && e1 > e0 ? Math.min(1, Math.max(0, (0.05 - e0) / (e1 - e0))) : 0.5;
+      return { reach: Math.exp(Math.log(ss[k - 1]) + t * (Math.log(ss[k]) - Math.log(ss[k - 1]))), toEdge: false };
+    }
+    return { reach: ss[ss.length - 1], toEdge: true };
+  };
+  const num = (r) => r.toEdge ? 1 : r.reach === null ? 0 : r.reach;
+  // Each rung's verdict rule written out (its tolerance and buckets), on measured ratios m8 (rungs 28–31: the fine gap over
+  // the 8-a-level solved gap) and m16 (rungs 32–36: over the 16-a-level solved gap).
+  const verdictsBF = (Li, k) => {
+    const Ep = Li.Q, Et = Ep.Et, Fo = Et.Fo, Sv = Et.Sv, Fr = Et.Fr, Cv = Fr.Cv, Sg = Cv.G, L = Cv.L, F = Ep.F, n = F.circles.length, e = n - 1, ss = F.circles.map((C) => C.s);
+    const m8 = F.circles.map((C, i) => C.fsolved === null ? null : C.fsolved * k[i]), m16 = Fr.circles.map((C, i) => C.meas === null ? null : C.meas * k[i]);
+    const mn = num(reachBF(m8, ss)), three = (was, now, tol) => now === null ? 'worse' : Math.abs(now) <= tol ? 'close' : was !== null && Math.abs(now) < Math.abs(was) ? 'better' : 'worse';
+    const at = (v) => v === null || v === undefined || m16[e] === null ? null : v - m16[e];
+    const mx = (cs, key) => Math.max(...cs.map((C, i) => C[key] === null || m16[i] === null ? -1 : Math.abs(C[key] - m16[i])));
+    const d28 = mn - num(F.coarse.solved), d29 = mn - num(L.predicted), o30 = mn - num(Sg.predicted), o31 = mn - num(Cv.predicted);
+    const e32 = Fr.circles[e], d32 = Math.abs(e32.pred - m16[e]) - Math.abs(e32.was.pred - e32.was.meas * k[e]);
+    const w36 = mx(Ep.circles, 'pred'), was36 = mx(Ep.circles, 'eta');
+    return { 28: Math.abs(d28) <= 0.05 ? 'stays' : d28 > 0 ? 'out' : 'in', 29: Math.abs(d29) <= 0.1 ? 'close' : d29 > 0 ? 'further' : 'nearer',
+      30: Math.abs(o30) <= 0.1 ? 'close' : Math.abs(o30) < Math.abs(d29) ? 'better' : 'worse', 31: Math.abs(o31) <= 0.05 ? 'close' : Math.abs(o31) < Math.abs(o30) ? 'better' : 'worse',
+      32: Math.abs(d32) <= 0.001 ? 'stays' : d32 < 0 ? 'shrinks' : 'grows', 33: three(at(Sv.circles[e].moved), at(Sv.circles[e].pred), 0.005),
+      34: three(at(Fo.circles[e].third), at(Fo.circles[e].pred), 0.005), 35: three(at(Et.circles[e].fourth), at(Et.circles[e].pred), 0.005),
+      36: w36 <= 0.0005 ? 'under' : w36 <= was36 ? 'stays' : 'grows', w36: w36 };
+  };
+  ok(M.RUNGS === 38, 'rung 38 is the ladder\'s last rung');
+  ok(M.LIMIT_SS.join() === '8,16,32,64' && M.LIMIT_RUNGS.join() === '28,29,30,31,32,33,34,35,36', 'rung 38 reads each circle at 8, 16, 32 and 64 points a level and re-reads rungs 28–36');
+  const rows = [], own = { 28: M.wiggleFine, 29: M.wiggleLeave, 30: M.wiggleSign, 31: M.wiggleCurve, 32: M.wiggleFiner, 33: M.wiggleSolved, 34: M.wiggleFourth, 35: M.wiggleEta, 36: M.wiggleEps };
+  let nPts = 0, worstPt = 0, nOrd = 0;
+  for (const c of M.COPY_LIST) for (const fk of M.FORK_LIST) {
+    const tag = `rung 38 copy ${c.k}/${c.n}, the 1/${fk.n} bulb's fork`, Ru = M.wiggleRuler(c, fk), Li = M.wiggleLimit(c, fk);
+    ok(!!Li && Li.Ru === Ru && Li.Q === Ru.Q && M.limitReady(c, fk), `${tag}: worked out on top of rung 37 (its 8, 16 and 32-a-level gaps)`);
+    if (!Li) continue;
+    const P = Li.point, R0 = Li.R, X = Li.X, pair = Li.V.pair;
+    // (1) The 64-a-level rays = brute force at sampled points: each sampled point is Newton's root at its level, started
+    // from the point before it; each ray ends inside rung 28's rIn.
+    let rayOk = Li.rays64.length === R0.X.Ts.length;
+    Li.rays64.forEach((ry, i) => {
+      const T = R0.X.Ts[i];
+      for (let j = 1; j < ry.length; j += 97) { const q = newtonAt(ry[j - 1], T.k, T.n, j, 64), d = ab([ry[j][0] - q[0], ry[j][1] - q[1]]) / Math.max(1e-300, ab([q[0] - P[0], q[1] - P[1]])); worstPt = Math.max(worstPt, d); nPts++; if (!(d < 1e-9)) rayOk = false; }
+      if (!(ab([ry[ry.length - 1][0] - P[0], ry[ry.length - 1][1] - P[1]]) < Li.F.rIn)) rayOk = false;
+    });
+    ok(rayOk, `${tag}: the 64-a-level Mandelbrot rays = brute-force Newton at sampled points (worst ${worstPt.toExponential(1)} of the distance to c so far), each ending inside rIn`);
+    // (2) The four gaps = rung 37's three + the reader written out on the 64-a-level rays; each circle's order and limit =
+    // its own Richardson written out (monotone tail shrinking by more than √2 → p and the Richardson step; else g64).
+    const g64 = readBF(Li.rays64, P, X.circles, R0, pair);
+    let limOk = true;
+    Li.circles.forEach((C, i) => {
+      const RC = Ru.circles[i];
+      if (C.g[0] !== RC.g8 || C.g[1] !== RC.g16 || C.g[2] !== RC.g32 || !(g64[i] === null ? C.g[3] === null : Math.abs(C.g[3] / g64[i] - 1) < 1e-12)) limOk = false;
+      const g = C.g; if (g.some((x) => x === null)) { if (C.order !== null) limOk = false; return; }
+      const d2 = g[1] - g[2], d3 = g[2] - g[3], mono = d2 * d3 > 0 && Math.abs(d3) * Math.SQRT2 < Math.abs(d2), p = Math.log(Math.abs(d2 / d3)) / Math.LN2;
+      const lim = mono ? g[3] - d3 / (Math.pow(2, p) - 1) : g[3];
+      if (C.order.mono !== mono || Math.abs(C.order.p - p) > 1e-9 || Math.abs(C.lim / lim - 1) > 1e-13 || Math.abs(C.bound - Math.max(Math.abs(lim - g[3]), Math.abs(d3))) > 1e-15 * g[0] || Math.abs(C.k[4] - lim / g[0]) > 1e-13 || C.k[0] !== 1) limOk = false;
+      nOrd++;
+    });
+    // the summed order, measured: log2 of the summed changes' ratio, 8 → 16 → 32 and 16 → 32 → 64
+    const os = Li.circles.filter((C) => C.order), sum = (j) => os.reduce((a, C) => a + Math.abs(C.g[j] - C.g[j + 1]), 0);
+    if (Math.abs(Li.order.early - Math.log2(sum(0) / sum(1))) > 1e-9 || Math.abs(Li.order.late - Math.log2(sum(1) / sum(2))) > 1e-9 || Li.order.mono !== os.filter((C) => C.order.mono).length) limOk = false;
+    ok(limOk, `${tag}: each circle's 64-a-level gap = the reader written out, its order and limit = its own Richardson written out; the summed order ${Li.order.early.toFixed(2)} / ${Li.order.late.toFixed(2)} = brute force`);
+    // (3) Re-read on the 8-a-level ruler every rung is as shipped (its own choices.right and, where it states one, its worst circle).
+    const shipped = M.LIMIT_RUNGS.every((md) => Li.reads[8][md].right === own[md](c, fk).choices.right) && [30, 31, 33, 34, 35, 36].every((md) => Math.abs(Li.reads[8][md].worst - own[md](c, fk).worst) < 1e-15);
+    ok(shipped, `${tag}: on the 8-a-level ruler all nine verdicts and worst circles are the rungs as shipped`);
+    // (4) Every ruler's re-read (8, 16, 32, 64, the limit) = each rung's rule written out on the scaled ratios.
+    const names = [8, 16, 32, 64, 'lim'];
+    let readOk = true;
+    names.forEach((S, j) => { const bf = verdictsBF(Li, Li.circles.map((C) => C.k[j])); M.LIMIT_RUNGS.forEach((md) => { if (Li.reads[S][md].right !== bf[md]) readOk = false; }); if (Math.abs(Li.reads[S][36].worst - bf.w36) > 1e-15) readOk = false; });
+    const ch = M.LIMIT_RUNGS.filter((md) => Li.reads.lim[md].right !== Li.reads[8][md].right);
+    ok(readOk && Li.changed.join() === ch.join() && Li.choices.right === (ch.length === 0 ? 'stand' : ch.length === 1 ? 'one' : 'more') && Li.choices.ids.join() === 'stand,one,more', `${tag}: all nine verdicts on every ruler = brute force; changed against the limit: [${ch.join()}], the guess "${Li.choices.right}"`);
+    rows.push(Li);
+  }
+  ok(rows.length === 12 && nPts > 5000 && worstPt < 1e-9 && nOrd === 156, `every 64-a-level ray checked at ${nPts} sampled points (worst ${worstPt.toExponential(1)}); 156 circles' limits written out`);
+  ok(M.limitChoices(0).right === 'stand' && M.limitChoices(1).right === 'one' && M.limitChoices(2).right === 'more' && M.limitChoices(5).right === 'more', 'the guess buckets: all stand / one changes / two or more');
+  ok(M.limitOrder([1, 0.5, 0.25, 0.125]).mono && Math.abs(M.limitOrder([1, 0.5, 0.25, 0.125]).lim) < 1e-15 && Math.abs(M.limitOrder([2, 1.25, 1.0625, 1.015625]).lim - 1) < 1e-12 && Math.abs(M.limitOrder([2, 1.25, 1.0625, 1.015625]).p - 2) < 1e-12, 'limitOrder: g = 2^-S-like and 1 + 4^-S-like sequences extrapolate to their own limits at their own order (1, 2)');
+  ok(!M.limitOrder([1, 0.9, 1.0, 0.95]).mono && M.limitOrder([1, 0.9, 1.0, 0.95]).lim === 0.95 && Math.abs(M.limitOrder([1, 0.9, 1.0, 0.95]).bound - 0.05) < 1e-12 && M.limitOrder([1, null, 1, 1]) === null, 'limitOrder: a swinging tail keeps the 64-a-level gap, bounded by its last swing; a missing gap gives no limit');
+  // The stated numbers.
+  const pt = (x) => (x * 100).toFixed(3), all = [].concat(...rows.map((Li) => Li.circles.filter((C) => C.order))), monos = all.filter((C) => C.order.mono);
+  const lo = (k) => Math.min(...rows.map((Li) => Li.order[k])), hi = (k) => Math.max(...rows.map((Li) => Li.order[k]));
+  ok(lo('early').toFixed(1) === '1.1' && hi('early').toFixed(1) === '2.9' && lo('late').toFixed(1) === '1.5' && hi('late').toFixed(1) === '2.8', `the order, measured not assumed: p ${lo('early').toFixed(2)}–${hi('early').toFixed(2)} (8 → 16 → 32), ${lo('late').toFixed(2)}–${hi('late').toFixed(2)} (16 → 32 → 64): not one clean 1/S²`);
+  const ps = monos.map((C) => C.order.p).sort((a, b) => a - b);
+  ok(monos.length === 103 && all.length === 156 && ps[0].toFixed(2) === '0.65' && Math.round(ps[ps.length - 1]) === 10 && ps[ps.length >> 1].toFixed(2) === '1.75', `103 of 156 circles settle monotonely, p ${ps[0].toFixed(2)} to ${ps[ps.length - 1].toFixed(1)}, median ${ps[ps.length >> 1].toFixed(2)}`);
+  const mv = Math.max(...rows.map((Li) => Li.move)), bd = Math.max(...rows.map((Li) => Li.bound));
+  ok(pt(mv) === '0.129' && bd < 0.00006, `the limit moves a gap at most ${pt(mv)} points from the 8-a-level ruler (stated 0.13), each known to ${pt(bd)} (stated 0.006)`);
+  const changes = [].concat(...rows.map((Li) => Li.changed.map((md) => [Li, md])));
+  ok(changes.length === 1 && changes[0][1] === 36 && changes[0][0].c.n === 5 && changes[0][0].f.n === 2 && changes[0][0].reads[8][36].right === 'stays' && changes[0][0].reads.lim[36].right === 'under', '107 of 108 verdicts stand; the one that changes is rung 36 on 1/5 · 4/15\'s 1/2 fork, stays over 0.05 → under');
+  const w52 = changes[0][0];
+  ok(pt(w52.reads[8][36].worst) === '0.094' && pt(w52.reads.lim[36].worst) === '0.035' && w52.reads.lim[36].at === 0.01 && [16, 32, 64].every((S) => w52.reads[S][36].right === 'under'), 'its worst circle drops from 0.094 to 0.035 points at 0.01× (under rung 36\'s 0.05), already under at 16 a level');
+  ok(rows.every((Li) => Li.steady.length === (Li === w52 ? 8 : 9)), 'every other verdict stands on every ruler: 8, 16, 32, 64 and the limit');
+  ok(rows.every((Li) => Li.ms < 3000), `the 64-a-level trace takes under 3 s per copy × fork (at most ${Math.max(...rows.map((Li) => Li.ms))} ms): no Web Worker needed`);
+  // An independent finer ruler: traced 128 a level, the gaps land within the stated 0.006 points of the limit.
+  for (const Li of [rows[0], w52]) {
+    const r128 = Li.R.X.Ts.map((T) => M.traceFineRay(T.k, T.n, Li.point, Li.F.rIn, 128)), g128 = readBF(r128, Li.point, Li.X.circles, Li.R, Li.V.pair);
+    const off = Math.max(...Li.circles.map((C, i) => C.order && g128[i] !== null ? Math.abs(g128[i] - C.lim) / C.g[0] : 0));
+    ok(off < 0.00006, `${Li.c.k}/${Li.c.n} · 1/${Li.f.n}: traced 128 points a level every gap lands within ${pt(off)} points of its limit (stated 0.006)`);
+  }
+  ok(rows.every((Li) => M.wiggleLimit(Li.c, Li.f) === Li), 'rung 38 is worked out once per copy × fork (cached)');
+  for (const bad of [[{ k: 1, n: 3 }, { k: 1, n: 3 }], [{ k: 3, n: 7 }, { k: 2, n: 5 }]])
+    ok(M.wiggleLimit(bad[0], bad[1]) === null, 'forks not offered are refused by rung 38: ' + JSON.stringify(bad));
+  // URL: md=38&mc=&mt= round-trips beside the rule state, a Julia view and rungs 6..37.
+  const rv = M.reachView({ k: 1, n: 5 }, { k: 1, n: 2 }, 0), jv = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
+  const ownQ = (v, md, tuned) => M.ownQuery(v, md, [1, 2, 1, 3], { p: 1, q: 3, b: 2 }, { p: 1, q: 2, b: 3 }, { p: 1, q: 4 }, { p: 2, q: 5 }, { k: 5, n: 12 }, { k: 1, n: 5 }, { k: 1, n: 5 }, tuned);
+  const url = M.mergeSearch('?f=k&n=4&d=2&ta=40', M.KEYS, ownQ(rv, 38, { k: 1, n: 2 })), uq = M.parseQuery(url), back = M.parseState(url);
+  ok(M.parseLadder(url) === 38 && uq.mc === '1.5' && uq.mt === '1.2' && !back.j && back.z === rv.z && M.reachCircle(back, { k: 1, n: 5 }, { k: 1, n: 2 }) === 0 && R.parseState(url).f === 'k' && R.parseState(url).d === 2 && uq.ta === '40', 'md=38&mc=1.5&mt=1.2 at the 0.01 circle round-trips beside the rule state: ' + url);
+  const jurl = M.mergeSearch(url, M.KEYS, ownQ(jv, 38, { k: 1, n: 2 })), jback = M.parseState(jurl);
+  ok(M.parseLadder(jurl) === 38 && jback.j === 1 && jback.cx === -0.8 && JSON.stringify(M.viewFor(jurl)) === JSON.stringify(jback), 'md=38 beside a Julia view: the Julia view is kept and wins: ' + jurl);
+  ok(JSON.stringify(M.viewFor(url)) === JSON.stringify(back) && JSON.stringify(M.viewFor('?md=38&mc=1.5')) === JSON.stringify(M.reachView({ k: 1, n: 5 }, M.FORK_START, M.REACH_START)) && JSON.stringify(M.viewFor('?md=38')) === JSON.stringify(M.HOME), 'the view a md=38 URL names wins; a bare ?md=38&mc=1.5 opens at its 1/3 fork, the 0.1 circle; ?md=38 alone names no copy');
+  for (const [md, key, val] of [[37, 'mt', '1.3'], [36, 'mt', '1.3'], [32, 'mt', '1.3'], [28, 'mt', '1.3'], [24, 'mt', '1.3'], [20, 'mt', '1.3'], [13, 'mt', '2.7'], [12, 'mp', '1.5'], [11, 'ma', '5.12'], [10, 'mw', '2.5'], [9, 'mr', '1.4'], [8, 'mj', '1.2.1.3'], [7, 'mb', '1.3.1.2'], [6, 'mf', '1.2.1.3']]) {
+    const u2 = M.mergeSearch(url, M.KEYS, ownQ(md === 8 || md === 9 ? M.rayView({ p: 1, q: 3 }) : M.HOME, md, md === 13 ? { k: 2, n: 7 } : md >= 15 ? { k: 1, n: 3 } : null)), q2 = M.parseQuery(u2);
+    ok(M.parseLadder(u2) === md && q2[key] === val && R.parseState(u2).f === 'k', `switching to rung ${md} from rung 38 leaves ${key}=${val}: ${u2}`);
+    const b2 = M.mergeSearch(u2, M.KEYS, ownQ(rv, 38, { k: 1, n: 2 })), q3 = M.parseQuery(b2);
+    ok(M.parseLadder(b2) === 38 && q3.mc === '1.5' && q3.mt === '1.2' && M.reachCircle(M.parseState(b2), { k: 1, n: 5 }, { k: 1, n: 2 }) === 0, `and back to rung 38: ${b2}`);
+  }
+  ok(M.parseLadder('?md=38') === 38, 'md=38 opens rung 38');
+  for (const bad of ['?md=39', '?md=038', '?md=38.0', '?md=3 8', '?md=thirtyeight', '?md=-38', '?md=381', '?md=99'])
+    ok(M.parseLadder(bad) === 0, 'bad md falls back to closed: ' + bad);
+  ok(!M.KEYS.some((kk) => R.KEYS.includes(kk)) && M.KEYS.length === 16, 'rung 38 adds no URL key (mc / mt + the view reused); no key shared with rule.js');
 }
 
 // --- page wiring + public STATUS truth ----------------------------------------------
@@ -4519,9 +4664,33 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(/height:auto" role="img"/.test(plot37) && /line\(8,/.test(plot37) && /line\(16,/.test(plot37) && /line\(32,/.test(plot37) && /\[0\.03,-0\.03\]/.test(plot37) && /Math\.log10\(v\)\+2\)\/2/.test(plot37) && /id="rlClip"/.test(plot37), 'rung 37 plot: height from the width, never stretched; rung 36\'s prediction minus the measured on 8, 16 and 32 points a level, on rung 24\'s log axis with ±0.03 points');
     ok(/what it left on each circle, up to 0\.094 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01 of the copy\)/.test(html) && /all 57,555 roots inside twice the copy's edge sit on the parameter ray's 16-a-level points within 1\.4e-9 of the distance to c/.test(html) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(html) && /up to 0\.031 points, 1\/5 · 4\/15's 1\/2 fork at 0\.01 of the copy again, a third of what the 8-a-level ruler left \(traced 64 a level, 0\.035/.test(html) && /on the 1\/4 forks at most 0\.002/.test(html) && /No measured reach moves by 0\.001 of the copy on any ruler/.test(html) && /the last 0\.09 points were the ruler, on both sides/.test(html), 'rung 37 Why states the tested numbers (EN)');
     ok(/複製品邊兩倍以內 57,555 個根/.test(html) && /由最多 0\.094 個百分點跌到 0\.00001 以下/.test(html) && /最多 0\.031 個百分點/.test(html) && /每級畫 64 點係 0\.035/.test(html) && /最後嗰 0\.09 個百分點係把尺，兩邊都係/.test(html), 'rung 37 Why states the tested numbers (繁中)');
-    ok(st && /New: The ruler checked \(rung 37\)/.test(st[1]) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(st[1]) && /up to 0\.031 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01 of the copy again\); no measured reach moves by 0\.001/.test(st[1]) && /The last 0\.09 points were the ruler, on both sides/.test(st[1]) &&
-      /新：驗把尺（第 37 級）/.test(st[2]) && /最後嗰 0\.09 個百分點係把尺，兩邊都係/.test(st[2]) && (st[1].match(/New:/g) || []).length === 1 && (st[2].match(/新：/g) || []).length === 1, 'STATUS (EN + 繁中) names the shipped rung 37 (the ruler checked) and its numbers as the one new thing');
-    ok(st && /Next: the ruler's limit/.test(st[1]) && /下一步：把尺嘅極限/.test(st[2]), 'STATUS (EN + 繁中) names step 42 (the ruler\'s limit) as next');
+    ok(st && /Also: The ruler checked \(rung 37\)/.test(st[1]) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(st[1]) && /up to 0\.031 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01 of the copy again\); no measured reach moves by 0\.001/.test(st[1]) && /The last 0\.09 points were the ruler, on both sides/.test(st[1]) &&
+      /仲有：驗把尺（第 37 級）/.test(st[2]) && /最後嗰 0\.09 個百分點係把尺，兩邊都係/.test(st[2]) && !/New: The ruler checked/.test(st[1]) && !/新：驗把尺/.test(st[2]), 'STATUS (EN + 繁中) keeps the shipped rung 37 (the ruler checked) and its numbers, no longer as the new thing');
+    ok(st && !/Next: the ruler's limit/.test(st[1]) && !/下一步：把尺嘅極限/.test(st[2]), 'STATUS (EN + 繁中) no longer names step 42 (the ruler\'s limit, shipped as rung 38) as next');
+  }
+  // Rung 38: the ruler's limit.
+  {
+    ok(html.indexOf('id="mRung38Btn"') > html.indexOf('id="mRung37Btn"') && html.indexOf('id="mRung38Btn"') < html.indexOf('id="mRung1"'), 'rung 38 pill sits after rung 37 in the ladder\'s pill row');
+    ok(/data-en="38 · The ruler's limit" data-zh="38 · 把尺嘅極限"/.test(html), 'rung 38 pill is EN + 繁中');
+    ok(/mR38B\.addEventListener\('click',function\(\)\{ex\.setLadder\(38\);\}\)/.test(html) && /ex\.limitGuess\(/.test(html) && /L\.wlimit\b/.test(html) && /if\(d===38\)\{limits\(L\)/.test(html) && /mR38\.hidden=d!==38/.test(html) && /M\.wiggleLimit\(/.test(html) && /M\.limitReady\(/.test(html) && /mlmcp\[ck38\]\.addEventListener\('click',function\(\)\{ex\.reachCopyPick\(/.test(html) && /mlmp\[fk38\]\.addEventListener\('click',function\(\)\{ex\.reachForkPick\(/.test(html) && /mlmd\[dd38\]\.addEventListener\('click',function\(\)\{ex\.reachFly\(/.test(html), 'rung 38 pill, the copy, fork and circle pills (rung 24\'s actions), the guess and the tables are wired to mandel.js');
+    ok(/<div class="rung" id="mRung38" hidden>/.test(html) && /id="mLimitG" hidden/.test(html) && /<div id="mLimitPlot" hidden>/.test(html) && /id="mLimitReveal" aria-live="polite" data-en="" data-zh="" hidden/.test(html) && /<div id="mLimitAll" hidden>/.test(html) && /<div class="skwait" id="mLimitWait" aria-busy="true" hidden>/.test(html), 'rung 38 starts hidden; its skeleton, guesses, plot, reveal and tables hidden until it opens');
+    const r38 = html.indexOf('id="mRung38"');
+    ok(r38 > html.indexOf('id="mRung37"') && r38 < html.indexOf('id="juliaNote"') && html.lastIndexOf('<div class="rung"', r38) === r38 - '<div class="rung" '.length && html.indexOf('id="mRulerSum"') < r38 && ['mLimitCopyPick', 'mLimitPick', 'mLimitDec', 'mLimitG'].every((id) => html.indexOf(`id="${id}"`) > r38 && /class="rtools"/.test(html.slice(html.lastIndexOf('<div', html.indexOf(`id="${id}"`)), html.indexOf(`id="${id}"`) + 40))), 'rung 38 sits inside the explorer ladder, after rung 37 (not inside it); its pills are 44px rtools');
+    const sec38 = html.slice(r38, html.indexOf('id="juliaNote"'));
+    const copies38 = [...sec38.slice(sec38.indexOf('mLimitCopyPick'), sec38.indexOf('mLimitLbl')).matchAll(/data-k="(\d+)" data-n="(\d+)"/g)], forks38 = [...sec38.slice(sec38.indexOf('id="mLimitPick"'), sec38.indexOf('mLimitDecLbl')).matchAll(/data-k="(\d+)" data-n="(\d+)"/g)], circ38 = [...sec38.slice(sec38.indexOf('id="mLimitDec"'), sec38.indexOf('mLimitWait')).matchAll(/data-i="(\d+)"[^>]*>([^<]+)</g)];
+    ok(copies38.map((x) => x[1] + '.' + x[2]).join() === M.COPY_LIST.map(M.copyKey).join() && forks38.map((x) => x[1] + '.' + x[2]).join() === M.FORK_LIST.map(M.copyKey).join() && circ38.length === 7 && circ38.every((x) => x[2] === M.REACH_LIST[+x[1]] + '×') && circ38.some((x) => +x[1] === 0), 'rung 38 offers exactly mandel.js\'s copies, forks and rung 24\'s circles (0.01×, where the changed verdict\'s worst circle sits, among them)');
+    ok(/Against a ruler with no chord, do all nine stand, does one change, or do two or more\?/.test(html) && /換一把冇弦嘅尺，九個都企得住、有一個變，定係兩個或以上變？/.test(html) && /function limitName\(id\)\{return \{stand:\['All nine stand','九個都企得住'\],one:\['One changes','有一個變'\],more:\['Two or more change','兩個或以上變'\]\}/.test(html), 'rung 38 asks first (EN + 繁中): against a ruler with no chord, do the nine answers stand, one change, or more');
+    const fn38 = html.slice(html.indexOf('function limits('), html.indexOf('function curveName('));
+    ok(fn38.length > 100 && /mlmw\.hidden=!K\.pending/.test(fn38) && /if\(K\.pending\)\{put\(mlmi,'',''\)/.test(fn38) && !/Loading|Working|Tracing|Solving|計緊|畫緊|解緊/.test(fn38), 'rung 38 shows the skeleton (question lines + 44px pills) while the copy × fork is worked out, no text placeholder');
+    const tab38 = html.slice(html.indexOf('function limitTable'), html.indexOf('function limits('));
+    ok(/class="sk"><i><\/i>/.test(tab38) && !/Loading|Working out|計緊/.test(tab38) && /setTimeout\(/.test(tab38) && /M\.LIMIT_RUNGS\.map/.test(tab38) && /Q\.reads\[8\]\[md\]/.test(tab38) && /Q\.reads\.lim\[md\]/.test(tab38) && /Q\.changed\.length\?' class="x"'/.test(tab38), 'rung 38\'s tables: rungs × answer (8 a level vs the limit, a change marked), and all 12 copy × fork as skeleton cells worked out one at a time off the click');
+    const plot38 = html.slice(html.indexOf('function limitPlot'), html.indexOf('function limitTable'));
+    ok(/height:auto" role="img"/.test(plot38) && /line\(1,/.test(plot38) && /line\(2,/.test(plot38) && /line\(3,/.test(plot38) && /line\(4,'#f5a623'/.test(plot38) && /c\.bound\/c\.g\[0\]/.test(plot38) && /Math\.log10\(v\)\+2\)\/2/.test(plot38) && /id="lmClip"/.test(plot38), 'rung 38 plot: height from the width, never stretched; each circle\'s gap against the 8-a-level one at 16, 32, 64 and the limit (with its bound), on rung 24\'s log axis');
+    ok(/not one clean 1\/S²\. Circle by circle only 103 of 156 settle monotonely \(p from 0\.65 to 10, median 1\.75\)/.test(html) && /p from 1\.1 to 2\.9 \(8 → 16 → 32\) and 1\.5 to 2\.8 \(16 → 32 → 64\)/.test(html) && /The limit moves a gap at most 0\.13 points from the 8-a-level ruler, known to within 0\.006/.test(html) && /107 of 108 stand on every ruler, 8, 16, 32, 64 and the limit/.test(html) && /drops from 0\.094 points to 0\.035, under rung 36's 0\.05/.test(html), 'rung 38 Why states the tested numbers (EN)');
+    ok(/156 個得 103 個係單調咁收埋（p 由 0\.65 到 10，中位數 1\.75）/.test(html) && /108 個有 107 個喺每把尺（8、16、32、64 同極限）都企得住/.test(html) && /由 0\.094 跌到 0\.035 個百分點/.test(html), 'rung 38 Why states the tested numbers (繁中)');
+    ok(st && /New: The ruler's limit \(rung 38\)/.test(st[1]) && /107 of 108 verdicts stand on every ruler, one changes, rung 36 on 1\/5 · 4\/15's 1\/2 fork \(worst circle 0\.094 → 0\.035 points: stays over 0\.05 → under\)/.test(st[1]) && /only 103 of 156 circles settle monotonely: no single 1\/S²/.test(st[1]) &&
+      /新：把尺嘅極限（第 38 級）/.test(st[2]) && /108 個結論有 107 個喺每把尺都企得住/.test(st[2]) && (st[1].match(/New:/g) || []).length === 1 && (st[2].match(/新：/g) || []).length === 1, 'STATUS (EN + 繁中) names the shipped rung 38 (the ruler\'s limit) and its numbers as the one new thing');
+    ok(st && /Next: both rulers' limit/.test(st[1]) && /下一步：兩把尺嘅極限/.test(st[2]), 'STATUS (EN + 繁中) names step 43 (both rulers\' limit) as next');
   }
   // Rung 32: a finer solved ray.
   {
@@ -4775,7 +4944,8 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/The dropped terms' next order \(rung 34\)/.test(readme) && /−4\.65%, 0\.32 points from the measured −4\.97%, within 0\.5/.test(readme) && /1\.14–2\.02× its third on all four 1\/4 forks/.test(readme) && /1 of 4 within 0\.05; sign 48 of 48/.test(readme) && !/Next: the η side whole/.test(readme) && /- Rung 34:/.test(readme), 'README status names rung 34 shipped, step 39 no longer next');
   ok(/The η side whole \(rung 35\)/.test(readme) && /within 0\.11 points of the measured \(−7\.04\/−7\.04, −7\.52\/−7\.54, −6\.22\/−6\.32, −4\.87\/−4\.97%\)/.test(readme) && /reaches 0\.71, 0\.79, 0\.60, holds against 0\.70, 0\.79, 0\.60, holds \(all 4 within 0\.05\)/.test(readme) && /sign 48 of 48/.test(readme) && /- Rung 35:/.test(readme), 'README status names rung 35 shipped');
   ok(/The ε side whole \(rung 36\)/.test(readme) && /land on the measured at the copy's edge \(−7\.04\/−7\.04, −7\.54\/−7\.54, −6\.31\/−6\.32, −4\.97\/−4\.97%\)/.test(readme) && /reaches 0\.70, 0\.79, 0\.60, holds against 0\.70, 0\.79, 0\.60, holds \(each within 0\.001\)/.test(readme) && /every circle of all 12 within 0\.094 points/.test(readme) && !/Next: the ε side whole/.test(readme) && /- Rung 36:/.test(readme), 'README status names rung 36 shipped');
-  ok(/The ruler checked \(rung 37\)/.test(readme) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(readme) && /up to 0\.031 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01×\)/.test(readme) && /The last 0\.09 points were the ruler/.test(readme) && /Next: the ruler's limit/.test(readme) && !/Next: the ruler checked/.test(readme) && /- Rung 37:/.test(readme), 'README status names rung 37 shipped and step 42 (the ruler\'s limit) next');
+  ok(/The ruler checked \(rung 37\)/.test(readme) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(readme) && /up to 0\.031 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01×\)/.test(readme) && /The last 0\.09 points were the ruler/.test(readme) && !/Next: the ruler's limit/.test(readme) && !/Next: the ruler checked/.test(readme) && /- Rung 37:/.test(readme), 'README status names rung 37 shipped, step 42 no longer next');
+  ok(/The ruler's limit \(rung 38\)/.test(readme) && /107 of 108 verdicts stand on every ruler/.test(readme) && /rung 36 on 1\/5 · 4\/15's 1\/2 fork \(worst circle 0\.094 → 0\.035 points/.test(readme) && /103 of 156 circles monotone: no single 1\/S²/.test(readme) && /Next: both rulers' limit/.test(readme) && /- Rung 38:/.test(readme), 'README status names rung 38 shipped and step 43 (both rulers\' limit) next');
   ok(/The whole equation \(rung 27\)/.test(readme) && /0\.1–2\.4%/.test(readme) && /2\.5–3\.4%/.test(readme) && /0\.73–0\.91/.test(readme) && !/Next: a finer ruler/.test(readme) && !/Next: the whole equation/.test(readme) && /- Rung 27:/.test(readme), 'README status names rung 27 shipped and step 32 next');
   // Every element handle in the explorer's script is declared once (a second `mks=` once sent rung 5's words into rung 14's panel).
   const decl = (html.match(/var mdB=\$\('mdBtn'\)[^;]*;/) || [''])[0], names = [...decl.matchAll(/[,\s](\w+)=(?:\$\(|document\.)/g)].map((x) => x[1]);
