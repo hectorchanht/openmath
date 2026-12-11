@@ -1953,7 +1953,8 @@
   }
   // The view on circle i of REACH_LIST round the copy's fork (the Mandelbrot set), and which circle a view is on (−1: none).
   // Where rungs 24–39 open (step 44): each copy × fork's point and rung 20's top circle (R.top), as wiggleReach works them
-  // out, to the bit (test.js checks every entry against wiggleReach). Opening a rung, or picking a copy or a fork, flies
+  // out (test.js checks every entry against wiggleReach to 1e-12: engines' Math can differ in the last bit, so
+  // reachCircle reads a circle's zoom within 1e-9, not to the bit). Opening a rung, or picking a copy or a fork, flies
   // there from this table instead of working the chain up to rung 24 out on the page's main thread (~3 s on 1/9 · 8/63).
   // [x, y, R.top]; a copy × fork not here falls back to wiggleReach.
   var REACH_HOME = {
@@ -1985,7 +1986,8 @@
     var X = wiggleReach(c, f); if (!X || view.j) return -1;
     var tol = X.circles[0].r * 1e-3;
     if (Math.abs(view.x - X.point[0]) > tol || Math.abs(view.y - X.point[1]) > tol) return -1;
-    for (var i = 0; i < REACH_LIST.length; i++) if (view.z === ringView(X.point, X.circles[i].r).z) return i;
+    // z within 1e-9 (not ===): REACH_HOME's views come from numbers another engine's Math may round one ulp apart.
+    for (var i = 0; i < REACH_LIST.length; i++) if (Math.abs(view.z / ringView(X.point, X.circles[i].r).z - 1) < 1e-9) return i;
     return -1;
   }
 

@@ -2330,7 +2330,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   // The views: every circle frames at 360 and 1280 px, under MAX_ZOOM, and reads back.
   const c0 = { k: 7, n: 15 }, f0 = { k: 1, n: 4 };
   const X0 = M.wiggleReach(c0, f0);
-  ok(M.REACH_LIST.every((s, i) => { const v = M.reachView(c0, f0, i); return v && v.x === X0.point[0] && v.y === X0.point[1] && v.z < M.MAX_ZOOM && M.reachCircle(v, c0, f0) === i && [[360, 450], [1280, 760]].every(([Wd, H]) => { const u = M.unitsPerPx(v, Wd, H), Q = M.complexToPx(v, X0.point[0], X0.point[1], Wd, H), Rr = X0.circles[i].r / u; return Rr > 60 && Q.px - Rr - 20 > 0 && Q.px + Rr + 20 < Wd && Q.py - Rr - 20 > 0 && Q.py + Rr + 20 < H; }); }) && M.reachView(c0, f0, 13) === null && M.reachView(c0, f0, 1.5) === null && M.reachCircle(M.HOME, c0, f0) === -1, 'rung 24 views: each circle under MAX_ZOOM reads back; bad circles refused; any other view is no circle');
+  ok(M.REACH_LIST.every((s, i) => { const v = M.reachView(c0, f0, i); return v && near(v.x, X0.point[0], 1e-12 * X0.R.top) && near(v.y, X0.point[1], 1e-12 * X0.R.top) && v.z < M.MAX_ZOOM && M.reachCircle(v, c0, f0) === i && [[360, 450], [1280, 760]].every(([Wd, H]) => { const u = M.unitsPerPx(v, Wd, H), Q = M.complexToPx(v, X0.point[0], X0.point[1], Wd, H), Rr = X0.circles[i].r / u; return Rr > 60 && Q.px - Rr - 20 > 0 && Q.px + Rr + 20 < Wd && Q.py - Rr - 20 > 0 && Q.py + Rr + 20 < H; }); }) && M.reachView(c0, f0, 13) === null && M.reachView(c0, f0, 1.5) === null && M.reachCircle(M.HOME, c0, f0) === -1, 'rung 24 views: each circle under MAX_ZOOM reads back; bad circles refused; any other view is no circle');
   // URL: md=24&mc=&mt= round-trips beside the rule state, a Julia view and rungs 6..23; the circle is the view's zoom.
   const rv = M.reachView({ k: 1, n: 5 }, { k: 1, n: 4 }, 9), jv = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
   const own = (v, md, tuned) => M.ownQuery(v, md, [1, 2, 1, 3], { p: 1, q: 3, b: 2 }, { p: 1, q: 2, b: 3 }, { p: 1, q: 4 }, { p: 2, q: 5 }, { k: 5, n: 12 }, { k: 1, n: 5 }, { k: 1, n: 5 }, tuned);
@@ -4378,10 +4378,11 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       const keys = [], badH = [];
       M.COPY_LIST.forEach((c) => M.FORK_LIST.forEach((f) => {
         const k = M.copyKey(c) + '|' + M.copyKey(f), h = M.REACH_HOME[k], X = M.wiggleReach(c, f); keys.push(k);
-        if (!h || !Object.is(h[0], X.point[0]) || !Object.is(h[1], X.point[1]) || !Object.is(h[2], X.R.top)) badH.push(k);
-        M.REACH_LIST.forEach((s, i) => { const a = M.reachView(c, f, i), b = M.ringView(X.point, X.circles[i].r); if (!a || !Object.is(a.x, b.x) || !Object.is(a.y, b.y) || !Object.is(a.z, b.z)) badH.push(k + '@' + i); });
+        const tol = 1e-12 * X.R.top;
+        if (!h || Math.abs(h[0] - X.point[0]) > tol || Math.abs(h[1] - X.point[1]) > tol || Math.abs(h[2] / X.R.top - 1) > 1e-12) badH.push(k);
+        M.REACH_LIST.forEach((s, i) => { const a = M.reachView(c, f, i), b = M.ringView(X.point, X.circles[i].r); if (!a || Math.abs(a.x - b.x) > tol || Math.abs(a.y - b.y) > tol || Math.abs(a.z / b.z - 1) > 1e-12 || M.reachCircle(a, c, f) !== i) badH.push(k + '@' + i); });
       }));
-      ok(badH.length === 0 && Object.keys(M.REACH_HOME).sort().join() === keys.sort().join(), 'REACH_HOME = wiggleReach\'s point and R.top to the bit for the 12 copy × fork, every circle\'s view the same' + (badH.length ? ': ' + badH.join(' ') : ''));
+      ok(badH.length === 0 && Object.keys(M.REACH_HOME).sort().join() === keys.sort().join(), 'REACH_HOME = wiggleReach\'s point and R.top (within 1e-12, whatever the engine\'s last bit) for the 12 copy × fork; every circle\'s view the same and read back as that circle' + (badH.length ? ': ' + badH.join(' ') : ''));
       ok(M.reachHome({ k: 1, n: 3 }, { k: 1, n: 2 }) === null && M.reachView({ k: 3, n: 7 }, { k: 1, n: 2 }, 99) === null, 'reachHome refuses a copy not offered; reachView a circle not on the list');
       ok(!/reachView[^\n]*\n[^\n]*wiggleReach\(c, f\); if \(!X \|\| !\(i/.test(msrc) && /function reachView\(c, f, i\) \{\n    var H = reachHome\(c, f\)/.test(msrc) && (msrc.match(/\|\| !reachHome\((m, forkNow\(\)|copyNow\(\), m)\)\) return;/g) || []).length === 2,
         'opening rungs 24–39, and picking a copy or a fork there, reads REACH_HOME (no chain on the page\'s thread to find the view)');
