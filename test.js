@@ -4759,6 +4759,139 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(/if \(d\.near !== undefined\) \{ M\.nearWork\(d\.near, c, d\.t\); var N = M\.nearSlim\(d\.near, c, d\.t\); self\.postMessage\(\{ near: d\.near, c: c, t: d\.t, N: N \}, M\.chainTransfer\(N\)\); \}/.test(wsrc) && /if \(d\.near\) nearPut\(d\.N\);/.test(msrc),
       'both-worker.js answers { near, c, t } with nearSlim (buffers transferred); the page files it with nearPut');
   }
+  // --- Step 47: rungs 10 and 12 off the main thread (their heads at once, their traced rays from the worker) ---
+  {
+    const vm = require('vm'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8'), wsrc = fs.readFileSync(path.join(__dirname, 'both-worker.js'), 'utf8');
+    const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const sameDeep = (a, b, seen = new Map(), p = '') => {
+      if (typeof a === 'function') return typeof b === 'function' ? null : p + ' (function lost)';
+      if (a === null || typeof a !== 'object') return Object.is(a, b) ? null : `${p}: ${a} vs ${b}`;
+      if (b === null || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return p + ' (shape)';
+      if (seen.has(a)) return seen.get(a) === b ? null : p + ' (sharing lost)';
+      seen.set(a, b);
+      const ka = Object.keys(a), kb = Object.keys(b);
+      if (ka.length !== kb.length || ka.some((k, i) => k !== kb[i])) return p + ' (keys)';
+      for (const k of ka) { const d = sameDeep(a[k], b[k], seen, p + '.' + k); if (d) return d; }
+      return null;
+    };
+    const fresh = (extra) => { const c = Object.assign({ setTimeout, structuredClone }, extra || {}); c.self = c; vm.createContext(c); vm.runInContext(msrc, c); return c; };
+    const gcd = (a, b) => b ? gcd(b, a % b) : a, ANGLES = [];
+    for (const n of [3, 5, 7, 9, 11, 15]) for (let k = 1; k < n; k++) if (gcd(k, n) === 1) ANGLES.push({ k, n });
+    // The view before step 47, worked from the full objects (bulbWake, landing): the heads must give the same.
+    const oldWakeView = (m) => { const W = M.bulbWake(m), N = W.nucleus, r = W.size, P = [W.root, [N[0] - r, N[1] - r], [N[0] + r, N[1] + r], W.junction];
+      const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]), e = 1.4 * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) / 2;
+      return M.normalize({ x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, z: Number((1.3 / e).toPrecision(3)) }); };
+    // 1. Rung 10: wakeHead = bulbWake field by field (all but the rays and the outline), in a fresh mandel.js that traced nothing.
+    {
+      const F = fresh().OpenMathMandel, bad = [];
+      M.WAKE_LIST.forEach((m) => {
+        const H = F.wakeHead(m), W = M.bulbWake(m), keys = Object.keys(W).filter((k) => k !== 'rays' && k !== 'outline');
+        if (Object.keys(H).join() !== keys.join() || keys.some((k) => sameDeep(W[k], H[k]) !== null)) bad.push(m.p + '/' + m.q + ' head');
+        if (JSON.stringify(F.wakeView(m)) !== JSON.stringify(oldWakeView(m))) bad.push(m.p + '/' + m.q + ' view');
+        if (F.wakeReady(10, m)) bad.push(m.p + '/' + m.q + ' traced');
+      });
+      ok(bad.length === 0 && M.WAKE_LIST.length === 4, `wakeHead = bulbWake field by field and wakeView = the view from bulbWake for all ${M.WAKE_LIST.length} bulbs, with no ray traced` + (bad.length ? ': ' + bad.join(' ') : ''));
+    }
+    // 2. Rung 12: PAIR_HOME = landing for every angle pairStep reaches; pairHead = pairing field by field; pairView = landView.
+    {
+      const F = fresh().OpenMathMandel, bad = [], keys = Object.keys(M.PAIR_HOME);
+      ok(keys.length === 36 && ANGLES.every((m) => M.pairState(m) && (m.k + '.' + m.n) in M.PAIR_HOME) && keys.every((k) => { const [a, b] = k.split('.').map(Number); return !!M.pairState({ k: a, n: b }); }),
+        'PAIR_HOME holds every rung 12 angle (odd bottoms 3–15, tops in lowest terms: 36) and nothing else');
+      const nr = (a, b, s) => Math.abs(a - b) <= 1e-12 * Math.max(s, 1e-300);
+      ANGLES.forEach((m) => {
+        const k = m.k + '.' + m.n, h = M.PAIR_HOME[k], L = M.landing(m), P = M.pairing(m), H = F.pairHead(m);
+        if (!h || !L || L.kind !== 'root') { bad.push(k + ' none'); return; }
+        if (!nr(h[0], L.point[0], L.size) || !nr(h[1], L.point[1], L.size) || !nr(h[2], L.nucleus[0], L.size) || !nr(h[3], L.nucleus[1], L.size) || !nr(h[4], L.size, L.size) || h[5] !== L.loop || h[6] !== L.parent) bad.push(k + ' home');
+        const hk = Object.keys(H), pk = Object.keys(P).filter((x) => x !== 'ray2' && x !== 'rays' && x !== 'outline');
+        if (hk.join() !== pk.join()) bad.push(k + ' keys');
+        pk.filter((x) => x !== 'L' && x !== 'root').forEach((x) => { if (sameDeep(P[x], H[x]) !== null) bad.push(k + ' ' + x); });
+        if (H.root !== H.L.point || !nr(H.root[0], P.root[0], L.size) || !nr(H.root[1], P.root[1], L.size)) bad.push(k + ' root');
+        ['k', 'n', 'kind', 'loop', 'parent', 'copy'].forEach((x) => { if (H.L[x] !== L[x]) bad.push(k + ' L.' + x); });
+        const a = F.pairView(m), b = M.landView(m);
+        if (!a || !b || !nr(a.x, b.x, 1) || !nr(a.y, b.y, 1) || a.z !== b.z || !!a.j !== !!b.j) bad.push(k + ' view');
+        if (F.wakeReady(12, m)) bad.push(k + ' traced');
+      });
+      ok(bad.length === 0, 'PAIR_HOME = landing (within 1e-12 of the size; loop and parent exact), pairHead = pairing field by field, pairView = landView, for all 36 angles, with no ray traced' + (bad.length ? ': ' + bad.slice(0, 12).join(' ') : ''));
+      ok(F.pairHead({ k: 1, n: 6 }) === null && F.pairHead({ k: 2, n: 6 }) === null && F.wakeHead({ p: 1, q: 1 }) === null && F.pairView({ k: 3, n: 9 }) === null, 'the heads refuse an angle or bulb not offered (even bottom, not in lowest terms)');
+    }
+    // 3. Panels read only the head: every field of W (rung 10) and P (rung 12) the panel touches is in the head.
+    {
+      const body = (fn) => { const i = page.indexOf('function ' + fn + '(L){'); return i < 0 ? '' : page.slice(i, page.indexOf('\nfunction ', i + 1)); };
+      const used = (src, v) => [...new Set([...src.matchAll(new RegExp('\\b' + v + '\\.(\\w+)', 'g'))].map((x) => x[1]))];
+      const wH = Object.keys(M.wakeHead(M.WAKE_START)), pH = Object.keys(M.pairHead(M.PAIR_START)), lH = Object.keys(M.pairHead(M.PAIR_START).L);
+      const w = used(body('wakes'), 'W'), p = used(body('pairs'), 'P'), pl = used(body('pairs'), 'P\\.L');
+      const missing = w.filter((k) => wH.indexOf(k) < 0).map((k) => 'W.' + k).concat(p.filter((k) => pH.indexOf(k) < 0).map((k) => 'P.' + k), pl.filter((k) => lH.indexOf(k) < 0).map((k) => 'P.L.' + k));
+      ok(w.length >= 5 && p.length >= 8 && missing.length === 0, `rungs 10 and 12's panels read only the heads (${w.length} fields of W, ${p.length} of P): identical before and after the worker answers` + (missing.length ? ': ' + missing.join(',') : ''));
+    }
+    // 4. Opening rungs 10 and 12 traces nothing on the page's thread.
+    {
+      const F = fresh().OpenMathMandel, t0 = Date.now();
+      const v10 = F.viewFor('?md=10'), v12 = F.viewFor('?md=12'), v10b = F.viewFor('?md=10&mw=2.5'), v12b = F.viewFor('?md=12&mp=1.15'), ms = Date.now() - t0;
+      ok(!F.wakeReady(10, M.WAKE_START) && !F.wakeReady(12, M.PAIR_START) && !F.wakeReady(10, { p: 2, q: 5 }) && !F.wakeReady(12, { k: 1, n: 15 }) && ms < 60 &&
+        JSON.stringify(v10) === JSON.stringify(M.parseState('')) && JSON.stringify(v12) === JSON.stringify(M.parseState('')) && JSON.stringify(v10b) === JSON.stringify(oldWakeView({ p: 2, q: 5 })) && JSON.stringify(v12b) === JSON.stringify(M.landView({ k: 1, n: 15 })),
+        `viewFor(?md=10 / ?md=12: the whole set; with mw / mp: the bulb's wake, the angle's root) in a fresh mandel.js: the same views, no ray traced (${ms} ms in node; bulbWake / pairing took ~140 ms each)`);
+    }
+    // 5. Slim = full, field by field: the worker's reply filed into a fresh page.
+    for (const [md, m, full] of [[10, { p: 1, q: 3 }, (P, m) => P.bulbWake(m)], [10, { p: 2, q: 5 }, (P, m) => P.bulbWake(m)], [12, { k: 1, n: 7 }, (P, m) => P.pairing(m)], [12, { k: 3, n: 7 }, (P, m) => P.pairing(m)]]) {
+      const wpost = [], wctx = { setTimeout, structuredClone };
+      wctx.self = wctx; wctx.postMessage = (x, tr) => wpost.push([structuredClone(x), tr]);
+      wctx.importScripts = (u) => { if (u !== '/mandel.js') throw new Error('worker loads ' + u); vm.runInContext(msrc, wctx); };
+      vm.createContext(wctx); vm.runInContext(wsrc, wctx);
+      wctx.onmessage({ data: { wake: md, m } });
+      const [got, tr] = wpost[0], P = fresh().OpenMathMandel, before = P.wakeReady(md, m), W = got.W;
+      const shape = got.wake === md && W && W.slim && W.wake === md && W.pack.ops instanceof Int32Array && W.pack.nums instanceof Float64Array && W.pack.fns.length === 0 && Array.isArray(tr) && tr.length === 2;
+      P.wakePut(W);
+      const d = sameDeep(full(M, m), full(P, m)), dl = md === 12 ? sameDeep(M.landing(m), P.landing(m)) : null;
+      ok(!before && shape && P.wakeReady(md, m) && full(P, m) === W.caches.e && d === null && dl === null && (md !== 12 || P.landing(m) === P.pairing(m).L),
+        `md=${md} ${JSON.stringify(m)}: the worker posts { wake, m, W } (no closure, two buffers transferred), read back = ${md === 10 ? 'bulbWake' : 'pairing (and its landing)'} field by field` + (d || dl ? ' — ' + (d || dl) : ''));
+    }
+    // 6. wakeAsk with a Worker: posts { wake, m } once, files the reply, then() once; refuses what is not offered.
+    {
+      const wctx = { setTimeout, structuredClone }; wctx.self = wctx; wctx.importScripts = () => vm.runInContext(msrc, wctx); vm.createContext(wctx); vm.runInContext(wsrc, wctx);
+      const sent = [], F = fresh({ Worker: function (url) { const me = this; this.postMessage = (x) => { sent.push([url, x]); wctx.postMessage = (r) => me.onmessage({ data: structuredClone(r) }); wctx.onmessage({ data: structuredClone(x) }); }; } }).OpenMathMandel;
+      let n = 0; const cb = () => n++;
+      F.wakeAsk(12, { k: 1, n: 7 }, cb); F.wakeAsk(12, { k: 1, n: 7 }, cb);
+      ok(sent.length === 1 && sent[0][0] === '/both-worker.js' && sent[0][1].wake === 12 && sent[0][1].m.n === 7 && F.wakeReady(12, { k: 1, n: 7 }) && n === 1 && sameDeep(M.pairing({ k: 1, n: 7 }), F.pairing({ k: 1, n: 7 })) === null,
+        'wakeAsk(12) posts { wake, m } to /both-worker.js once, files pairing from the reply, then() once');
+      F.wakeAsk(11, { k: 1, n: 7 }, cb); F.wakeAsk(12, { k: 1, n: 6 }, cb); F.wakeAsk(10, { p: 1, q: 1 }, cb);
+      ok(sent.length === 1 && n === 1, 'wakeAsk refuses a rung other than 10 / 12, an even bottom and a bulb not offered: nothing posted');
+    }
+    // 7. No silent stall: with no Worker, or a worker that fails, wakeAsk traces the rays on this thread.
+    for (const kind of ['none', 'fails']) {
+      const extra = { console: { warn: () => {} } };
+      if (kind === 'fails') extra.Worker = function () { const me = this; this.postMessage = () => setTimeout(() => me.onerror({ message: 'test' }), 5); };
+      const F = fresh(extra).OpenMathMandel;
+      asyncChecks.push(new Promise((res) => {
+        let n = 0;
+        F.wakeAsk(10, { p: 1, q: 3 }, () => {
+          n++;
+          ok(n === 1 && F.wakeReady(10, { p: 1, q: 3 }) && sameDeep(M.bulbWake({ p: 1, q: 3 }), F.bulbWake({ p: 1, q: 3 })) === null,
+            `wakeAsk(10) with ${kind === 'none' ? 'no Worker' : 'a worker that fails'} traces rung 10's rays on this thread: the same numbers, then() once`);
+          res();
+        });
+      }));
+    }
+    // 8. Page wiring: the ladder state reads the full objects only once the worker answered; picks, guesses and paints of the
+    // pending state read the heads; the worker and the page each name the new message kind.
+    {
+      const li = msrc.indexOf('    function ladderState() {'), ls = msrc.slice(li, msrc.indexOf('\n    }\n', li));
+      const hs = (g) => { const i = msrc.indexOf('      ' + g + ': function'); return i > 0 ? msrc.slice(i, msrc.indexOf('\n      },', i)) : ''; };
+      const TRACE = /\b(bulbWake|pairing|landing|traceParamRay)\(/;
+      const fsrc = (name) => { const i = msrc.indexOf('function ' + name + '('); return msrc.slice(i, msrc.indexOf('\n  }', i)); };
+      const lines = ['ok10 = wakeHere(10, wm), WB = ok10 ? bulbWake(wm) : wakeHead(wm)', 'pending: !ok10', 'ok12 = wakeHere(12, pm), PA = ok12 ? pairing(pm) : pairHead(pm)', 'pending: !ok12'];
+      const missL = lines.filter((x) => ls.indexOf(x) < 0), calls = (ls.match(/\b(bulbWake|pairing)\(/g) || []).length;
+      const badP = ['wakePick', 'wakeGuess', 'pairPick', 'pairGuess'].filter((g) => !hs(g) || TRACE.test(hs(g)));
+      const badV = ['wakeHead', 'wakeView', 'pairHead', 'landViewOf'].filter((nm) => TRACE.test(fsrc(nm).replace('return pairing(m);', '')));
+      ok(missL.length === 0 && calls === 2 && badP.length === 0 && badV.length === 0 && /function pairView\(m\) \{ var H = pairHead\(m\); return H \? landViewOf\(H\.L\) : null; \}/.test(msrc) &&
+        /function wakeLanded\(\) \{ if \(md === 10 \|\| md === 12\) ladderChanged\(\); \}/.test(msrc) && /function wakeHere\(m, b\) \{ var ok = wakeReady\(m, b\); if \(!ok\) wakeAsk\(m, b, wakeLanded\); return ok; \}/.test(msrc),
+        'rungs 10 and 12 read bulbWake / pairing only once wakeReady, else ask the worker and say pending; picks, guesses and views read the heads (only an angle not in PAIR_HOME falls back to pairing)' + (missL.concat(badP, badV).length ? ': ' + missL.concat(badP, badV).join(' | ') : ''));
+      const o10 = msrc.slice(msrc.indexOf('        var WK = L.wake, W10 = WK.W;'), msrc.indexOf('      } else if (md === 11) {')), o12 = msrc.slice(msrc.indexOf('        var PK = L.pair, P12 = PK.P;'), msrc.indexOf('      } else if (md === 13) {'));
+      ok(/if \(!WK\.j && WK\.pending\) \{/.test(o10) && o10.indexOf('W10.rays') > o10.indexOf('} else if (!WK.j) {') && o10.indexOf('W10.outline') > o10.indexOf('} else if (!WK.j) {') && /if \(PK\.guess && !PK\.pending\) \{/.test(o12) && /var shown12 = PK\.pending \? \[\] :/.test(o12),
+        'the paints of rungs 10 and 12 draw the root alone while pending, the rays and the wake only once they landed');
+      ok(/if \(d\.wake !== undefined\) \{ M\.wakeWork\(d\.wake, d\.m\); var W = M\.wakeSlim\(d\.wake, d\.m\); self\.postMessage\(\{ wake: d\.wake, m: d\.m, W: W \}, M\.chainTransfer\(W\)\); \}/.test(wsrc) && /if \(d\.wake\) wakePut\(d\.W\); else if \(d\.near\) nearPut\(d\.N\);/.test(msrc),
+        'both-worker.js answers { wake, m } with wakeSlim (buffers transferred); the page files it with wakePut');
+    }
+  }
   // URL: md=39&mc=&mt= round-trips beside the rule state, a Julia view and rungs 6..38.
   const rv = M.reachView({ k: 1, n: 5 }, { k: 1, n: 2 }, 0), jv = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
   const ownQ = (v, md, tuned) => M.ownQuery(v, md, [1, 2, 1, 3], { p: 1, q: 3, b: 2 }, { p: 1, q: 2, b: 3 }, { p: 1, q: 4 }, { p: 2, q: 5 }, { k: 5, n: 12 }, { k: 1, n: 5 }, { k: 1, n: 5 }, tuned);
@@ -5297,9 +5430,12 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(st && /Also new: the rest of the chain in the worker \(step 45\) — rungs 20–27 and rung 39's circles work their copy × fork out in the same Web Worker/.test(st[1]) && /fell from 0\.7–6\.7 s to none over 50 ms/.test(st[1]) && /packing a reply no longer slows the worker's own later work/.test(st[1]) &&
       /仲有新嘅：條鏈其餘部分都搬入咗 worker（第 45 步）/.test(st[2]) && /由 0\.7–6\.7 秒跌到冇一件超過 50 毫秒/.test(st[2]) && !/Next: rungs 13–19 in the worker too/.test(st[1]) && !/下一步：第 13–19 級都搬入 worker/.test(st[2]) && (st[1].match(/Next:/g) || []).length === 1,
       'STATUS (EN + 繁中) names step 45 (the rest of the chain in the worker) shipped with its measure, and no longer step 46 as next');
-    ok(st && /Also new: rungs 13–19 in the worker too \(step 46\)/.test(st[1]) && /fell from 0\.14–0\.37 s to none over 50 ms/.test(st[1]) && /every rung's text and numbers unchanged/.test(st[1]) && /Next: rungs 10 and 12 off the main thread too/.test(st[1]) &&
-      /仲有新嘅：第 13–19 級都搬入咗 worker（第 46 步）/.test(st[2]) && /由 0\.14–0\.37 秒跌到冇一件超過 50 毫秒/.test(st[2]) && /下一步：第 10 同 12 級都搬離主線程/.test(st[2]) && (st[2].match(/下一步：/g) || []).length === 1,
-      'STATUS (EN + 繁中) names step 46 (rungs 13–19 in the worker) shipped with its measure, and step 47 (rungs 10 and 12) as the one next step');
+    ok(st && /Also new: rungs 13–19 in the worker too \(step 46\)/.test(st[1]) && /fell from 0\.14–0\.37 s to none over 50 ms/.test(st[1]) && /every rung's text and numbers unchanged/.test(st[1]) && !/Next: rungs 10 and 12 off the main thread too/.test(st[1]) &&
+      /仲有新嘅：第 13–19 級都搬入咗 worker（第 46 步）/.test(st[2]) && /由 0\.14–0\.37 秒跌到冇一件超過 50 毫秒/.test(st[2]) && !/下一步：第 10 同 12 級都搬離主線程/.test(st[2]),
+      'STATUS (EN + 繁中) names step 46 (rungs 13–19 in the worker) shipped with its measure, and no longer step 47 as next');
+    ok(st && /Also new: rungs 10 and 12 off the main thread too \(step 47\)/.test(st[1]) && /fell from 0\.16 s to none over 50 ms/.test(st[1]) && /on opening any of rungs 1–19 none is over 0\.1 s/.test(st[1]) && /Next: rungs 8, 9 and 11 under 50 ms too/.test(st[1]) &&
+      /仲有新嘅：第 10 同 12 級都搬離主線程（第 47 步）/.test(st[2]) && /由 0\.16 秒跌到冇一件超過 50 毫秒/.test(st[2]) && /下一步：第 8、9 同 11 級都壓到 50 毫秒以下/.test(st[2]) && (st[1].match(/Next:/g) || []).length === 1 && (st[2].match(/下一步：/g) || []).length === 1,
+      'STATUS (EN + 繁中) names step 47 (rungs 10 and 12 off the main thread) shipped with its measure, and step 48 (rungs 8, 9 and 11) as the one next step');
     ok(/<script src="\/mandel\.js"><\/script>/.test(html) && fs.existsSync(path.join(__dirname, 'both-worker.js')), 'the worker file ships beside the page (served at /both-worker.js, which mandel.js asks for)');
   }
   // Rung 32: a finer solved ray.
@@ -5556,7 +5692,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/The ε side whole \(rung 36\)/.test(readme) && /land on the measured at the copy's edge \(−7\.04\/−7\.04, −7\.54\/−7\.54, −6\.31\/−6\.32, −4\.97\/−4\.97%\)/.test(readme) && /reaches 0\.70, 0\.79, 0\.60, holds against 0\.70, 0\.79, 0\.60, holds \(each within 0\.001\)/.test(readme) && /every circle of all 12 within 0\.094 points/.test(readme) && !/Next: the ε side whole/.test(readme) && /- Rung 36:/.test(readme), 'README status names rung 36 shipped');
   ok(/The ruler checked \(rung 37\)/.test(readme) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(readme) && /up to 0\.031 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01×\)/.test(readme) && /The last 0\.09 points were the ruler/.test(readme) && !/Next: the ruler's limit/.test(readme) && !/Next: the ruler checked/.test(readme) && /- Rung 37:/.test(readme), 'README status names rung 37 shipped, step 42 no longer next');
   ok(/The ruler's limit \(rung 38\)/.test(readme) && /107 of 108 verdicts stand on every ruler/.test(readme) && /rung 36 on 1\/5 · 4\/15's 1\/2 fork \(worst circle 0\.094 → 0\.035 points/.test(readme) && /103 of 156 circles monotone: no single 1\/S²/.test(readme) && !/Next: both rulers' limit/.test(readme) && /- Rung 38:/.test(readme), 'README status names rung 38 shipped and step 43 (both rulers\' limit) next');
-  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && !/Next: the rest of the chain in the worker/.test(readme) && /Also new: the rest of the chain in the worker \(step 45\)/.test(readme) && !/Next: rungs 13–19 in the worker too/.test(readme) && /Also new: rungs 13–19 in the worker too \(step 46\)/.test(readme) && /Next: rungs 10 and 12 off the main thread too/.test(readme) && /- Step 46 \(rungs 13–19 in the worker\)/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /- Step 45 \(the rest of the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js` — the ladder's Web Worker \(one for rungs 13–39\)/.test(readme), 'README status names rung 39, steps 44, 45 and 46 (rungs 13–19 in the worker) shipped, step 47 (rungs 10 and 12) next');
+  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && !/Next: the rest of the chain in the worker/.test(readme) && /Also new: the rest of the chain in the worker \(step 45\)/.test(readme) && !/Next: rungs 13–19 in the worker too/.test(readme) && /Also new: rungs 13–19 in the worker too \(step 46\)/.test(readme) && !/Next: rungs 10 and 12 off the main thread too/.test(readme) && /Also new: rungs 10 and 12 off the main thread too \(step 47\)/.test(readme) && /Next: rungs 8, 9 and 11 under 50 ms too/.test(readme) && /- Step 47 \(rungs 10 and 12 off the main thread\)/.test(readme) && /- Step 46 \(rungs 13–19 in the worker\)/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /- Step 45 \(the rest of the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js` — the ladder's Web Worker \(one for rungs 10, 12 and 13–39\)/.test(readme), 'README status names rung 39, steps 44–47 (rungs 10 and 12 off the main thread) shipped, step 48 (rungs 8, 9 and 11) next');
   ok(/The whole equation \(rung 27\)/.test(readme) && /0\.1–2\.4%/.test(readme) && /2\.5–3\.4%/.test(readme) && /0\.73–0\.91/.test(readme) && !/Next: a finer ruler/.test(readme) && !/Next: the whole equation/.test(readme) && /- Rung 27:/.test(readme), 'README status names rung 27 shipped and step 32 next');
   // Every element handle in the explorer's script is declared once (a second `mks=` once sent rung 5's words into rung 14's panel).
   const decl = (html.match(/var mdB=\$\('mdBtn'\)[^;]*;/) || [''])[0], names = [...decl.matchAll(/[,\s](\w+)=(?:\$\(|document\.)/g)].map((x) => x[1]);

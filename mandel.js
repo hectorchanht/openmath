@@ -783,20 +783,31 @@
   }
   // One bulb's wake, worked out once: the bulb (rung 5's: root = cardioidPoint, nucleus, junction), rung 9's q
   // angles, the two landing on the root, both traced, the outline between them and its width (a turn fraction).
-  var wakeCache = {};
+  var wakeCache = {}, wakeHeadCache = {};
+  // Step 47: the wake's head, everything but the two traced rays and the outline (~140 ms for any bulb: two parameter
+  // rays to depth 1600): what rung 10's panel, its view and its guesses read. bulbWake's own fields, the same numbers.
+  function wakeHead(m) {
+    m = wakeState(m); if (!m) return null;
+    var key = wakeKey(m);
+    if (wakeCache[key]) return wakeCache[key];
+    if (wakeHeadCache[key]) return wakeHeadCache[key];
+    var A = wakeAngles(m.p, m.q), B = bulb(m.p, m.q);
+    return (wakeHeadCache[key] = { p: m.p, q: m.q, N: A.N, ks: A.ks, k1: A.k1, k2: A.k2, width: (A.k2 - A.k1) / A.N,
+      root: B.root, nucleus: B.nucleus, junction: B.junction, size: B.size });
+  }
   function bulbWake(m) {
     m = wakeState(m); if (!m) return null;
     var key = wakeKey(m);
     if (wakeCache[key]) return wakeCache[key];
-    var A = wakeAngles(m.p, m.q), B = bulb(m.p, m.q), r1 = traceParamRay(A.k1, A.N), r2 = traceParamRay(A.k2, A.N);
-    return (wakeCache[key] = { p: m.p, q: m.q, N: A.N, ks: A.ks, k1: A.k1, k2: A.k2, width: (A.k2 - A.k1) / A.N,
-      root: B.root, nucleus: B.nucleus, junction: B.junction, size: B.size, rays: [r1, r2],
-      outline: wakeOutline(r1, r2, B.root, A.k1 / A.N, A.k2 / A.N) });
+    var H = wakeHead(m), r1 = traceParamRay(H.k1, H.N), r2 = traceParamRay(H.k2, H.N);
+    return (wakeCache[key] = { p: H.p, q: H.q, N: H.N, ks: H.ks, k1: H.k1, k2: H.k2, width: H.width,
+      root: H.root, nucleus: H.nucleus, junction: H.junction, size: H.size, rays: [r1, r2],
+      outline: wakeOutline(r1, r2, H.root, H.k1 / H.N, H.k2 / H.N) });
   }
   function inWake(m, c) { var W = bulbWake(m); return !!W && inOutline(W.outline, c); }
   // The view for a bulb's wake: the root, the whole bulb and its antenna's junction in frame (as rung 6's view).
   function wakeView(m) {
-    var W = bulbWake(m); if (!W) return null;
+    var W = wakeHead(m); if (!W) return null;
     var N = W.nucleus, r = W.size, P = [W.root, [N[0] - r, N[1] - r], [N[0] + r, N[1] + r], W.junction];
     var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     P.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
@@ -919,8 +930,10 @@
   // The view for an angle: its landing point. A root: the whole component and its root in frame (as rung 10's
   // view; a small copy's heart reaches about 3 sizes past its nucleus, away from its cusp, like the big heart's
   // 0.25 → 0 → −0.75); a tip: a fixed window, 0.24 wide, round the point.
-  function landView(m) {
-    var L = landing(m); if (!L) return null;
+  function landView(m) { return landViewOf(landing(m)); }
+  // From a landing (or PAIR_HOME's, step 47): only its kind, point, nucleus, size and copy are read.
+  function landViewOf(L) {
+    if (!L) return null;
     var P = [L.point];
     if (L.kind === 'root') {
       var N = L.nucleus, s = L.size, dx = (N[0] - L.point[0]) / s, dy = (N[1] - L.point[1]) / s, far = L.copy ? 3 : 1, wide = L.copy ? 1.3 : 1;
@@ -1037,7 +1050,63 @@
       width: Math.abs(P.j2 - P.j) / P.D, widthTop: Math.abs(P.j2 - P.j), outline: wakeOutline(rays[0], rays[1], L.point, lo[0] / lo[1], hi[0] / hi[1]) });
   }
   function inPairWake(m, c) { var W = pairing(m); return !!W && inOutline(W.outline, c); }
-  function pairView(m) { return pairState(m) ? landView(m) : null; }
+  // Step 47: where every rung 12 angle's ray lands (landing(m): point, nucleus, size, loop, parent), so opening the rung,
+  // picking or stepping an angle traces no ray on the page's thread (landing ~70 ms, pairing ~140 ms the first time). Every
+  // angle pairStep can reach (odd bottoms 3–15, tops in lowest terms); test.js checks each against landing to 1e-12.
+  var PAIR_HOME = {
+    '1.3': [-0.7500000000039351, 0, -1, -2.2186712959340957e-31, 0.24999999999606493, 2, 1],
+    '2.3': [-0.7500000000039351, 0, -1, 2.2186712959340957e-31, 0.24999999999606493, 2, 1],
+    '1.5': [-0.15472460551192524, 1.0310472277489522, -0.15652016683375503, 1.0322471089228318, 0.0021595729420146458, 4, 0],
+    '2.5': [-1.2500000136196974, 0, -1.310702641336833, -7.888609052210118e-31, 0.06070262771713564, 4, 2],
+    '3.5': [-1.2500000136196974, 0, -1.310702641336833, 7.888609052210118e-31, 0.06070262771713564, 4, 2],
+    '4.5': [-0.15472460551192524, -1.0310472277489522, -0.15652016683375503, -1.0322471089228318, 0.0021595729420146458, 4, 0],
+    '1.7': [-0.12499999999984962, 0.6495190528380685, -0.12256116687665364, 0.7448617666197442, 0.09537390092817495, 3, 1],
+    '2.7': [-0.12499999999984962, 0.6495190528380685, -0.12256116687665364, 0.7448617666197442, 0.09537390092817495, 3, 1],
+    '3.7': [-1.75, 0, -1.7548776662466927, -5.877471754111438e-39, 0.0048776662466927245, 3, 0],
+    '4.7': [-1.75, 0, -1.7548776662466927, 5.877471754111438e-39, 0.0048776662466927245, 3, 0],
+    '5.7': [-0.12499999999984962, -0.6495190528380685, -0.12256116687665364, -0.7448617666197442, 0.09537390092817495, 3, 1],
+    '6.7': [-0.12499999999984962, -0.6495190528380685, -0.12256116687665364, -0.7448617666197442, 0.09537390092817495, 3, 1],
+    '1.9': [0.36002961642884235, 0.6847634976384877, 0.359892739012579, 0.6847620202118129, 0.0001368853895509164, 6, 0],
+    '2.9': [-0.16365700367759667, 1.0977739135659088, -0.16359826155202264, 1.0977806428882722, 0.00005912631475429668, 6, 0],
+    '4.9': [-1.7685291524581017, 0, -1.7728929033816239, -1.1863728457425373e-31, 0.004363750923522147, 6, 3],
+    '5.9': [-1.7685291524581017, 0, -1.7728929033816239, 1.1863728457425373e-31, 0.004363750923522147, 6, 3],
+    '7.9': [-0.16365700367759667, -1.0977739135659088, -0.16359826155202264, -1.0977806428882722, 0.00005912631475429668, 6, 0],
+    '8.9': [0.36002961642884235, -0.6847634976384877, 0.359892739012579, -0.6847620202118129, 0.0001368853895509164, 6, 0],
+    '1.11': [0.41551443684088446, 0.6233579842728734, 0.4155144811530604, 0.6233581126221976, 1.3578334941597824e-7, 10, 0],
+    '2.11': [-0.01438955397660151, 1.034983969214038, -0.014389725924617486, 1.0349841536344122, 2.5214478907277934e-7, 10, 0],
+    '3.11': [-0.2518128247360022, 0.8861738209646123, -0.2518130438055445, 0.8861731762313052, 6.809350201080812e-7, 10, 0],
+    '4.11': [-1.2640475555991921, 0.4183199145756708, -1.2640473112986004, 0.41831955109056024, 4.379545692599715e-7, 10, 0],
+    '5.11': [-1.8613650960085455, 0, -1.8615584137537255, 1.323113871794031e-31, 0.00019331774518005496, 10, 5],
+    '6.11': [-1.8613650960085455, 0, -1.8615584137537255, -1.323113871794031e-31, 0.00019331774518005496, 10, 5],
+    '7.11': [-1.2640475555991921, -0.4183199145756708, -1.2640473112986004, -0.41831955109056024, 4.379545692599715e-7, 10, 0],
+    '8.11': [-0.2518128247360022, -0.8861738209646123, -0.2518130438055445, -0.8861731762313052, 6.809350201080812e-7, 10, 0],
+    '9.11': [-0.01438955397660151, -1.034983969214038, -0.014389725924617486, -1.0349841536344122, 2.5214478907277934e-7, 10, 0],
+    '10.11': [0.41551443684088446, -0.6233579842728734, 0.4155144811530604, -0.6233581126221976, 1.3578334941597824e-7, 10, 0],
+    '1.15': [0.24999999999999536, 0.49999999999994205, 0.2822713907669139, 0.5300606175785253, 0.04410309956496234, 4, 1],
+    '2.15': [0.24999999999999536, 0.49999999999994205, 0.2822713907669139, 0.5300606175785253, 0.04410309956496234, 4, 1],
+    '4.15': [-0.15472460551192524, 1.0310472277489522, -0.15652016683375508, 1.0322471089228318, 0.002159572942014692, 4, 0],
+    '7.15': [-1.9405507889761495, 0, -1.9407998065294847, -2.1019476964872256e-45, 0.0002490175533351735, 4, 0],
+    '8.15': [-1.9405507889761495, 0, -1.9407998065294847, 2.802596928649634e-45, 0.0002490175533351735, 4, 0],
+    '11.15': [-0.15472460551192524, -1.0310472277489522, -0.15652016683375508, -1.0322471089228318, 0.002159572942014692, 4, 0],
+    '13.15': [0.24999999999999536, -0.49999999999994205, 0.2822713907669139, -0.5300606175785253, 0.04410309956496234, 4, 1],
+    '14.15': [0.24999999999999536, -0.49999999999994205, 0.2822713907669139, -0.5300606175785253, 0.04410309956496234, 4, 1]
+  };
+  // The pair's head: pairing's fields but the two rays and the outline (L: PAIR_HOME's, no ray). Not in PAIR_HOME: pairing.
+  var pairHeadCache = {};
+  function pairHead(m) {
+    m = pairState(m); if (!m) return null;
+    var key = pairKey(m);
+    if (key in pairCache) return pairCache[key];
+    if (key in pairHeadCache) return pairHeadCache[key];
+    var h = PAIR_HOME[key], P = partnerOf(m.k, m.n);
+    if (h === undefined) return pairing(m);
+    if (!h || !P) return (pairHeadCache[key] = null);
+    var L = { k: m.k, n: m.n, kind: 'root', loop: h[5], nucleus: [h[2], h[3]], point: [h[0], h[1]], size: h[4], parent: h[6], copy: !h[6] }, first = m.k / m.n < P.k2 / P.n2;
+    return (pairHeadCache[key] = { k: m.k, n: m.n, k2: P.k2, n2: P.n2, per: P.per, D: P.D, j: P.j, j2: P.j2, L: L, root: L.point,
+      lo: first ? [m.k, m.n] : [P.k2, P.n2], hi: first ? [P.k2, P.n2] : [m.k, m.n], block: angleOrbit(m.k, m.n).block, block2: angleOrbit(P.k2, P.n2).block,
+      width: Math.abs(P.j2 - P.j) / P.D, widthTop: Math.abs(P.j2 - P.j) });
+  }
+  function pairView(m) { var H = pairHead(m); return H ? landViewOf(H.L) : null; }
 
   // Rung 13 (small copies): a root that is no bulb's (rung 11's L.copy) is the cusp of a whole small Mandelbrot
   // set. Its two rays (rung 12's pair, lo < hi) have blocks A and B of p digits (p = the copy's loop). Tuning
@@ -3727,7 +3796,7 @@
     if (!ladderWorker && typeof Worker !== 'undefined') {
       try {
         ladderWorker = new Worker(url || '/both-worker.js');
-        ladderWorker.onmessage = function (e) { var d = e.data; if (d.near) nearPut(d.N); else if (d.S) chainPut(d.c, d.f, d.S); else bothPut(d.c, d.f, d.B); ladderDone(); };
+        ladderWorker.onmessage = function (e) { var d = e.data; if (d.wake) wakePut(d.W); else if (d.near) nearPut(d.N); else if (d.S) chainPut(d.c, d.f, d.S); else bothPut(d.c, d.f, d.B); ladderDone(); };
         // no silent stall: a worker that fails hands every request still out back to this thread
         ladderWorker.onerror = function (e) {
           if (typeof console !== 'undefined') console.warn('ladder: the worker failed (' + (e && e.message) + '); working on the main thread');
@@ -3754,6 +3823,34 @@
   function nearAsk(md, c, t, then, url) {
     c = copyState(c); t = nearState(md, t); if (!c || !t || !NEAR_RUNGS[md]) return;
     ladderAsk('n' + md + '|' + copyKey(c) + '|' + copyKey(t), { near: md, c: c, t: t }, function () { return nearReady(md, c, t); }, function () { nearWork(md, c, t); }, then, url);
+  }
+  // Rungs 10 and 12 (step 47): their two traced parameter rays and the wake's outline (bulbWake ~140 ms for any bulb,
+  // pairing ~140 ms for an angle: landing's ray and the partner's) in the worker too. The panel, view and guesses read
+  // the head (wakeHead / pairHead: angles, bulb, PAIR_HOME) at once; the rays and the shading come when the worker answers.
+  // Posted as { wake, m }; the worker answers { wake, m, W: wakeSlim } after wakeWork; wakePut files it where bulbWake /
+  // pairing look (and rung 12's landing where landing looks).
+  var WAKE_RUNGS = { 10: { state: wakeState, key: wakeKey, cache: wakeCache, fn: bulbWake }, 12: { state: pairState, key: pairKey, cache: pairCache, fn: pairing } };
+  function wakeReady(md, m) { var R = WAKE_RUNGS[md], s = R && R.state(m); return !!s && R.key(s) in R.cache; }
+  function wakeWork(md, m) { var R = WAKE_RUNGS[md]; return R ? R.fn(m) : null; }
+  // Rung md's entry for m, packed: { slim, wake, m, pack } (pack of { e: the entry }, null when pairing has none).
+  function wakeSlim(md, m) {
+    var R = WAKE_RUNGS[md], s = R && R.state(m); if (!s || !(R.key(s) in R.cache)) return null;
+    return { slim: true, wake: md, m: s, pack: packGraph({ e: R.cache[R.key(s)] }) };
+  }
+  function wakePut(S) {
+    var R = S && WAKE_RUNGS[S.wake], s = R && R.state(S.m); if (!s || !(S.pack || 'e' in (S.caches || {}))) return;
+    if (!S.caches) {
+      var G = unpackGraph(S.pack);
+      G.fns.forEach(function (p) { p[0][p[1]] = chainLost(p[1]); });  // none today (test.js): a closure never crosses silently
+      S.caches = G.root; S.pack = null;
+    }
+    var k = R.key(s), E = S.caches.e;
+    if (!(k in R.cache)) R.cache[k] = E;
+    if (S.wake === 12 && E && E.L && !landCache[landKey(s)]) landCache[landKey(s)] = E.L;
+  }
+  function wakeAsk(md, m, then, url) {
+    var R = WAKE_RUNGS[md], s = R && R.state(m); if (!s) return;
+    ladderAsk('w' + md + '|' + R.key(s), { wake: md, m: s }, function () { return wakeReady(md, s); }, function () { wakeWork(md, s); }, then, url);
   }
 
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
@@ -3938,7 +4035,7 @@
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, chainPut: chainPut, chainAsk: chainAsk, NEAR_RUNGS: NEAR_RUNGS, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, chainPut: chainPut, chainAsk: chainAsk, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
     COPY_HOME: COPY_HOME, TUNE_HOME: TUNE_HOME, TIP_HOME: TIP_HOME, NEAR_HOME: NEAR_HOME, copyHome: copyHome, tuneHome: tuneHome, tipHome: tipHome, forkHome: forkHome, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, REACH_HOME: REACH_HOME, reachHome: reachHome, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,
@@ -4171,6 +4268,8 @@
     function chainLanded() { if (md >= 13 && md <= 39) ladderChanged(); }  // one stable callback: ladderAsk keeps each function once (rungs 13–19 too: nearAsk)
     // Rungs 13–19 (step 46): this rung's copy × angle (or fork) worked out yet? If not, ask the worker (the skeleton shows).
     function nearHere(m, c, t) { var ok = nearReady(m, c, t); if (!ok) nearAsk(m, c, t, chainLanded); return ok; }
+    function wakeLanded() { if (md === 10 || md === 12) ladderChanged(); }  // one stable callback, as chainLanded (step 47)
+    function wakeHere(m, b) { var ok = wakeReady(m, b); if (!ok) wakeAsk(m, b, wakeLanded); return ok; }
     function fineLater(c, f) { chainAsk(md, c, f, chainLanded); }
     // The turn the renderer paints this view through, about the point P: rung 18's λ (J_c through λ), rung 19's
     // k · arg ρ (zoom ρ^k, turned so it sits where the picture before it sat), else null.
@@ -4238,8 +4337,9 @@
       if (md === 10) {
         // The bulb, its wake (the two parameter rays landing on its root, traced, and the outline between them),
         // rung 9's q angles to choose from, the angles tapped so far, and whether the two tapped are the pair.
-        var wm = wakeNow(), WB = bulbWake(wm), ws = wakeSel.slice().sort(function (a, b) { return a - b; });
-        L.wake = { j: j, m: wm, W: WB, picked: !!wake, sel: ws, done: ws.length === 2, right: ws.length === 2 && ws[0] === WB.k1 && ws[1] === WB.k2 };
+        // Step 47: the head at once (angles, bulb); the traced rays and outline once the worker has them (wakeHere).
+        var wm = wakeNow(), ok10 = wakeHere(10, wm), WB = ok10 ? bulbWake(wm) : wakeHead(wm), ws = wakeSel.slice().sort(function (a, b) { return a - b; });
+        L.wake = { j: j, m: wm, W: WB, pending: !ok10, picked: !!wake, sel: ws, done: ws.length === 2, right: ws.length === 2 && ws[0] === WB.k1 && ws[1] === WB.k2 };
       }
       if (md === 11) {
         // The angle, where its ray lands (the traced ray, the doubling chain, the root or tip), and the guess.
@@ -4249,8 +4349,9 @@
       }
       if (md === 12) {
         // The angle, its pair (rung 11's root and ray, the partner and its ray, the wake), the guesses and the guess.
-        var pm = pairNow(), PA = pairing(pm), pg = pairGuess;
-        L.pair = { j: j, m: pm, P: PA, picked: !!pair, choices: pairChoices(pm), guess: pg, right: !!pg && pg[0] === PA.k2 && pg[1] === PA.n2,
+        // Step 47: the head at once (partner, blocks, PAIR_HOME's root); both rays and the wake once the worker has them.
+        var pm = pairNow(), ok12 = wakeHere(12, pm), PA = ok12 ? pairing(pm) : pairHead(pm), pg = pairGuess;
+        L.pair = { j: j, m: pm, P: PA, pending: !ok12, picked: !!pair, choices: pairChoices(pm), guess: pg, right: !!pg && pg[0] === PA.k2 && pg[1] === PA.n2,
           prevK: pairStep(pm, -1, 0), nextK: pairStep(pm, 1, 0), prevN: pairStep(pm, 0, -1), nextN: pairStep(pm, 0, 1) };
       }
       if (md === 13) {
@@ -4663,7 +4764,12 @@
         }
       } else if (md === 10) {
         var WK = L.wake, W10 = WK.W;
-        if (!WK.j) {
+        // Step 47: until the worker has traced the rays (WK.pending) the root alone; the wake and the rays when they land.
+        if (!WK.j && WK.pending) {
+          var rp10 = px(W10.root[0], W10.root[1]);
+          octx.beginPath(); octx.arc(rp10[0], rp10[1], 5 * dpr, 0, 2 * Math.PI);
+          octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();
+        } else if (!WK.j) {
           // Rung 10: the wake shaded (from far out down to the root, between the two rays), the two rays (dark
           // under-stroke, amber on top), the root (white dot), each ray labelled "?" until answered, then k/N.
           var cw10 = over.width, ch10 = over.height, rt10 = px(W10.root[0], W10.root[1]);
@@ -4732,12 +4838,12 @@
           // Rung 12: the angle's ray (amber) landing on its root (white dot), labelled k/N; the partner's label "?"
           // until guessed. Once guessed: everything outside the wake dimmed (as rung 10), the partner's ray drawn too.
           var cw12 = over.width, ch12 = over.height, rt12 = px(P12.root[0], P12.root[1]), mg12 = 30 * dpr;
-          if (PK.guess) {
+          if (PK.guess && !PK.pending) {
             octx.beginPath(); octx.rect(0, 0, cw12, ch12);
             P12.outline.forEach(function (c, i) { var q = px(c[0], c[1]); if (i) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
             octx.closePath(); octx.fillStyle = 'rgba(11,11,16,.55)'; octx.fill('evenodd');
           }
-          var shown12 = PK.guess ? [[P12.ray2, P12.k2 + '/' + P12.n2, 0.34], [P12.L.ray, P12.k + '/' + P12.n, 0.24]] : [[P12.L.ray, P12.k + '/' + P12.n, 0.24]];
+          var shown12 = PK.pending ? [] : PK.guess ? [[P12.ray2, P12.k2 + '/' + P12.n2, 0.34], [P12.L.ray, P12.k + '/' + P12.n, 0.24]] : [[P12.L.ray, P12.k + '/' + P12.n, 0.24]];
           octx.textAlign = 'center'; octx.textBaseline = 'middle';
           shown12.forEach(function (s12) {
             var Q12 = s12[0].map(function (c) { return px(c[0], c[1]); }), lab12 = null, rr12 = s12[2] * Math.min(cw12, ch12);
@@ -5402,7 +5508,7 @@
       // Rung 10: tap one of the bulb's q angles (k, over 2^q − 1) as one of the two landing on its root; the
       // second tap answers (then the rays are labelled and the wake's width shown).
       wakeGuess: function (k) {
-        if (md !== 10 || view.j || wakeSel.length >= 2 || wakeSel.indexOf(k) >= 0 || bulbWake(wakeNow()).ks.indexOf(k) < 0) return;
+        if (md !== 10 || view.j || wakeSel.length >= 2 || wakeSel.indexOf(k) >= 0 || wakeHead(wakeNow()).ks.indexOf(k) < 0) return;
         wakeSel.push(k); ladderChanged();
       },
       // Rung 11: pick an angle (a new history entry, URL md=11&ma=k.N): fly to where its ray lands; the guess clears.
@@ -5423,7 +5529,7 @@
       // Rung 12: pick an odd-bottom angle (a new history entry, URL md=12&mp=k.N): fly to its root; the guess clears.
       pairPick: function (m) {
         m = pairState(m);
-        if (!m || md !== 12 || !pairing(m)) return;
+        if (!m || md !== 12 || !pairHead(m)) return;
         pair = m; pairGuess = null;
         set(pairView(m), true, true);
         ladderChanged();

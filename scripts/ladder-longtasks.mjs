@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Step 44's measure (step 45: rungs 20–27 and 39 too): does any ladder rung hold the page's main thread? Headless Chrome (CDP), 390 px, a fresh tab per rung.
+// Step 44's measure (step 45: rungs 20–27 and 39 too; step 47: rungs 1–12, bare ?md=N, a 3 s window at least): does any ladder rung hold the page's main thread? Headless Chrome (CDP), 390 px, a fresh tab per rung.
 //   node scripts/ladder-longtasks.mjs <base url> <out.json> open  28,29,…  [port]
 //     long tasks from navigation until the rung answers (+1.5 s), time to answer, panel text before and after a guess
 //     (answered: the rung's skeleton hidden, or none, as on a page from before step 45, and its guess buttons drawn)
@@ -39,19 +39,22 @@ async function tab() {
   const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true }, sessionId)).result.value;
   return { sessionId, targetId, ev, errs };
 }
-const answered = (md) => `(function(){var r=document.getElementById('mRung${md}');if(!r||r.hidden||document.readyState!=='complete')return false;var w=r.querySelector('.skwait');var b=r.querySelector('[aria-labelledby$="Say"] button');return (!w||w.hidden)&&!!b;})()`;
+// Rungs 13–39 answer with guess buttons under their Say line; rungs 1–12 may have none (step 47): there the rung is
+// answered once it is shown with no skeleton up, and the measure runs a fixed 3 s window from navigation regardless.
+const answered = (md) => `(function(){var r=document.getElementById('mRung${md}');if(!r||r.hidden||document.readyState!=='complete')return false;var w=r.querySelector('.skwait');var b=r.querySelector('[aria-labelledby$="Say"] button');return (!w||w.hidden)&&(${md}<13||!!b);})()`;
 const text = (md) => `(function(){var r=document.getElementById('mRung${md}');return r?r.innerText:null;})()`;
 const tableDone = (md) => `(function(){var r=document.getElementById('mRung${md}');if(!r)return false;var tb=r.querySelectorAll('tbody tr');return tb.length>=12&&!r.querySelector('tbody .sk');})()`;
-const guess = (md) => `document.querySelector('#mRung${md} [aria-labelledby$="Say"] button').click()`;
+const guess = (md) => `(function(){var b=document.querySelector('#mRung${md} [aria-labelledby$="Say"] button:not([disabled])');if(b)b.click();return !!b;})()`;
 const results = {};
 async function one(md) {
-  const T = await tab(), url = `${base}/?md=${md}&mc=1.9&mt=1.4`, t0 = Date.now();
+  // Rungs 13–39 on 1/9 · 8/63's 1/4 fork; rungs 1–12 as a bare ?md=N link (their own default bulb or angle).
+  const T = await tab(), url = md >= 13 ? `${base}/?md=${md}&mc=1.9&mt=1.4` : `${base}/?md=${md}`, t0 = Date.now();
   await send('Page.navigate', { url }, T.sessionId);
   let ok = false;
   while (Date.now() - t0 < 300000) { if (await T.ev(answered(md))) { ok = true; break; } await sleep(50); }
   const res = { md, url, answered: ok, tAnswerMs: Date.now() - t0 };
   if (mode === 'open') {
-    await sleep(1500);
+    await sleep(Math.max(1500, 3000 - (Date.now() - t0)));
     res.longtasks = await T.ev('window.__lt');
     res.maxLongTask = Math.max(0, ...res.longtasks.map((x) => x[1]));
     res.pre = await T.ev(text(md));
