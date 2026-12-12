@@ -6,6 +6,8 @@
 //   node scripts/ladder-longtasks.mjs <base url> <out.json> pick  8,9,10,11,12  [port]
 //     step 48: on a bare ?md=N, click every pick (and step / open) button in turn, the longest task from each click
 //     until 1.2 s after it (the panel answered), and the panel text after it (rungs 8 and 9: each pick again on the Julia set)
+//     step 49: rungs 13–39 too, on 1/9 · 8/63's 1/4 fork: every copy, angle / fork, side, depth, zoom and decade pick, then
+//     every copy again; the window runs until the worker answers (skeleton hidden) + 0.6 s, 1.2 s at least
 //   node scripts/ladder-longtasks.mjs <base url> <out.json> table 28,29,…  [port]
 //     guess, wait for the 12-row table, panel text with the table, the longest task while it filled (4 tabs at once)
 // Each rung opens on 1/9 · 8/63's 1/4 fork (mc=1.9&mt=1.4), the slowest copy × fork. Needs Google Chrome; node ≥ 22.
@@ -15,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 const [base, out, mode, mdList, portArg] = process.argv.slice(2);
 if (!base || !out || !/^(open|table|pick)$/.test(mode || '') || !mdList) { console.error('usage: ladder-longtasks.mjs <base> <out.json> open|table|pick <md,md,…> [port]'); process.exit(2); }
-const mds = mdList.split(',').map(Number), port = +(portArg || 9333);
+const mds = mdList.split(',').filter(Boolean).map(Number), port = +(portArg || 9333);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'om-cdp-'));
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' });
@@ -27,7 +29,13 @@ await new Promise((r) => ws.addEventListener('open', r));
 let id = 0; const pend = new Map(), handlers = [];
 ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.id && pend.has(m.id)) { const p = pend.get(m.id); pend.delete(m.id); m.error ? p.rej(new Error(JSON.stringify(m.error))) : p.res(m.result); } else handlers.forEach((h) => h(m)); });
 const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const i = ++id; pend.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
-const OBS = `window.__lt=[];try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){window.__lt.push([Math.round(e.startTime),Math.round(e.duration)]);});}).observe({type:'longtask',buffered:true});}catch(e){}`;
+const OBS = `window.__lt=[];try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){window.__lt.push([Math.round(e.startTime),Math.round(e.duration)]);});}).observe({type:'longtask',buffered:true});}catch(e){}`
+  // Step 49: a second, independent detector, long animation frames (the longtask observer was seen to drop an entry
+  // now and then): [start, duration, blockingDuration, render start offset, scripts]; a frame whose blockingDuration is
+  // over 0 held a task, its rendering included, past 50 ms. And a diagnostic only: a 5 ms timer's gaps over 50 ms (in
+  // headless Chrome, with no vsync, two short tasks back to back read 51–67 ms there while no frame blocks).
+  + `window.__loaf=[];try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){window.__loaf.push([Math.round(e.startTime),Math.round(e.duration),Math.round(e.blockingDuration),Math.round(e.renderStart?e.renderStart-e.startTime:-1),(e.scripts||[]).map(function(s){return [Math.round(s.duration),s.invoker,s.sourceFunctionName,s.sourceCharPosition]})]);});}).observe({type:'long-animation-frame',buffered:true});}catch(e){}`
+  + `window.__gap=[];(function(){var last=performance.now();setInterval(function(){var n=performance.now();if(n-last>50)window.__gap.push([Math.round(last),Math.round(n-last)]);last=n;},5);})();`;
 async function tab() {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
@@ -52,29 +60,58 @@ const guess = (md) => `(function(){var b=document.querySelector('#mRung${md} [ar
 // Open-its-Julia-set button, after which rungs 8 and 9 click every pick again, now on the Julia set).
 const PICKS = { 8: ['#mJbPick .fly', 'open:#mJbOpen', '#mJbPick .fly'], 9: ['#mRayPick .fly', 'open:#mRayOpen', '#mRayPick .fly'], 10: ['#mWakePick .fly'],
   11: ['#mLandPick .fly', '#mLandStep button', '#mLandStep button'], 12: ['#mPairPick .fly', '#mPairStep button', '#mPairStep button'] };
+// Step 49: rungs 13–39, every .fly pick group each has, in this order: copy, angle / fork, side, depth, zoom, decade
+// (a group the rung lacks has no buttons and is passed by; a hidden button is logged as skipped).
+const STEM = { 13: 'Copy', 14: 'Tip', 15: 'Fork', 16: 'Arm', 17: 'Twin', 18: 'Turn', 19: 'Wig', 20: 'Die', 21: 'Log', 22: 'Start', 23: 'Second',
+  24: 'Reach', 25: 'Third', 26: 'Past', 27: 'Whole', 28: 'Fine', 29: 'Leave', 30: 'Sign', 31: 'Curve', 32: 'Finer', 33: 'Solved', 34: 'Fourth',
+  35: 'Eta', 36: 'Eps', 37: 'Ruler', 38: 'Limit', 39: 'Both' };
+for (const [md, P] of Object.entries(STEM)) PICKS[md] = (md === '13' ? ['#mCopyPick .fly', '#mTunePick .fly'] : [`#m${P}CopyPick .fly`, `#m${P}Pick .fly`])
+  .concat(['Side', 'Depth'].map((g) => `#m${P}${g} .fly`), md === '19' ? ['open:#mWigG button'] : [], ['Zoom', 'Dec'].map((g) => `#m${P}${g} .fly`),
+    md === '13' ? [] : [`#m${P}CopyPick .fly`]);  // rung 19's zoom shows once a guess is in: guess first
 const results = {};
 async function picks(md) {
-  const T = await tab(), url = `${base}/?md=${md}`, t0 = Date.now();
+  const T = await tab(), url = md >= 13 ? `${base}/?md=${md}&mc=1.9&mt=1.4` : `${base}/?md=${md}`, t0 = Date.now();
   await send('Page.navigate', { url }, T.sessionId);
-  while (Date.now() - t0 < 60000 && !(await T.ev(answered(md)))) await sleep(50);
+  while (Date.now() - t0 < 300000 && !(await T.ev(answered(md)))) await sleep(50);
   await sleep(1500);
   const res = { md, url, clicks: [] };
+  // Control: a 120 ms busy task on the page must show up (longtask entry or timer gap), or the measure is blind (fails loudly).
+  const seen = async (t0) => Math.max(0, ...(await T.ev('window.__lt.concat(window.__loaf.map(function(x){return [x[0],x[2]>0?x[2]+50:0];}))')).filter((x) => x[0] >= t0 - 5).map((x) => x[1]));
+  res.control = 0;
+  for (let a = 0; a < 3 && !(res.control >= 100); a++) {
+    const tk = await T.ev(`(function(){var t=performance.now();setTimeout(function(){var e=performance.now()+120;while(performance.now()<e);},0);return t;})()`);
+    for (let w = 0; w < 20 && !(res.control >= 100); w++) { await sleep(100); res.control = await seen(tk); }
+  }
+  if (res.control < 100) throw new Error(`md ${md}: neither detector saw a 120 ms control task (saw ${res.control} ms)`);
+  const tAfter = await T.ev('performance.now()');
   for (const sel of PICKS[md] || []) {
     const one = sel.startsWith('open:'), q = one ? sel.slice(5) : sel;
     const n = one ? 1 : await T.ev(`document.querySelectorAll(${JSON.stringify(q)}).length`);
     for (let i = 0; i < n; i++) {
-      const tc = await T.ev(`(function(){var b=document.querySelectorAll(${JSON.stringify(q)})[${i}];if(!b||b.disabled)return -1;var t=performance.now();b.click();return t;})()`);
-      if (tc < 0) { res.clicks.push({ sel: q, i, skipped: 'disabled' }); continue; }
-      await sleep(1200);
-      const lt = (await T.ev('window.__lt')).filter((x) => x[0] + x[1] >= tc);
-      res.clicks.push({ sel: q, i, url: await T.ev('location.search'), maxLongTask: Math.max(0, ...lt.map((x) => x[1])), text: await T.ev(text(md)) });
+      const tc = await T.ev(`(function(){var b=document.querySelectorAll(${JSON.stringify(q)})[${i}];if(!b||b.disabled||b.offsetParent===null)return -1;var t=performance.now();b.click();return t;})()`);
+      if (tc < 0) { res.clicks.push({ sel: q, i, skipped: 'disabled or hidden' }); continue; }
+      // Rungs 13–39: the window runs until the worker has answered (skeleton hidden, guesses drawn) and 0.6 s more, 1.2 s at least.
+      const t1 = Date.now(); let ansMs = 0;
+      if (md >= 13) { await sleep(50); while (Date.now() - t1 < 300000 && !(await T.ev(answered(md)))) await sleep(50); ansMs = Date.now() - t1; await sleep(600); }
+      await sleep(Math.max(0, 1200 - (Date.now() - t1)));
+      res.clicks.push({ sel: q, i, url: await T.ev('location.search'), answerMs: ansMs, tc, tEnd: await T.ev('performance.now()'), text: await T.ev(text(md)) });
     }
   }
+  // Each click's longest task, read once every click is done and 2 s more (late entries in): any task that overlaps
+  // its window, from the click until its window closed.
+  await sleep(2000);
+  const all = (await T.ev('window.__lt')).filter((x) => x[0] >= tAfter), gaps = (await T.ev('window.__gap')).filter((x) => x[0] >= tAfter);
+  const loaf = (await T.ev('window.__loaf')).filter((x) => x[0] >= tAfter), held = loaf.filter((x) => x[2] > 0).map((x) => [x[0], x[1], x[2] + 50, x[3], x[4]]);
+  const inWin = (L, c, k = 1) => Math.max(0, ...L.filter((x) => x[0] + x[1] >= c.tc && x[0] <= c.tEnd).map((x) => x[k]));
+  // longTask: the longtask entry; loafTask: blockingDuration + 50 of a long animation frame (its tasks over 50 ms,
+  // summed: an upper bound on the longest); maxLongTask, the target, the larger. gap: diagnostic only.
+  for (const c of res.clicks) if (!c.skipped) { c.longTask = inWin(all, c); c.loafTask = inWin(held, c, 2); c.gap = inWin(gaps, c); c.maxLongTask = Math.max(c.longTask, c.loafTask); }
+  res.longTasksAfterControl = all; res.heldFrames = held; res.maxGap = Math.max(0, ...res.clicks.map((c) => c.gap || 0));
   res.maxLongTask = Math.max(0, ...res.clicks.map((c) => c.maxLongTask || 0));
   res.errors = T.errs;
   await send('Target.closeTarget', { targetId: T.targetId });
   results[md] = res;
-  console.log(md, JSON.stringify({ maxLongTask: res.maxLongTask, worst: res.clicks.filter((c) => c.maxLongTask > 50).map((c) => c.url + ' ' + c.maxLongTask), errors: res.errors }));
+  console.log(md, JSON.stringify({ control: res.control, clicks: res.clicks.length, skipped: res.clicks.filter((c) => c.skipped).length, maxLongTask: res.maxLongTask, maxGap: res.maxGap, worst: res.clicks.filter((c) => c.maxLongTask > 50).map((c) => c.url + ' ' + c.maxLongTask), errors: res.errors }));
   fs.writeFileSync(out, JSON.stringify(results, null, 1));
 }
 async function one(md) {
@@ -87,7 +124,9 @@ async function one(md) {
   if (mode === 'open') {
     await sleep(Math.max(1500, 3000 - (Date.now() - t0)));
     res.longtasks = await T.ev('window.__lt');
-    res.maxLongTask = Math.max(0, ...res.longtasks.map((x) => x[1]));
+    // step 49: and long animation frames that held a task past 50 ms (blockingDuration + 50), the longtask observer's check
+    res.heldFrames = (await T.ev('window.__loaf')).filter((x) => x[2] > 0).map((x) => [x[0], x[1], x[2] + 50, x[3], x[4]]);
+    res.maxLongTask = Math.max(0, ...res.longtasks.map((x) => x[1]), ...res.heldFrames.map((x) => x[2]));
     res.pre = await T.ev(text(md));
     await T.ev(guess(md)); await sleep(800);
     res.post = await T.ev(text(md));

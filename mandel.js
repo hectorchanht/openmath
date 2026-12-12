@@ -3740,35 +3740,53 @@
     return { ops: Int32Array.from(ops), nums: Float64Array.from(nums), strs: strs, shapes: shapes, fns: fns };
   }
   // { root, objs (every object by creation order), fns: [[object, key], …] }
-  function unpackGraph(P) {
-    var ops = P.ops, nums = P.nums, strs = P.strs, shapes = P.shapes, objs = [], oi = 0, ni = 0;
-    var get = function () {
-      var op = ops[oi++], i, n, o;
+  // Step 49: the walk is a loop over an explicit stack, not recursion, so it can stop and go on: unpackStep runs until
+  // a time (performance.now) and says whether it is done. On a big reply (rung 38's chain on 1/9 · 8/63's 1/4 fork) one
+  // whole unpack held the page's thread 30–76 ms; ladderDrain now unpacks a reply a slice at a time. Objects are made,
+  // numbered and filled in the same order as before (each linked to its parent when made, then filled): same ids, same
+  // key order, same pairs. unpackGraph is the same walk with no stop.
+  function unpackStart(P) { return { P: P, oi: 0, ni: 0, objs: [], st: [], root: undefined, done: false }; }
+  var unpackNow = typeof performance !== 'undefined' && performance.now ? function () { return performance.now(); } : Date.now;
+  function unpackStep(U, until) {
+    if (U.done) return true;
+    var P = U.P, ops = P.ops, nums = P.nums, strs = P.strs, shapes = P.shapes, objs = U.objs, st = U.st, oi = U.oi, ni = U.ni, k = 0;
+    for (;;) {
+      var top = st.length ? st[st.length - 1] : null;
+      if (top) {
+        if (top.i === top.n) { st.pop(); if (!st.length) break; continue; }
+        var c = ops[oi];
+        if (c === 11 && top.a) { oi++; top.i++; continue; }
+        if (c === 10) { oi++; top.o[top.a ? top.i : top.keys[top.i]] = undefined; top.i++; continue; }
+      } else if (U.started) break;
+      var op = ops[oi++], v, fr = null, n;
       switch (op) {
-        case 0: return nums[ni++];
-        case 1: o = [nums[ni], nums[ni + 1]]; ni += 2; objs.push(o); return o;
-        case 2:
-          n = ops[oi++]; o = new Array(n); objs.push(o);
-          for (i = 0; i < n; i++) { if (ops[oi] === 11) oi++; else if (ops[oi] === 10) { oi++; o[i] = undefined; } else o[i] = get(); }
-          return o;
-        case 3:
-          var keys = shapes[ops[oi++]]; o = {}; objs.push(o);
-          for (i = 0, n = keys.length; i < n; i++) { if (ops[oi] === 10) { oi++; o[keys[i]] = undefined; } else o[keys[i]] = get(); }
-          return o;
-        case 4: return objs[ops[oi++]];
-        case 5: return strs[ops[oi++]];
-        case 6: return null;
-        case 7: return undefined;
-        case 8: return true;
-        case 9: return false;
+        case 0: v = nums[ni++]; break;
+        case 1: v = [nums[ni], nums[ni + 1]]; ni += 2; objs.push(v); break;
+        case 2: n = ops[oi++]; v = new Array(n); objs.push(v); fr = { o: v, a: true, keys: null, i: 0, n: n }; break;
+        case 3: var keys = shapes[ops[oi++]]; v = {}; objs.push(v); fr = { o: v, a: false, keys: keys, i: 0, n: keys.length }; break;
+        case 4: v = objs[ops[oi++]]; break;
+        case 5: v = strs[ops[oi++]]; break;
+        case 6: v = null; break;
+        case 7: v = undefined; break;
+        case 8: v = true; break;
+        case 9: v = false; break;
+        default: throw new Error('unpackGraph: bad op ' + op + ' at ' + (oi - 1));
       }
-      throw new Error('unpackGraph: bad op ' + op + ' at ' + (oi - 1));
-    };
-    var root = get(), fl = [];
-    if (oi !== ops.length || ni !== nums.length) throw new Error('unpackGraph: ' + (ops.length - oi) + ' ops and ' + (nums.length - ni) + ' numbers left over');
-    for (var k = 0; k < P.fns.length; k += 2) fl.push([objs[P.fns[k]], strs[P.fns[k + 1]]]);
-    return { root: root, objs: objs, fns: fl };
+      if (top) { top.o[top.a ? top.i : top.keys[top.i]] = v; top.i++; } else { U.root = v; U.started = true; }
+      if (fr) { if (fr.n) st.push(fr); }
+      if (!st.length) { if (!top) break; continue; }
+      if ((++k & 1023) === 0 && unpackNow() >= until) { U.oi = oi; U.ni = ni; return false; }
+    }
+    U.oi = oi; U.ni = ni; U.done = true;
+    return true;
   }
+  function unpackEnd(U) {
+    var P = U.P, fl = [];
+    if (U.oi !== P.ops.length || U.ni !== P.nums.length) throw new Error('unpackGraph: ' + (P.ops.length - U.oi) + ' ops and ' + (P.nums.length - U.ni) + ' numbers left over');
+    for (var k = 0; k < P.fns.length; k += 2) fl.push([U.objs[P.fns[k]], P.strs[P.fns[k + 1]]]);
+    return { root: U.root, objs: U.objs, fns: fl };
+  }
+  function unpackGraph(P) { var U = unpackStart(P); unpackStep(U, Infinity); return unpackEnd(U); }
   // Every chain entry the worker holds for c × f, packed: { slim, c, f, names, pack }. chainPut unpacks it.
   function chainSlim(c, f) {
     var key = chainKey(c, f); if (!key) return null;
@@ -3781,7 +3799,7 @@
   function chainPut(c, f, S) {
     var key = chainKey(c, f); if (!key || !S || !(S.pack || S.caches)) return;
     if (!S.caches) {
-      var G = unpackGraph(S.pack);
+      var G = S.G || unpackGraph(S.pack); S.G = null;
       G.fns.forEach(function (p) { p[0][p[1]] = CHAIN_MEND[p[1]] ? CHAIN_MEND[p[1]](p[0]) : chainLost(p[1]); });
       S.caches = G.root; S.pack = null;
     }
@@ -3817,7 +3835,7 @@
   function nearPut(S) {
     if (!S || !NEAR_RUNGS[S.near] || !(S.pack || S.caches)) return;
     if (!S.caches) {
-      var G = unpackGraph(S.pack);
+      var G = S.G || unpackGraph(S.pack); S.G = null;
       G.fns.forEach(function (p) { p[0][p[1]] = chainLost(p[1]); });  // none today (test.js): a closure never crosses silently
       S.caches = G.root; S.pack = null;
     }
@@ -3828,6 +3846,26 @@
   // function once (callers pass a stable function): a table re-asking its pending rows on every reply must not pile up
   // callbacks (it did: they multiplied with each reply until the page froze). One worker for rung 39 and rungs 28–38.
   var ladderWorker = null, ladderAsked = {}, ladderHave = {}, ladderThen = {};
+  // Step 49: replies are filed in the order they came, a slice at a time: a packed reply is unpacked LADDER_SLICE_MS at
+  // a go (unpackStep), the thread let go between slices (setTimeout), then filed (wakePut / nearPut / chainPut /
+  // bothPut) and its callbacks run (ladderDone). A reply that came meanwhile waits in the inbox behind it.
+  var ladderInbox = [], LADDER_SLICE_MS = 8;
+  function ladderPack(d) { var S = d.wake ? d.W : d.near ? d.N : d.S ? d.S : null; return S && S.pack && !S.caches ? S : null; }
+  function ladderDrain() {
+    var until = unpackNow() + LADDER_SLICE_MS;
+    while (ladderInbox.length) {
+      var d = ladderInbox[0], S = ladderPack(d);
+      if (S && !S.G) {
+        var U = S.U || (S.U = unpackStart(S.pack));
+        if (!unpackStep(U, until)) { setTimeout(ladderDrain, 0); return; }
+        S.G = unpackEnd(U); S.U = null;
+      }
+      ladderInbox.shift();
+      if (d.wake) wakePut(d.W); else if (d.near) nearPut(d.N); else if (d.S) chainPut(d.c, d.f, d.S); else bothPut(d.c, d.f, d.B);
+      ladderDone();
+      if (ladderInbox.length && unpackNow() >= until) { setTimeout(ladderDrain, 0); return; }
+    }
+  }
   function ladderDone() { Object.keys(ladderThen).forEach(function (k) { if (!ladderHave[k]()) return; var t = ladderThen[k]; delete ladderThen[k]; t.forEach(function (fn) { fn(); }); }); }
   function ladderAsk(key, msg, have, here, then, url) {
     if (have()) return;
@@ -3838,7 +3876,7 @@
     if (!ladderWorker && typeof Worker !== 'undefined') {
       try {
         ladderWorker = new Worker(url || '/both-worker.js');
-        ladderWorker.onmessage = function (e) { var d = e.data; if (d.wake) wakePut(d.W); else if (d.near) nearPut(d.N); else if (d.S) chainPut(d.c, d.f, d.S); else bothPut(d.c, d.f, d.B); ladderDone(); };
+        ladderWorker.onmessage = function (e) { ladderInbox.push(e.data); if (ladderInbox.length === 1) ladderDrain(); };
         // no silent stall: a worker that fails hands every request still out back to this thread
         ladderWorker.onerror = function (e) {
           if (typeof console !== 'undefined') console.warn('ladder: the worker failed (' + (e && e.message) + '); working on the main thread');
@@ -3886,7 +3924,7 @@
   function wakePut(S) {
     var R = S && WAKE_RUNGS[S.wake], s = R && R.state(S.m); if (!s || !(S.pack || 'e' in (S.caches || {}))) return;
     if (!S.caches) {
-      var G = unpackGraph(S.pack);
+      var G = S.G || unpackGraph(S.pack); S.G = null;
       G.fns.forEach(function (p) { p[0][p[1]] = chainLost(p[1]); });  // none today (test.js): a closure never crosses silently
       S.caches = G.root; S.pack = null;
     }
@@ -4082,7 +4120,7 @@
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, chainPut: chainPut, chainAsk: chainAsk, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
     COPY_HOME: COPY_HOME, TUNE_HOME: TUNE_HOME, TIP_HOME: TIP_HOME, NEAR_HOME: NEAR_HOME, copyHome: copyHome, tuneHome: tuneHome, tipHome: tipHome, forkHome: forkHome, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, REACH_HOME: REACH_HOME, reachHome: reachHome, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,
@@ -4655,6 +4693,17 @@
       octx.lineWidth = 3 * dpr; octx.strokeStyle = 'rgba(11,11,16,.85)'; octx.strokeText(t, x, y);
       octx.fillStyle = col; octx.fillText(t, x, y);
     }
+    // Step 49: rungs 16 and 17's "n star" label with the star drawn as a path, not the U+2736 glyph: no system font has it, and
+    // the first one on a page sent the browser through its font fallback, 44–52 ms on the page's thread (one held frame
+    // on opening either rung). Text, then a six-pointed star the text's height, outlined and filled as label does.
+    function starLabel(t, x, y, col) {
+      octx.font = '600 ' + 13 * dpr + 'px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
+      var r = 5.5 * dpr, w = octx.measureText(t + ' ').width, x0 = x - (w + 2 * r) / 2, sx = x0 + w + r, k;
+      octx.textAlign = 'left'; label(t, x0, y, col); octx.textAlign = 'center';
+      octx.beginPath();
+      for (k = 0; k < 12; k++) { var q = (k % 2 ? 0.5 : 1) * r, a = -Math.PI / 2 + k * Math.PI / 6; if (k) octx.lineTo(sx + q * Math.cos(a), y + q * Math.sin(a)); else octx.moveTo(sx + q * Math.cos(a), y + q * Math.sin(a)); }
+      octx.closePath(); octx.lineJoin = 'round'; octx.lineWidth = 3 * dpr; octx.strokeStyle = 'rgba(11,11,16,.85)'; octx.stroke(); octx.fillStyle = col; octx.fill(); octx.lineJoin = 'miter';
+    }
     // Drawn on a transparent canvas over the picture: the fractal never re-renders for it.
     function drawOver() {
       if (!octx) return;
@@ -5063,8 +5112,8 @@
             });
             numberArms({ angles: A.arms.map(function (m) { return m.dir; }) }, c, R);
             octx.textAlign = 'center'; octx.textBaseline = 'middle';
-            label(A.n + ' ✶', c[0], c[1] + 20 * dpr, '#ffd27a');
-          } else label('? ✶', c[0], c[1] + 20 * dpr, '#f2f0ea');
+            starLabel(String(A.n), c[0], c[1] + 20 * dpr, '#ffd27a');
+          } else starLabel('?', c[0], c[1] + 20 * dpr, '#f2f0ea');
           octx.textAlign = 'start'; octx.textBaseline = 'alphabetic';
           octx.beginPath(); octx.arc(c[0], c[1], 5 * dpr, 0, 2 * Math.PI);
           octx.fillStyle = '#f2f0ea'; octx.fill(); octx.lineWidth = 2 * dpr; octx.strokeStyle = '#0b0b10'; octx.stroke();

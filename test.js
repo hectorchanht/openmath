@@ -4450,20 +4450,39 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     wctx.onmessage({ data: { c: cc, f: ff } });
     ok(wpost.length === 12 && wpost[11].B && noMs(wpost[11].B) === noMs(S0), 'the same worker still posts rung 39 (bothSlim) for { c, f }, after the chain');
     // chainAsk: with a Worker it posts { md, c, f } to /both-worker.js and files the reply; then() once; not asked again.
-    const sent5 = [], ctx5 = { setTimeout };
+    // Step 49: the page unpacks a reply a slice at a time (ladderDrain), so the timers are queued here and run by hand.
+    const sent5 = [], timers5 = [], ctx5 = { setTimeout: (fn) => { timers5.push(fn); return timers5.length; }, performance };
+    let slices5 = 0;
+    const flush5 = () => { while (timers5.length) { slices5++; timers5.shift()(); } };
     ctx5.Worker = function (url) { const me = this; this.postMessage = (m) => { sent5.push([url, m]); wctx.postMessage = (r) => me.onmessage({ data: structuredClone(r) }); wctx.onmessage({ data: structuredClone(m) }); }; };
     vm.createContext(ctx5); vm.runInContext(msrc, ctx5);
     const M5 = ctx5.OpenMathMandel;
     let land5 = 0;
     const cb5 = () => land5++;
     M5.chainAsk(36, cc, ff, cb5);
+    const filedAtOnce5 = M5.chainReady(36, cc, ff);
+    {
+      // unpackStep stopped every 1024 steps (until = -Infinity) rebuilds the same graph as one unpackGraph, field by field:
+      // same objects in the same order (ids), same sharing, same key order, numbers to the bit, the same closures listed.
+      const P = structuredClone(M.chainSlim(cc, ff).pack), G0 = M.unpackGraph(P), U = M.unpackStart(P);
+      let steps = 1; while (!M.unpackStep(U, -Infinity)) steps++;
+      const G1 = M.unpackEnd(U), shareOk = G1.objs.length === G0.objs.length && G1.objs.every((o, i) => Object.keys(o).join() === Object.keys(G0.objs[i]).join());
+      const fnOk = G1.fns.length === G0.fns.length && G1.fns.every((p, i) => G1.objs.indexOf(p[0]) === G0.objs.indexOf(G0.fns[i][0]) && p[1] === G0.fns[i][1]);
+      ok(steps > 10 && sameDeep(G0.root, G1.root) === null && shareOk && fnOk && M.LADDER_SLICE_MS <= 10,
+        'a reply unpacked in ' + steps + ' stops = unpacked at once (rung 36\'s chain for 1/9 · 8/63\'s 1/4 fork): every object, its key order, sharing and the closures listed; a slice is at most 10 ms');
+      const bad = structuredClone(P); bad.ops = bad.ops.slice(0, bad.ops.length - 3);
+      let threw = ''; try { const B = M.unpackStart(bad); while (!M.unpackStep(B, -Infinity)); M.unpackEnd(B); } catch (e) { threw = e.message; }
+      ok(/unpackGraph: /.test(threw), 'a cut reply fails loudly in the sliced unpack too: ' + threw);
+    }
+    flush5();
+    ok(!filedAtOnce5 && slices5 >= 1, 'rung 36\'s reply (the whole chain for one copy × fork) is unpacked a slice at a time, the thread let go between: ' + slices5 + ' slices');
     ok(sent5.length === 1 && sent5[0][0] === '/both-worker.js' && sent5[0][1].md === 36 && sent5[0][1].c.n === 7 && land5 === 1 && M5.chainReady(36, cc, ff) && M5.fineReady(cc, ff) && M5.epsReady(cc, ff) && sameDeep(M.wiggleEps(cc, ff), M5.wiggleEps(cc, ff)) === null,
       'chainAsk(36) posts { md, c, f } to /both-worker.js, files every entry of the reply (fine … eps ready), then() once');
-    M5.chainAsk(36, cc, ff, cb5); M5.chainAsk(28, cc, ff, cb5);
+    M5.chainAsk(36, cc, ff, cb5); M5.chainAsk(28, cc, ff, cb5); flush5();
     ok(sent5.length === 1 && land5 === 1, 'a rung already filed (or one below it) is not asked again');
-    M5.bothAsk(cc, ff, cb5);
+    M5.bothAsk(cc, ff, cb5); flush5();
     ok(sent5.length === 2 && sent5[1][1].md === undefined && land5 === 2 && M5.bothReady(cc, ff), 'rung 39 and rungs 28–38 share the one worker');
-    M5.chainAsk(28, { k: 1, n: 3 }, { k: 1, n: 3 }, cb5); M5.chainAsk(40, cc, ff, cb5);
+    M5.chainAsk(28, { k: 1, n: 3 }, { k: 1, n: 3 }, cb5); M5.chainAsk(40, cc, ff, cb5); flush5();
     ok(sent5.length === 2 && land5 === 2, 'a fork not offered, or a rung outside 28–38, is not asked');
     // A table re-asking every pending row on each reply must not pile up callbacks (the shared seam, rungs 28–38 too).
     {
@@ -4891,6 +4910,36 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       ok(/if \(d\.wake !== undefined\) \{ M\.wakeWork\(d\.wake, d\.m\); var W = M\.wakeSlim\(d\.wake, d\.m\); self\.postMessage\(\{ wake: d\.wake, m: d\.m, W: W \}, M\.chainTransfer\(W\)\); \}/.test(wsrc) && /if \(d\.wake\) wakePut\(d\.W\); else if \(d\.near\) nearPut\(d\.N\);/.test(msrc),
         'both-worker.js answers { wake, m } with wakeSlim (buffers transferred); the page files it with wakePut');
     }
+  }
+  // --- Step 49: every pick on rungs 13–39 measured (scripts/ladder-longtasks.mjs pick): no group left unclicked, a blind measure fails ---
+  {
+    const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8'), page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    // The PICKS table is plain data: run just that block (no Chrome) and read it back.
+    const blk = lsrc.slice(lsrc.indexOf('const PICKS = {'), lsrc.indexOf('const results = {};'));
+    const P = require('vm').runInNewContext(blk + '; PICKS', {});
+    const ids = (md) => (P[md] || []).map((q) => (q.match(/#(m[A-Za-z]+)/) || [])[1]);
+    const miss = [], stray = [], open = [];
+    for (let md = 13; md <= 39; md++) {
+      const a = page.indexOf(`id="mRung${md}"`), b = md < 39 ? page.indexOf(`id="mRung${md + 1}"`) : page.indexOf('</section>', a), sl = page.slice(a, b), groups = new Set();
+      for (const m of sl.matchAll(/<button[^>]*class="fly/g)) { const all = [...sl.slice(0, m.index).matchAll(/id="([^"]+)"/g)]; groups.add(all[all.length - 1][1]); }
+      const picked = ids(md);
+      groups.forEach((g) => { if (!picked.includes(g)) miss.push(md + ':' + g); });
+      picked.forEach((g) => { if (!groups.has(g) && page.indexOf(`id="${g}"`) >= 0 && !/G$/.test(g)) stray.push(md + ':' + g); });
+      if (!(P[md] || []).some((q) => q.startsWith('#m') && /CopyPick|#mCopyPick/.test(q)) || !(P[md] || []).some((q) => /Pick \.fly$/.test(q) && !/CopyPick/.test(q))) open.push(md);
+    }
+    ok(miss.length === 0 && stray.length === 0 && open.length === 0 && Object.keys(P).length === 32,
+      'pick measure clicks every .fly group rungs 13–39 have in index.html (copy, angle / fork, side, depth, zoom, decade), and only theirs; rungs 8–12 kept' + (miss.length + stray.length + open.length ? ': missing ' + miss + ' stray ' + stray + ' no copy/angle ' + open : ''));
+    const p19 = P[19].join(' ');
+    ok(p19.indexOf('open:#mWigG button') >= 0 && p19.indexOf('open:#mWigG button') < p19.indexOf('#mWigZoom .fly'), 'rung 19: the measure guesses before its zoom picks (the zoom shows once a guess is in)');
+    const msrc49 = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8');
+    ok(!/\u2736/.test(msrc49) && (msrc49.match(/starLabel\(/g) || []).length === 3 && /starLabel\(String\(A\.n\), c\[0\], c\[1\] \+ 20 \* dpr, '#ffd27a'\)/.test(msrc49) && /else starLabel\('\?', c\[0\], c\[1\] \+ 20 \* dpr, '#f2f0ea'\)/.test(msrc49),
+      'rungs 16 and 17 draw their star as a path (starLabel), never the ✶ glyph (its font fallback held the thread 44–52 ms)');
+    ok(/ladderWorker\.onmessage = function \(e\) \{ ladderInbox\.push\(e\.data\); if \(ladderInbox\.length === 1\) ladderDrain\(\); \};/.test(msrc49) && /if \(!unpackStep\(U, until\)\) \{ setTimeout\(ladderDrain, 0\); return; \}/.test(msrc49) && (msrc49.match(/var G = S\.G \|\| unpackGraph\(S\.pack\); S\.G = null;/g) || []).length === 3,
+      'page wiring: worker replies go through the inbox and ladderDrain (sliced unpack), and wakePut / nearPut / chainPut take the sliced graph (or unpack at once with no drain)');
+    ok(/if \(res\.control < 100\) throw new Error/.test(lsrc) && /setTimeout\(function\(\)\{var e=performance\.now\(\)\+120;while/.test(lsrc) && /observe\(\{type:'long-animation-frame',buffered:true\}\)/.test(lsrc) && /observe\(\{type:'longtask',buffered:true\}\)/.test(lsrc),
+      'the pick measure proves it can see: a 120 ms control task must show up as a longtask or a held long animation frame, or it throws');
+    ok(/if \(md >= 13\) \{ await sleep\(50\); while \(Date\.now\(\) - t1 < 300000 && !\(await T\.ev\(answered\(md\)\)\)\) await sleep\(50\);/.test(lsrc) && /c\.maxLongTask = Math\.max\(c\.longTask, c\.loafTask\)/.test(lsrc) && /x\[0\] \+ x\[1\] >= c\.tc && x\[0\] <= c\.tEnd/.test(lsrc),
+      'on rungs 13–39 a pick\'s window runs until the worker has answered (skeleton hidden), and tasks are read late, once every click is done');
   }
   // --- Step 48: rungs 8, 9 and 11 under 50 ms (jbHead / rayHead / landHead at once; counts and traced rays from the worker) ---
   {
@@ -5570,9 +5619,12 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(st && /Also new: rungs 10 and 12 off the main thread too \(step 47\)/.test(st[1]) && /fell from 0\.16 s to none over 50 ms/.test(st[1]) && /on opening any of rungs 1–19 none is over 0\.1 s/.test(st[1]) && !/Next: rungs 8, 9 and 11 under 50 ms too/.test(st[1]) &&
       /仲有新嘅：第 10 同 12 級都搬離主線程（第 47 步）/.test(st[2]) && /由 0\.16 秒跌到冇一件超過 50 毫秒/.test(st[2]) && !/下一步：第 8、9 同 11 級都壓到 50 毫秒以下/.test(st[2]),
       'STATUS (EN + 繁中) names step 47 (rungs 10 and 12 off the main thread) shipped with its measure, and no longer step 48 as next');
-    ok(st && /Also new: rungs 8, 9 and 11 under 50 ms too \(step 48\)/.test(st[1]) && /fell from 0\.12 s to none over 50 ms/.test(st[1]) && /on opening any of rungs 1–19 none is over 50 ms/.test(st[1]) && /Next: every pick on rungs 13–39 under 50 ms too/.test(st[1]) &&
-      /仲有新嘅：第 8、9 同 11 級都壓到 50 毫秒以下（第 48 步）/.test(st[2]) && /由 0\.12 秒跌到冇一件超過 50 毫秒/.test(st[2]) && /下一步：第 13–39 級每次揀都壓到 50 毫秒以下/.test(st[2]) && (st[1].match(/Next:/g) || []).length === 1 && (st[2].match(/下一步：/g) || []).length === 1,
-      'STATUS (EN + 繁中) names step 48 (rungs 8, 9 and 11 under 50 ms) shipped with its measure, and step 49 (every pick on rungs 13–39) as the one next step');
+    ok(st && /Also new: rungs 8, 9 and 11 under 50 ms too \(step 48\)/.test(st[1]) && /fell from 0\.12 s to none over 50 ms/.test(st[1]) && /on opening any of rungs 1–19 none is over 50 ms/.test(st[1]) && !/Next: every pick on rungs 13–39 under 50 ms too/.test(st[1]) &&
+      /仲有新嘅：第 8、9 同 11 級都壓到 50 毫秒以下（第 48 步）/.test(st[2]) && /由 0\.12 秒跌到冇一件超過 50 毫秒/.test(st[2]) && !/下一步：第 13–39 級每次揀都壓到 50 毫秒以下/.test(st[2]),
+      'STATUS (EN + 繁中) names step 48 (rungs 8, 9 and 11 under 50 ms) shipped with its measure, and no longer step 49 as next');
+    ok(st && /Also new: every pick on rungs 13–39 under 50 ms too \(step 49\)/.test(st[1]) && /\(444 clicks\)/.test(st[1]) && /held 55–77 ms on opening rungs 16, 17 and 32–38/.test(st[1]) && /font fallback alone took 44–52 ms/.test(st[1]) && /on any pick on rungs 8–39 and on opening any of rungs 1–39 none is over 50 ms/.test(st[1]) && /Next: the same on a slow phone's CPU \(4× slower\)/.test(st[1]) &&
+      /仲有新嘅：第 13–39 級每次揀都壓到 50 毫秒以下（第 49 步）/.test(st[2]) && /55–77 毫秒/.test(st[2]) && /44–52 毫秒/.test(st[2]) && /下一步：喺慢手機嘅 CPU（慢 4 倍）下都一樣/.test(st[2]) && (st[1].match(/Next:/g) || []).length === 1 && (st[2].match(/下一步：/g) || []).length === 1,
+      'STATUS (EN + 繁中) names step 49 (every pick on rungs 13–39 under 50 ms) shipped with its measure, and step 50 (a slow phone\'s CPU) as the one next step');
     ok(/<script src="\/mandel\.js"><\/script>/.test(html) && fs.existsSync(path.join(__dirname, 'both-worker.js')), 'the worker file ships beside the page (served at /both-worker.js, which mandel.js asks for)');
   }
   // Rung 32: a finer solved ray.
@@ -5829,7 +5881,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/The ε side whole \(rung 36\)/.test(readme) && /land on the measured at the copy's edge \(−7\.04\/−7\.04, −7\.54\/−7\.54, −6\.31\/−6\.32, −4\.97\/−4\.97%\)/.test(readme) && /reaches 0\.70, 0\.79, 0\.60, holds against 0\.70, 0\.79, 0\.60, holds \(each within 0\.001\)/.test(readme) && /every circle of all 12 within 0\.094 points/.test(readme) && !/Next: the ε side whole/.test(readme) && /- Rung 36:/.test(readme), 'README status names rung 36 shipped');
   ok(/The ruler checked \(rung 37\)/.test(readme) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(readme) && /up to 0\.031 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01×\)/.test(readme) && /The last 0\.09 points were the ruler/.test(readme) && !/Next: the ruler's limit/.test(readme) && !/Next: the ruler checked/.test(readme) && /- Rung 37:/.test(readme), 'README status names rung 37 shipped, step 42 no longer next');
   ok(/The ruler's limit \(rung 38\)/.test(readme) && /107 of 108 verdicts stand on every ruler/.test(readme) && /rung 36 on 1\/5 · 4\/15's 1\/2 fork \(worst circle 0\.094 → 0\.035 points/.test(readme) && /103 of 156 circles monotone: no single 1\/S²/.test(readme) && !/Next: both rulers' limit/.test(readme) && /- Rung 38:/.test(readme), 'README status names rung 38 shipped and step 43 (both rulers\' limit) next');
-  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && !/Next: the rest of the chain in the worker/.test(readme) && /Also new: the rest of the chain in the worker \(step 45\)/.test(readme) && !/Next: rungs 13–19 in the worker too/.test(readme) && /Also new: rungs 13–19 in the worker too \(step 46\)/.test(readme) && !/Next: rungs 10 and 12 off the main thread too/.test(readme) && /Also new: rungs 10 and 12 off the main thread too \(step 47\)/.test(readme) && !/Next: rungs 8, 9 and 11 under 50 ms too/.test(readme) && /Also new: rungs 8, 9 and 11 under 50 ms too \(step 48\)/.test(readme) && /Next: every pick on rungs 13–39 under 50 ms too/.test(readme) && /- Step 48 \(rungs 8, 9 and 11 under 50 ms\)/.test(readme) && /- Step 47 \(rungs 10 and 12 off the main thread\)/.test(readme) && /- Step 46 \(rungs 13–19 in the worker\)/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /- Step 45 \(the rest of the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js` — the ladder's Web Worker \(one for rungs 8–12 and 13–39\)/.test(readme), 'README status names rung 39, steps 44–48 (rungs 8, 9 and 11 under 50 ms) shipped, step 49 (every pick on rungs 13–39) next');
+  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && !/Next: the rest of the chain in the worker/.test(readme) && /Also new: the rest of the chain in the worker \(step 45\)/.test(readme) && !/Next: rungs 13–19 in the worker too/.test(readme) && /Also new: rungs 13–19 in the worker too \(step 46\)/.test(readme) && !/Next: rungs 10 and 12 off the main thread too/.test(readme) && /Also new: rungs 10 and 12 off the main thread too \(step 47\)/.test(readme) && !/Next: rungs 8, 9 and 11 under 50 ms too/.test(readme) && /Also new: rungs 8, 9 and 11 under 50 ms too \(step 48\)/.test(readme) && !/Next: every pick on rungs 13–39 under 50 ms too/.test(readme) && /Also new: every pick on rungs 13–39 under 50 ms too \(step 49\)/.test(readme) && /Next: the same on a slow phone's CPU/.test(readme) && /- Step 49 \(every pick on rungs 13–39 under 50 ms\)/.test(readme) && /- Step 48 \(rungs 8, 9 and 11 under 50 ms\)/.test(readme) && /- Step 47 \(rungs 10 and 12 off the main thread\)/.test(readme) && /- Step 46 \(rungs 13–19 in the worker\)/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /- Step 45 \(the rest of the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js` — the ladder's Web Worker \(one for rungs 8–12 and 13–39\)/.test(readme), 'README status names rung 39, steps 44–49 (every pick on rungs 13–39 under 50 ms) shipped, step 50 (a slow phone\'s CPU) next');
   ok(/The whole equation \(rung 27\)/.test(readme) && /0\.1–2\.4%/.test(readme) && /2\.5–3\.4%/.test(readme) && /0\.73–0\.91/.test(readme) && !/Next: a finer ruler/.test(readme) && !/Next: the whole equation/.test(readme) && /- Rung 27:/.test(readme), 'README status names rung 27 shipped and step 32 next');
   // Every element handle in the explorer's script is declared once (a second `mks=` once sent rung 5's words into rung 14's panel).
   const decl = (html.match(/var mdB=\$\('mdBtn'\)[^;]*;/) || [''])[0], names = [...decl.matchAll(/[,\s](\w+)=(?:\$\(|document\.)/g)].map((x) => x[1]);
