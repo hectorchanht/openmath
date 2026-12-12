@@ -1662,7 +1662,9 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(J.choices.filter((n) => n === J.n).length === 1 && J.choices.length >= 3 && J.choices.every((n, i) => !i || n > J.choices[i - 1]), `${tag}: guesses ${J.choices} hold ${J.n} once`);
     // The Julia view: same zoom as rung 16's, centred on z = c, c exact; frames the circle at 360 and 1280 px; under MAX_ZOOM.
     const av = M.armsView(c, f);
-    ok(v.j === 1 && v.cx === P[0] && v.cy === P[1] && v.x === P[0] && v.y === P[1] && v.z === av.z && v.z < M.MAX_ZOOM && M.juliaArmsOpen(v, c, f) && !M.juliaArmsOpen(av, c, f), `${tag}: the Julia view is J_c (c exact) on z = c at rung 16's zoom ${v.z.toExponential(2)} (under MAX_ZOOM)`);
+    // c and the centre within 1e-10 of the circle, not ===: the view reads REACH_HOME (step 46), a few ulps off another engine's own chain
+    const nr = (a, b) => Math.abs(a - b) <= 1e-10 * r;
+    ok(v.j === 1 && nr(v.cx, P[0]) && nr(v.cy, P[1]) && nr(v.x, P[0]) && nr(v.y, P[1]) && v.z === av.z && v.z < M.MAX_ZOOM && M.juliaArmsOpen(v, c, f) && !M.juliaArmsOpen(av, c, f), `${tag}: the Julia view is J_c (c exact) on z = c at rung 16's zoom ${v.z.toExponential(2)} (under MAX_ZOOM)`);
     for (const [W, H] of [[360, 450], [1280, 760]]) for (const view of [v, av]) {
       const u = M.unitsPerPx(view, W, H), Q = M.complexToPx(view, P[0], P[1], W, H), Rr = r / u;
       ok(Math.abs(Q.px - W / 2) < 1 && Math.abs(Q.py - H / 2) < 1 && Rr > 60 && Q.px - Rr - 40 > 0 && Q.px + Rr + 40 < W && Q.py - Rr - 40 > 0 && Q.py + Rr + 40 < H, `${tag}: the ${view.j ? 'Julia' : 'Mandelbrot'} view frames its circle with the arm numbers (${W}×${H}, circle ${Rr.toFixed(0)} px)`);
@@ -1751,7 +1753,8 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     // The views: each depth, both sides, frame the circle at 360 and 1280 px, under MAX_ZOOM; the depth reads back.
     for (let d = 0; d < 3; d++) for (const side of ['mandel', 'julia']) {
       const v = M.turnView(c, fk, d, side), r = S.depths[d].r;
-      ok(v.x === P[0] && v.y === P[1] && v.z < M.MAX_ZOOM && v.z === Number((0.78 / r).toPrecision(3)) && !!v.j === (side === 'julia') && M.turnOpen(v, c, fk) === (side === 'julia') && (side !== 'julia' || (v.cx === P[0] && v.cy === P[1])) && M.turnDepth(v, c, fk) === d, `${tag}, depth ${d + 1} ${side}: on c at zoom ${v.z.toExponential(2)} (under MAX_ZOOM), depth reads back`);
+      const nr = (a, b) => Math.abs(a - b) <= 1e-10 * S.depths[0].r;  // within 1e-10 of rung 16's circle, not ===: the view reads REACH_HOME (step 46)
+      ok(nr(v.x, P[0]) && nr(v.y, P[1]) && v.z < M.MAX_ZOOM && v.z === Number((0.78 / r).toPrecision(3)) && !!v.j === (side === 'julia') && M.turnOpen(v, c, fk) === (side === 'julia') && (side !== 'julia' || (nr(v.cx, P[0]) && nr(v.cy, P[1]))) && M.turnDepth(v, c, fk) === d, `${tag}, depth ${d + 1} ${side}: on c at zoom ${v.z.toExponential(2)} (under MAX_ZOOM), depth reads back`);
       for (const [W, H] of [[360, 450], [1280, 760]]) {
         const u = M.unitsPerPx(v, W, H), Q = M.complexToPx(v, P[0], P[1], W, H), Rr = r / u;
         ok(Math.abs(Q.px - W / 2) < 1 && Math.abs(Q.py - H / 2) < 1 && Rr > 60 && Q.px - Rr - 20 > 0 && Q.px + Rr + 20 < W && Q.py - Rr - 20 > 0 && Q.py + Rr + 20 < H, `${tag}, depth ${d + 1} ${side}: frames its circle and ticks (${W}×${H}, circle ${Rr.toFixed(0)} px)`);
@@ -1836,7 +1839,8 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     // The views: each zoom, both sides, centred on c, frame the circle at 360 and 1280 px, under MAX_ZOOM; zoom reads back.
     for (let k = 0; k <= 3; k++) for (const side of ['mandel', 'julia']) {
       const v = M.wiggleView(c, fk, k, side), r = Z[k].r;
-      ok(v.x === P[0] && v.y === P[1] && v.z < M.MAX_ZOOM && v.z === Number((0.78 / r).toPrecision(3)) && !!v.j === (side === 'julia') && (side !== 'julia' || (v.cx === P[0] && v.cy === P[1])) && M.wiggleStep(v, c, fk) === k, `${tag}, zoom ρ^${k} ${side}: on c at zoom ${v.z.toExponential(2)} (under MAX_ZOOM), the zoom reads back`);
+      const nr = (a, b) => Math.abs(a - b) <= 1e-10 * Z[0].r;  // within 1e-10 of rung 16's circle, not ===: the view reads REACH_HOME (step 46)
+      ok(nr(v.x, P[0]) && nr(v.y, P[1]) && v.z < M.MAX_ZOOM && v.z === Number((0.78 / r).toPrecision(3)) && !!v.j === (side === 'julia') && (side !== 'julia' || (nr(v.cx, P[0]) && nr(v.cy, P[1]))) && M.wiggleStep(v, c, fk) === k, `${tag}, zoom ρ^${k} ${side}: on c at zoom ${v.z.toExponential(2)} (under MAX_ZOOM), the zoom reads back`);
       for (const [Wd, H] of [[360, 450], [1280, 760]]) {
         const u = M.unitsPerPx(v, Wd, H), Q = M.complexToPx(v, P[0], P[1], Wd, H), Rr = r / u;
         ok(Math.abs(Q.px - Wd / 2) < 1 && Math.abs(Q.py - H / 2) < 1 && Rr > 60 && Q.px - Rr - 20 > 0 && Q.px + Rr + 20 < Wd && Q.py - Rr - 20 > 0 && Q.py + Rr + 20 < H, `${tag}, zoom ρ^${k} ${side}: frames its circle and ticks (${Wd}×${H}, circle ${Rr.toFixed(0)} px)`);
@@ -4600,6 +4604,161 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       }));
     }
   }
+  // --- Step 46: rungs 13–19 in the worker (their views from home tables, their panels from the worker's reply) ---
+  {
+    const sameDeep = (a, b, seen = new Map(), p = '') => {
+      if (typeof a === 'function') return typeof b === 'function' ? null : p + ' (function lost)';
+      if (a === null || typeof a !== 'object') return Object.is(a, b) ? null : `${p}: ${a} vs ${b}`;
+      if (b === null || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return p + ' (shape)';
+      if (seen.has(a)) return seen.get(a) === b ? null : p + ' (sharing lost)';
+      seen.set(a, b);
+      const ka = Object.keys(a), kb = Object.keys(b);
+      if (ka.length !== kb.length || ka.some((k, i) => k !== kb[i])) return p + ' (keys)';
+      for (const k of ka) { const d = sameDeep(a[k], b[k], seen, p + '.' + k); if (d) return d; }
+      return null;
+    };
+    // within 1e-12 of the copy's size, or 1e-10 of a circle (rung 16's r is 1/100 of it): engines' Math can differ in the last bits
+    const K = M.copyKey, near = (a, b, s) => Math.abs(a - b) <= 1e-12 * s, nearR = (a, b, r) => Math.abs(a - b) <= 1e-10 * r;
+    // ring views: the centre within 1e-10 of rung 16's circle (s), the zoom within 1e-12
+    const sameView = (a, b, s, ring) => { const n = ring ? nearR : near; return !!a && !!b && n(a.x, b.x, s) && n(a.y, b.y, s) && Math.abs(a.z / b.z - 1) <= 1e-12 && !!a.j === !!b.j && (!a.j || (n(a.cx, b.cx, s) && n(a.cy, b.cy, s))); };
+    // The views as the chain draws them (before step 46), to check the home tables' views against.
+    const chainView = {
+      tune: (c, t) => { const X = M.copyTuning(c, t), L = X.C.L, N = L.nucleus, s = L.size, dx = (N[0] - L.point[0]) / s, dy = (N[1] - L.point[1]) / s, R0 = X.R, r = R0.size;
+        const P = [L.point, [N[0] + 3 * s * dx, N[1] + 3 * s * dy], [N[0] - 1.3 * s * dy, N[1] + 1.3 * s * dx], [N[0] + 1.3 * s * dy, N[1] - 1.3 * s * dx], R0.point, [R0.nucleus[0] - r, R0.nucleus[1] - r], [R0.nucleus[0] + r, R0.nucleus[1] + r]];
+        const xs = P.map((p) => p[0]), ys = P.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), e = 1.4 * Math.max(x1 - x0, y1 - y0) / 2;
+        return M.normalize({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Number((1.3 / e).toPrecision(3)) }); },
+      tip: (c, t) => { const X = M.tipTuning(c, t); return M.copyFrame(X.C.L, X.point); },
+      fork: (c, f) => { const X = M.forkTuning(c, f); return M.copyFrame(X.C.L, X.point); },
+      arms: (c, f) => { const A = M.forkArms(c, f); return M.ringView(A.point, A.r); },
+      julia: (c, f) => { const A = M.juliaArms(c, f), v = M.ringView(A.point, A.r); return M.normalize({ x: v.x, y: v.y, z: v.z, j: 1, cx: A.c[0], cy: A.c[1] }); },
+    };
+    // Home tables = the chain's own numbers (within 1e-12, whatever the engine's last bit), for exactly the copies, angles and forks offered.
+    const badH = [], keys = { COPY_HOME: [], TUNE_HOME: [], TIP_HOME: [], NEAR_HOME: [] };
+    M.COPY_LIST.forEach((c) => {
+      const L = M.pairing(c).L, h = M.COPY_HOME[K(c)], s = L.size; keys.COPY_HOME.push(K(c));
+      if (!h || !near(h[0], L.point[0], s) || !near(h[1], L.point[1], s) || !near(h[2], L.nucleus[0], s) || !near(h[3], L.nucleus[1], s) || Math.abs(h[4] / s - 1) > 1e-12) badH.push('copy ' + K(c));
+      M.TUNE_LIST.forEach((t) => {
+        const X = M.copyTuning(c, t), k = K(c) + '|' + K(t), h2 = M.TUNE_HOME[k], R0 = X.R; keys.TUNE_HOME.push(k);
+        if (!h2 || !near(h2[0], R0.point[0], s) || !near(h2[1], R0.point[1], s) || !near(h2[2], R0.nucleus[0], s) || !near(h2[3], R0.nucleus[1], s) || Math.abs(h2[4] / R0.size - 1) > 1e-12) badH.push('tune ' + k);
+        if (!sameView(M.tuneView(c, t), chainView.tune(c, t), s)) badH.push('tuneView ' + k);
+      });
+      M.TIP_LIST.forEach((t) => {
+        const X = M.tipTuning(c, t), k = K(c) + '|' + K(t), h3 = M.TIP_HOME[k]; keys.TIP_HOME.push(k);
+        if (!h3 || !near(h3[0], X.point[0], s) || !near(h3[1], X.point[1], s)) badH.push('tip ' + k);
+        if (!sameView(M.tipView(c, t), chainView.tip(c, t), s)) badH.push('tipView ' + k);
+      });
+      M.FORK_LIST.forEach((f) => {
+        const k = K(c) + '|' + K(f), h4 = M.NEAR_HOME[k], X = M.forkTuning(c, f), S = M.turnStretch(c, f), W = M.wiggle(c, f), H = M.forkHome(c, f), r = W.r0; keys.NEAR_HOME.push(k);
+        // λ and ρ within 1e-10 (relative): they are read at the fork's point, which sits a few ulps off on another engine (Node 20: 7/15 · 1/4 by 1.2e-12)
+        if (!h4 || !nearR(h4[0], S.lam[0], S.stretch) || !nearR(h4[1], S.lam[1], S.stretch) || !nearR(h4[2], W.rho[0], W.size) || !nearR(h4[3], W.rho[1], W.size)) badH.push('near ' + k);
+        if (!nearR(H.point[0], X.point[0], r) || !nearR(H.point[1], X.point[1], r) || Math.abs(H.r / r - 1) > 1e-12 || Math.abs(H.size / W.size - 1) > 1e-10 || Math.abs(H.stretch / S.stretch - 1) > 1e-10 || Math.abs(Math.cos(H.turn) - Math.cos(W.turn)) > 1e-10 || Math.abs(Math.sin(H.turn) - Math.sin(W.turn)) > 1e-10) badH.push('forkHome ' + k);
+        ['fork', 'arms', 'julia'].forEach((nm) => { const a = M[nm === 'fork' ? 'forkView' : nm === 'arms' ? 'armsView' : 'juliaArmsView'](c, f), b = chainView[nm](c, f); if (!sameView(a, b, nm === 'fork' ? s : r, nm !== 'fork')) badH.push(nm + 'View ' + k); });
+        for (let d = 0; d < M.TURN_DEPTHS; d++) ['mandel', 'julia'].forEach((side) => {
+          const a = M.turnView(c, f, d, side), v = M.ringView(S.point, S.depths[d].r), b = side === 'julia' ? M.normalize({ x: v.x, y: v.y, z: v.z, j: 1, cx: S.point[0], cy: S.point[1] }) : v;
+          if (!sameView(a, b, r, true) || M.turnDepth(a, c, f) !== d || M.turnOpen(a, c, f) !== (side === 'julia')) badH.push('turnView ' + k + '@' + d + side);
+        });
+        for (let z = 0; z <= 3; z++) ['mandel', 'julia'].forEach((side) => {
+          const a = M.wiggleView(c, f, z, side), v = M.ringView(W.point, W.zooms[z].r), b = side === 'julia' ? M.normalize({ x: v.x, y: v.y, z: v.z, j: 1, cx: W.point[0], cy: W.point[1] }) : v;
+          if (!sameView(a, b, r, true) || M.wiggleStep(a, c, f) !== z || M.wiggleStep(b, c, f) !== z) badH.push('wiggleView ' + k + '@' + z + side);
+        });
+        if (M.juliaArmsOpen(M.juliaArmsView(c, f), c, f) !== true || M.juliaArmsOpen(chainView.julia(c, f), c, f) !== true || M.turnOpen(M.normalize({ x: X.point[0], y: X.point[1], z: 9, j: 1, cx: X.point[0] + 1e-6 * r, cy: X.point[1] }), c, f)) badH.push('juliaArmsOpen ' + k);
+      });
+    });
+    const sameKeys = Object.keys(keys).every((t) => Object.keys(M[t]).sort().join() === keys[t].sort().join());
+    ok(badH.length === 0 && sameKeys, 'COPY_HOME / TUNE_HOME / TIP_HOME / NEAR_HOME = pairing, copyTuning, tipTuning, turnStretch and wiggle (within 1e-12, λ / ρ 1e-10: whatever the engine\'s last bits) for every copy, angle and fork offered; every view of rungs 13–19 from them = the chain\'s, and read back (depth, zoom, Julia side)' + (badH.length ? ': ' + badH.slice(0, 12).join(' ') : ''));
+    ok(M.copyHome({ k: 1, n: 3 }) === null && M.tuneHome({ k: 3, n: 7 }, { k: 1, n: 2 }) === null && M.tipHome({ k: 3, n: 7 }, { k: 1, n: 3 }) === null && M.forkHome({ k: 3, n: 7 }, { k: 1, n: 5 }) === null && M.wiggleView({ k: 3, n: 7 }, { k: 1, n: 2 }, 4, 'mandel') === null && M.turnView({ k: 3, n: 7 }, { k: 1, n: 2 }, 3, 'mandel') === null,
+      'the homes refuse a copy, angle or fork not offered; turnView / wiggleView a depth or zoom past the last');
+    // Opening a rung works nothing out on the page's thread: a fresh mandel.js's viewFor for md 13–19 leaves every entry unasked.
+    {
+      const fctx = { setTimeout }; vm.createContext(fctx); vm.runInContext(msrc, fctx);
+      const F = fctx.OpenMathMandel, c9 = { k: 1, n: 9 }, f4 = { k: 1, n: 4 }, views = [];
+      const t0 = Date.now();
+      for (let md = 13; md <= 19; md++) views.push(F.viewFor(`?md=${md}&mc=1.9&mt=1.4`));
+      const ms = Date.now() - t0, none = [13, 14, 15, 16, 17, 18, 19].every((md) => !F.nearReady(md, c9, md === 13 ? F.TUNE_START : md === 14 ? { k: 1, n: 4 } : f4));
+      const want = [M.tuneView(c9, M.TUNE_START), M.tipView(c9, { k: 1, n: 4 }), M.forkView(c9, f4), M.armsView(c9, f4), M.juliaArmsView(c9, f4), M.turnView(c9, f4, 0, 'mandel'), M.wiggleView(c9, f4, 0, 'mandel')];
+      ok(none && views.every((v, i) => JSON.stringify(v) === JSON.stringify(want[i])) && ms < 1000, `viewFor(?md=13…19&mc=1.9&mt=1.4) in a fresh mandel.js reads the homes: the same views, no rung worked out (${ms} ms in node; the chain took 0.14–0.53 s each)`);
+    }
+    // Slim = full, field by field: a fresh worker per rung, its reply filed into a fresh page.
+    ok(Object.keys(M.NEAR_RUNGS).join() === '13,14,15,16,17,18,19' && M.NEAR_RUNGS[16].join() === 'arms,bigArms' && M.NEAR_RUNGS[17].join() === 'julia,arms', 'NEAR_RUNGS names rungs 13–19 and the entries each panel reads (16: its fork and the big set\'s junction; 17: the Julia set\'s arms and rung 16\'s)');
+    const FN46 = { tune: (P, c, t) => P.copyTuning(c, t), tip: (P, c, t) => P.tipTuning(c, t), fork: (P, c, t) => P.forkTuning(c, t), arms: (P, c, t) => P.forkArms(c, t), bigArms: (P, c, t) => P.bigArms(t), julia: (P, c, t) => P.juliaArms(c, t), turn: (P, c, t) => P.turnStretch(c, t), wiggle: (P, c, t) => P.wiggle(c, t) };
+    const cc = { k: 3, n: 7 }, ff = { k: 1, n: 3 }, tOf = (md) => md === 13 ? { k: 2, n: 7 } : md === 14 ? { k: 1, n: 6 } : ff;
+    for (let md = 13; md <= 19; md++) {
+      const wpost = [], wctx = { setTimeout, structuredClone };
+      wctx.self = wctx; wctx.postMessage = (m, tr) => wpost.push([structuredClone(m), tr]);
+      wctx.importScripts = (u) => { if (u !== '/mandel.js') throw new Error('worker loads ' + u); vm.runInContext(msrc, wctx); };
+      vm.createContext(wctx); vm.runInContext(wsrc, wctx);
+      const t = tOf(md);
+      wctx.onmessage({ data: { near: md, c: cc, t } });
+      const [got, tr] = wpost[0], pctx = { setTimeout }; vm.createContext(pctx); vm.runInContext(msrc, pctx);
+      const P = pctx.OpenMathMandel, before = P.nearReady(md, cc, t), N = got.N;
+      const shape = got.near === md && N && N.slim && N.near === md && N.names.join() === M.NEAR_RUNGS[md].join() && N.pack.ops instanceof Int32Array && N.pack.nums instanceof Float64Array && N.pack.fns.length === 0 && Array.isArray(tr) && tr.length === 2;
+      P.nearPut(N);
+      const diffs = M.NEAR_RUNGS[md].map((n) => [n, sameDeep(FN46[n](M, cc, t), FN46[n](P, cc, t))]).filter((x) => x[1]);
+      ok(!before && shape && P.nearReady(md, cc, t) && FN46[M.NEAR_RUNGS[md][0]](P, cc, t) === N.caches[M.NEAR_RUNGS[md][0]] && diffs.length === 0,
+        `md=${md}: the worker posts { near, c, t, N } (${N && N.names.join(' ')}, no closure, two buffers transferred), each read back = the full numbers, field by field` + (diffs.length ? ' — ' + diffs.map((x) => x[0] + x[1]).join('; ') : ''));
+    }
+    // nearAsk with a Worker: posts { near, c, t } to /both-worker.js, files the reply, then() once; asked again, not posted again.
+    {
+      const wctx = { setTimeout, structuredClone }; wctx.self = wctx; wctx.importScripts = () => vm.runInContext(msrc, wctx); vm.createContext(wctx); vm.runInContext(wsrc, wctx);
+      const sent = [], ctx9 = { setTimeout, structuredClone }; ctx9.self = ctx9;
+      ctx9.Worker = function (url) { const me = this; this.postMessage = (m) => { sent.push([url, m]); wctx.postMessage = (r) => me.onmessage({ data: structuredClone(r) }); wctx.onmessage({ data: structuredClone(m) }); }; };
+      vm.createContext(ctx9); vm.runInContext(msrc, ctx9);
+      const M9 = ctx9.OpenMathMandel; let n9 = 0; const cb = () => n9++;
+      M9.nearAsk(17, cc, ff, cb); M9.nearAsk(17, cc, ff, cb);
+      ok(sent.length === 1 && sent[0][0] === '/both-worker.js' && sent[0][1].near === 17 && sent[0][1].t.n === 3 && M9.nearReady(17, cc, ff) && M9.forkArms(cc, ff) && n9 === 1,
+        'nearAsk(17) posts { near, c, t } to /both-worker.js once, files the Julia set\'s arms and rung 16\'s from the reply, then() once');
+      M9.nearAsk(13, cc, { k: 1, n: 4 }, cb); M9.nearAsk(20, cc, ff, cb); M9.nearAsk(15, { k: 1, n: 3 }, ff, cb);
+      ok(sent.length === 1, 'nearAsk refuses an angle not offered (1/4 is no rung 13 angle), a rung outside 13–19 and a copy not offered: nothing posted');
+    }
+    // No silent stall: with no Worker, or a worker that fails, nearAsk works the rung out on this thread (the full objects).
+    for (const kind of ['none', 'fails']) {
+      const ctx10 = { setTimeout, console: { warn: () => {} } }; ctx10.self = ctx10;
+      if (kind === 'fails') ctx10.Worker = function () { const me = this; this.postMessage = () => setTimeout(() => me.onerror({ message: 'test' }), 5); };
+      vm.createContext(ctx10); vm.runInContext(msrc, ctx10);
+      const M10 = ctx10.OpenMathMandel;
+      asyncChecks.push(new Promise((res) => {
+        let n10 = 0;
+        M10.nearAsk(19, cc, ff, () => {
+          n10++;
+          ok(n10 === 1 && M10.nearReady(19, cc, ff) && sameDeep(M.wiggle(cc, ff), M10.wiggle(cc, ff)) === null,
+            `nearAsk(19) with ${kind === 'none' ? 'no Worker' : 'a worker that fails'} works rung 19 out on this thread: the same numbers, then() once`);
+          res();
+        });
+      }));
+    }
+    // The page reads rungs 13–19 only once the worker answered; views, paints and picks read the homes.
+    // a function's own source (a one-line function: its line alone)
+    const fsrc = (name) => { const i = msrc.indexOf('function ' + name + '('), l = msrc.slice(i, msrc.indexOf('\n', i)); return /\}\s*$/.test(l) ? l : msrc.slice(i, msrc.indexOf('\n  }', i)); };
+    const CHAINF = /\b(copyTuning|tipTuning|forkTuning|forkArms|bigArms|juliaArms|turnStretch|wiggle|pairing)\(/;
+    const homeFns = ['tuneView', 'tipView', 'forkView', 'armsView', 'juliaArmsView', 'juliaArmsOpen', 'turnView', 'turnDepth', 'turnOpen', 'wiggleView', 'wiggleStep'];
+    const chainy = homeFns.filter((nm) => CHAINF.test(fsrc(nm)));
+    ok(chainy.length === 0, 'rungs 13–19\'s views and read-backs (' + homeFns.length + ' functions) read the homes, never the chain' + (chainy.length ? ': ' + chainy.join(',') : ''));
+    const li = msrc.indexOf('    function ladderState() {'), ls = msrc.slice(li, msrc.indexOf('\n    }\n', li));
+    const want = { 13: ['ok13 = nearHere(13, cm, tm), X = ok13 ? copyTuning(cm, tm) : null'], 14: ['ok14 = nearHere(14, cm14, tm14), X14 = ok14 ? tipTuning(cm14, tm14) : null'], 15: ['ok15 = nearHere(15, cm15, fm15), X15 = ok15 ? forkTuning(cm15, fm15) : null'],
+      16: ['ok16 = nearHere(16, cm16, fm16), A16 = ok16 ? forkArms(cm16, fm16) : null, G16 = ok16 ? bigArms(fm16) : null'], 17: ['ok17 = nearHere(17, cm17, fm17), J17 = ok17 ? juliaArms(cm17, fm17) : null, A17 = ok17 ? forkArms(cm17, fm17) : null'],
+      18: ['ok18 = nearHere(18, cm18, fm18), S18 = ok18 ? turnStretch(cm18, fm18) : null'], 19: ['ok19 = nearHere(19, cm19, fm19), W19 = ok19 ? wiggle(cm19, fm19) : null'] };
+    const missL = Object.keys(want).filter((md) => want[md].some((s) => ls.indexOf(s) < 0) || ls.indexOf(`pending: !ok${md}`) < 0);
+    const chainCalls = (ls.match(/\b(copyTuning|tipTuning|forkTuning|forkArms|bigArms|juliaArms|turnStretch|wiggle)\(/g) || []).length;
+    ok(missL.length === 0 && chainCalls === 9 && /function nearHere\(m, c, t\) \{ var ok = nearReady\(m, c, t\); if \(!ok\) nearAsk\(m, c, t, chainLanded\); return ok; \}/.test(msrc) && /function chainLanded\(\) \{ if \(md >= 13 && md <= 39\) ladderChanged\(\); \}/.test(msrc),
+      'rungs 13–19 read their entries only once nearReady, else ask the worker (nearAsk) and say pending; the 9 chain reads in the ladder state are each behind it' + (missL.length ? ': ' + missL.join(',') : ''));
+    const hs = (g) => { const i = msrc.indexOf('      ' + g + ': function'); return i > 0 ? msrc.slice(i, msrc.indexOf('\n      },', i)) : ''; };
+    const guesses = ['tuneGuess', 'tipGuess', 'forkGuess', 'armsGuess', 'twinGuess', 'turnGuess', 'wiggleGuess'], picks = ['copyPick', 'tunePick', 'tipCopyPick', 'tipPick', 'forkCopyPick', 'forkPick', 'armsCopyPick', 'armsForkPick', 'twinCopyPick', 'twinForkPick', 'twinSide', 'turnCopyPick', 'turnForkPick', 'turnSide', 'turnDepthPick', 'wiggleCopyPick', 'wiggleForkPick', 'wiggleSide', 'wiggleZoom'];
+    const badG = guesses.filter((g) => !/nearReady\(1[3-9], copyNow\(\), (tunedNow|tipNow|forkNow)\(\)\) && /.test(hs(g))), badP = picks.filter((p) => !hs(p) || CHAINF.test(hs(p)));
+    ok(badG.length === 0 && badP.length === 0, `no guess on rungs 13–19 while the entry is out; their ${picks.length} picks fly from the homes (no chain on a click)` + (badG.length || badP.length ? ': ' + badG.concat(badP).join(',') : ''));
+    const tl = msrc.slice(msrc.indexOf('    function turnLam(v) {'), msrc.indexOf('    function paintKey()'));
+    ok(!CHAINF.test(tl) && /forkHome\(copyNow\(\), forkNow\(\)\)/.test(tl), 'rungs 18 / 19 paint through λ and ρ from NEAR_HOME: no turnStretch or wiggle on a paint');
+    const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const W46 = [['Copy', 'mcs', 'copies', 'mcg.hidden=mcr.hidden=mcbr.hidden=true;', 'mci'], ['Tip', 'mkS', 'tips', 'mkg.hidden=mkr.hidden=mkbr.hidden=true;', 'mki'], ['Fork', 'mfks', 'forks', 'mfkg.hidden=mfkr.hidden=mfkbr.hidden=true;', 'mfki'],
+      ['Arm', 'mams', 'arms', 'mamg.hidden=mamr.hidden=true;', 'mami'], ['Twin', 'mtws', 'twins', 'mtwg.hidden=mtwr.hidden=true;', 'mtwi'], ['Turn', 'mtns', 'turns', 'mtng.hidden=mtnr.hidden=true;', 'mtni'], ['Wig', 'mwgs', 'wiggles', 'mwgg.hidden=mwgzb.hidden=mwgr.hidden=true;', 'mwgi']];
+    const missW = W46.filter(([nm, say, fn, hide, intro]) => {
+      const sk = `<div class="skwait" id="m${nm}Wait" aria-busy="true" hidden><span class="skl"></span><span class="skl"></span><span class="skl half"></span><div class="rtools">${'<span class="skb"></span>'.repeat(4)}</div></div>\n<p class="big" id="m${nm}Say"`;
+      const i = page.indexOf('function ' + fn + '(L){'), body = page.slice(i, page.indexOf('\nfunction ', i + 1));
+      return i < 0 || page.indexOf(sk) < 0 || body.indexOf(`$('m${nm}Wait').hidden=!K.pending;${say}.hidden=!!K.pending;if(K.pending){${hide}put(${intro},'','');return;}`) < 0;
+    });
+    ok(missW.length === 0, 'rungs 13–19 each show a skeleton (rung 20\'s markup) while the worker works them out, the Say line and guesses hidden' + (missW.length ? ': ' + missW.map((x) => x[0]).join(',') : ''));
+    ok(/if \(d\.near !== undefined\) \{ M\.nearWork\(d\.near, c, d\.t\); var N = M\.nearSlim\(d\.near, c, d\.t\); self\.postMessage\(\{ near: d\.near, c: c, t: d\.t, N: N \}, M\.chainTransfer\(N\)\); \}/.test(wsrc) && /if \(d\.near\) nearPut\(d\.N\);/.test(msrc),
+      'both-worker.js answers { near, c, t } with nearSlim (buffers transferred); the page files it with nearPut');
+  }
   // URL: md=39&mc=&mt= round-trips beside the rule state, a Julia view and rungs 6..38.
   const rv = M.reachView({ k: 1, n: 5 }, { k: 1, n: 2 }, 0), jv = M.normalize({ x: 0.1, y: -0.2, z: 4, j: 1, cx: -0.8, cy: 0.156 });
   const ownQ = (v, md, tuned) => M.ownQuery(v, md, [1, 2, 1, 3], { p: 1, q: 3, b: 2 }, { p: 1, q: 2, b: 3 }, { p: 1, q: 4 }, { p: 2, q: 5 }, { k: 5, n: 12 }, { k: 1, n: 5 }, { k: 1, n: 5 }, tuned);
@@ -5136,8 +5295,11 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       /仲有新嘅：條鏈搬入咗 worker/.test(st[2]) && /4\.0–10\.6 秒跌到唔夠 0\.08 秒/.test(st[2]) &&
       !/Next: the rest of the chain in the worker/.test(st[1]) && !/下一步：條鏈其餘部分搬入 worker/.test(st[2]), 'STATUS (EN + 繁中) names step 44 (the chain in the worker) shipped with its measure, and no longer step 45 as next');
     ok(st && /Also new: the rest of the chain in the worker \(step 45\) — rungs 20–27 and rung 39's circles work their copy × fork out in the same Web Worker/.test(st[1]) && /fell from 0\.7–6\.7 s to none over 50 ms/.test(st[1]) && /packing a reply no longer slows the worker's own later work/.test(st[1]) &&
-      /仲有新嘅：條鏈其餘部分都搬入咗 worker（第 45 步）/.test(st[2]) && /由 0\.7–6\.7 秒跌到冇一件超過 50 毫秒/.test(st[2]) && /Next: rungs 13–19 in the worker too/.test(st[1]) && /下一步：第 13–19 級都搬入 worker/.test(st[2]) && (st[1].match(/Next:/g) || []).length === 1,
-      'STATUS (EN + 繁中) names step 45 (the rest of the chain in the worker) shipped with its measure, and step 46 (rungs 13–19) as the one next step');
+      /仲有新嘅：條鏈其餘部分都搬入咗 worker（第 45 步）/.test(st[2]) && /由 0\.7–6\.7 秒跌到冇一件超過 50 毫秒/.test(st[2]) && !/Next: rungs 13–19 in the worker too/.test(st[1]) && !/下一步：第 13–19 級都搬入 worker/.test(st[2]) && (st[1].match(/Next:/g) || []).length === 1,
+      'STATUS (EN + 繁中) names step 45 (the rest of the chain in the worker) shipped with its measure, and no longer step 46 as next');
+    ok(st && /Also new: rungs 13–19 in the worker too \(step 46\)/.test(st[1]) && /fell from 0\.14–0\.37 s to none over 50 ms/.test(st[1]) && /every rung's text and numbers unchanged/.test(st[1]) && /Next: rungs 10 and 12 off the main thread too/.test(st[1]) &&
+      /仲有新嘅：第 13–19 級都搬入咗 worker（第 46 步）/.test(st[2]) && /由 0\.14–0\.37 秒跌到冇一件超過 50 毫秒/.test(st[2]) && /下一步：第 10 同 12 級都搬離主線程/.test(st[2]) && (st[2].match(/下一步：/g) || []).length === 1,
+      'STATUS (EN + 繁中) names step 46 (rungs 13–19 in the worker) shipped with its measure, and step 47 (rungs 10 and 12) as the one next step');
     ok(/<script src="\/mandel\.js"><\/script>/.test(html) && fs.existsSync(path.join(__dirname, 'both-worker.js')), 'the worker file ships beside the page (served at /both-worker.js, which mandel.js asks for)');
   }
   // Rung 32: a finer solved ray.
@@ -5394,7 +5556,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/The ε side whole \(rung 36\)/.test(readme) && /land on the measured at the copy's edge \(−7\.04\/−7\.04, −7\.54\/−7\.54, −6\.31\/−6\.32, −4\.97\/−4\.97%\)/.test(readme) && /reaches 0\.70, 0\.79, 0\.60, holds against 0\.70, 0\.79, 0\.60, holds \(each within 0\.001\)/.test(readme) && /every circle of all 12 within 0\.094 points/.test(readme) && !/Next: the ε side whole/.test(readme) && /- Rung 36:/.test(readme), 'README status names rung 36 shipped');
   ok(/The ruler checked \(rung 37\)/.test(readme) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(readme) && /up to 0\.031 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01×\)/.test(readme) && /The last 0\.09 points were the ruler/.test(readme) && !/Next: the ruler's limit/.test(readme) && !/Next: the ruler checked/.test(readme) && /- Rung 37:/.test(readme), 'README status names rung 37 shipped, step 42 no longer next');
   ok(/The ruler's limit \(rung 38\)/.test(readme) && /107 of 108 verdicts stand on every ruler/.test(readme) && /rung 36 on 1\/5 · 4\/15's 1\/2 fork \(worst circle 0\.094 → 0\.035 points/.test(readme) && /103 of 156 circles monotone: no single 1\/S²/.test(readme) && !/Next: both rulers' limit/.test(readme) && /- Rung 38:/.test(readme), 'README status names rung 38 shipped and step 43 (both rulers\' limit) next');
-  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && !/Next: the rest of the chain in the worker/.test(readme) && /Also new: the rest of the chain in the worker \(step 45\)/.test(readme) && /Next: rungs 13–19 in the worker too/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /- Step 45 \(the rest of the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js` — the ladder's Web Worker \(one for rungs 20–39\)/.test(readme), 'README status names rung 39, step 44 and step 45 (the rest of the chain in the worker) shipped, step 46 (rungs 13–19) next');
+  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && !/Next: the rest of the chain in the worker/.test(readme) && /Also new: the rest of the chain in the worker \(step 45\)/.test(readme) && !/Next: rungs 13–19 in the worker too/.test(readme) && /Also new: rungs 13–19 in the worker too \(step 46\)/.test(readme) && /Next: rungs 10 and 12 off the main thread too/.test(readme) && /- Step 46 \(rungs 13–19 in the worker\)/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /- Step 45 \(the rest of the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js` — the ladder's Web Worker \(one for rungs 13–39\)/.test(readme), 'README status names rung 39, steps 44, 45 and 46 (rungs 13–19 in the worker) shipped, step 47 (rungs 10 and 12) next');
   ok(/The whole equation \(rung 27\)/.test(readme) && /0\.1–2\.4%/.test(readme) && /2\.5–3\.4%/.test(readme) && /0\.73–0\.91/.test(readme) && !/Next: a finer ruler/.test(readme) && !/Next: the whole equation/.test(readme) && /- Rung 27:/.test(readme), 'README status names rung 27 shipped and step 32 next');
   // Every element handle in the explorer's script is declared once (a second `mks=` once sent rung 5's words into rung 14's panel).
   const decl = (html.match(/var mdB=\$\('mdBtn'\)[^;]*;/) || [''])[0], names = [...decl.matchAll(/[,\s](\w+)=(?:\$\(|document\.)/g)].map((x) => x[1]);

@@ -1100,9 +1100,10 @@
   function copyView(c) { c = copyState(c); return c ? landView(c) : null; }
   // The view for a copy with an angle tuned in: the copy's view grown (same centre rule as landView) until the
   // component the tuned ray lands on is in frame too, whole, at any width (a square box, 1.4 × its half-side).
+  // From COPY_HOME and TUNE_HOME (step 46: no copyTuning on the page's thread to find the view).
   function tuneView(c, t) {
-    var X = copyTuning(c, t); if (!X) return null;
-    var L = X.C.L, N = L.nucleus, s = L.size, dx = (N[0] - L.point[0]) / s, dy = (N[1] - L.point[1]) / s, R = X.R, r = R.size;
+    var L = copyHome(c), R = tuneHome(c, t); if (!L || !R) return null;
+    var N = L.nucleus, s = L.size, dx = (N[0] - L.point[0]) / s, dy = (N[1] - L.point[1]) / s, r = R.size;
     var P = [L.point, [N[0] + 3 * s * dx, N[1] + 3 * s * dy], [N[0] - 1.3 * s * dy, N[1] + 1.3 * s * dx], [N[0] + 1.3 * s * dy, N[1] - 1.3 * s * dx],
       R.point, [R.nucleus[0] - r, R.nucleus[1] - r], [R.nucleus[0] + r, R.nucleus[1] + r]];
     var x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
@@ -1178,7 +1179,7 @@
     return normalize({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: Number((1.3 / e).toPrecision(3)) });
   }
   // The view for a copy with a tip angle tuned in: the copy (as rung 13's tuneView) and the Misiurewicz point.
-  function tipView(c, t) { var X = tipTuning(c, t); return X ? copyFrame(X.C.L, X.point) : null; }
+  function tipView(c, t) { var L = copyHome(c), P = tipHome(c, t); return L && P ? copyFrame(L, P) : null; }
 
   // Rung 15 (forks of a copy): a fork of the big set is a Misiurewicz point where more than two rays land. The
   // junction of the heart's p/q bulb (rung 5's antennaJunction) is one: q rays, each a head of q digits then a block
@@ -1239,7 +1240,7 @@
     return out.sort(function (a, b) { return a - b; });
   }
   // The view for a copy with a fork tuned in: the copy and its fork in frame (as rung 14's tipView).
-  function forkView(c, f) { var X = forkTuning(c, f); return X ? copyFrame(X.C.L, X.point) : null; }
+  function forkView(c, f) { var L = copyHome(c), H = forkHome(c, f); return L && H ? copyFrame(L, H.point) : null; }
 
   // Rung 16 (arms of a copy's fork): zoom in on the copy's fork and count its arms on screen, rung 5's walk round a
   // circle. Near a copy's fork the set is all hair: the walk meets the arms and the hairs on them (6 to 13 crossings
@@ -1317,7 +1318,7 @@
   }
   // The view on a circle of radius r round P: P in the middle, the circle 0.6 of the shorter half-span (1.3 / z).
   function ringView(P, r) { return normalize({ x: P[0], y: P[1], z: Number((0.78 / r).toPrecision(3)) }); }
-  function armsView(c, f) { var A = forkArms(c, f); return A ? ringView(A.point, A.r) : null; }
+  function armsView(c, f) { var H = forkHome(c, f); return H ? ringView(H.point, H.r) : null; }
   function bigArmsView(f) { var A = bigArms(f); return A ? ringView(A.point, A.r) : null; }
 
   // Rung 17 (the set and its Julia set): near a Misiurewicz point c (the copy's fork) the Mandelbrot set and the
@@ -1346,12 +1347,15 @@
   // The Julia view: J_c with c the fork (kept exact in the URL), centred on z = c at rung 16's zoom (ringView), so
   // the circle sits at the same place and size on screen in both pictures.
   function juliaArmsView(c, f) {
-    var A = juliaArms(c, f); if (!A) return null;
-    var v = ringView(A.point, A.r);
-    return normalize({ x: v.x, y: v.y, z: v.z, j: 1, cx: A.c[0], cy: A.c[1] });
+    var H = forkHome(c, f); if (!H) return null;
+    var v = ringView(H.point, H.r);
+    return normalize({ x: v.x, y: v.y, z: v.z, j: 1, cx: H.point[0], cy: H.point[1] });
   }
   // Is this view the Julia set of that copy's fork (c exactly its point)?
-  function juliaArmsOpen(view, c, f) { var A = juliaArms(c, f); return !!(A && view.j && view.cx === A.c[0] && view.cy === A.c[1]); }
+  function juliaArmsOpen(view, c, f) { return atFork(view, forkHome(c, f)); }
+  // A Julia view whose c is the fork's (within 1e-9 of rung 16's circle: a URL's c, or another engine's chain, may sit
+  // a few ulps off the home's point; step 46 reads the point from REACH_HOME, never === across engines).
+  function atFork(view, H) { return !!(H && view.j && Math.abs(view.cx - H.point[0]) <= 1e-9 * H.r && Math.abs(view.cy - H.point[1]) <= 1e-9 * H.r); }
 
   // Rung 18 (the turn and the stretch): Tan Lei's theorem, with its number. Near the copy's fork c (a Misiurewicz
   // point: z_L = w lands on a loop of d hops), M − c ≈ λ · (J_c − c) for one complex λ, closer the deeper you zoom.
@@ -1407,20 +1411,21 @@
   }
   // The view at depth d (0, 1, 2): rung 16's ring view on the circle of that depth; side 'julia' paints J_c there
   // (in the Mandelbrot set's frame, through λ), 'mandel' the Mandelbrot set.
+  // From the fork's home (forkHome: depth d's r is rung 16's r × 10^−d, as turnStretch draws it).
   function turnView(c, f, d, side) {
-    var S = turnStretch(c, f); if (!S || !(d >= 0 && d < TURN_DEPTHS) || d !== Math.floor(d)) return null;
-    var v = ringView(S.point, S.depths[d].r);
-    return side === 'julia' ? normalize({ x: v.x, y: v.y, z: v.z, j: 1, cx: S.point[0], cy: S.point[1] }) : v;
+    var H = forkHome(c, f); if (!H || !(d >= 0 && d < TURN_DEPTHS) || d !== Math.floor(d)) return null;
+    var v = ringView(H.point, H.r * Math.pow(10, -d));
+    return side === 'julia' ? normalize({ x: v.x, y: v.y, z: v.z, j: 1, cx: H.point[0], cy: H.point[1] }) : v;
   }
   // Which depth a view is at: the one whose zoom is nearest (in powers of ten).
   function turnDepth(view, c, f) {
-    var S = turnStretch(c, f); if (!S) return 0;
+    var H = forkHome(c, f); if (!H) return 0;
     var best = 0, bd = Infinity;
-    S.depths.forEach(function (D, d) { var g = Math.abs(Math.log(view.z * D.r / 0.78)); if (g < bd) { bd = g; best = d; } });
+    for (var d = 0; d < TURN_DEPTHS; d++) { var g = Math.abs(Math.log(view.z * H.r * Math.pow(10, -d) / 0.78)); if (g < bd) { bd = g; best = d; } }
     return best;
   }
   // Is this view the Julia set of that copy's fork (c exactly its point)? Then the renderer paints it through λ.
-  function turnOpen(view, c, f) { var S = turnStretch(c, f); return !!(S && view.j && view.cx === S.point[0] && view.cy === S.point[1]); }
+  function turnOpen(view, c, f) { return atFork(view, forkHome(c, f)); }
 
   // Rung 19 (the wiggle in the stretch): the loop repeats the picture. c's hops land on the loop point w, and going
   // once round the loop (f^d, d hops) stretches everything near w by ρ = (f^d)'(w), the loop's multiplier (rung 18's
@@ -1473,24 +1478,126 @@
   }
   // The view zoomed by ρ^k (k = 0..3) round the copy's fork: rung 16's ring view, in by |ρ|^k (the turn by k · arg ρ
   // is the renderer's: wiggleLam); side 'julia' is J_c round z = c, 'mandel' the Mandelbrot set round c.
+  // From the fork's home (zoom k's r is r0 / |ρ|^k, as wiggle draws it).
   function wiggleView(c, f, k, side) {
-    var W = wiggle(c, f); if (!W || !(k >= 0 && k <= WIGGLE_ZOOMS) || k !== Math.floor(k)) return null;
-    var v = ringView(W.point, W.zooms[k].r);
+    var W = forkHome(c, f); if (!W || !(k >= 0 && k <= WIGGLE_ZOOMS) || k !== Math.floor(k)) return null;
+    var v = ringView(W.point, W.r / Math.pow(W.size, k));
     return side === 'julia' ? normalize({ x: v.x, y: v.y, z: v.z, j: 1, cx: W.point[0], cy: W.point[1] }) : v;
   }
   // Which zoom k a view is (centred on the fork, at one of the four zooms; Julia only for J_c of this very c), or −1
   // for any other view (panned, pinched, another Julia set): then nothing is turned. The centre is compared to a
   // thousandth of the deepest circle (a URL keeps x / y to 12 digits; c is kept exact).
   function wiggleStep(view, c, f) {
-    var W = wiggle(c, f); if (!W) return -1;
-    var tol = W.zooms[WIGGLE_ZOOMS].r * 1e-3;
-    if (Math.abs(view.x - W.point[0]) > tol || Math.abs(view.y - W.point[1]) > tol || (view.j && (view.cx !== W.point[0] || view.cy !== W.point[1]))) return -1;
-    for (var k = 0; k <= WIGGLE_ZOOMS; k++) if (view.z === ringView(W.point, W.zooms[k].r).z) return k;
+    var W = forkHome(c, f); if (!W) return -1;
+    var tol = W.r / Math.pow(W.size, WIGGLE_ZOOMS) * 1e-3;
+    if (Math.abs(view.x - W.point[0]) > tol || Math.abs(view.y - W.point[1]) > tol || (view.j && !atFork(view, W))) return -1;
+    for (var k = 0; k <= WIGGLE_ZOOMS; k++) if (view.z === ringView(W.point, W.r / Math.pow(W.size, k)).z) return k;
     return -1;
   }
   // The turn the renderer paints zoom k with (a unit complex number, k · arg ρ), so the zoomed picture sits where the
   // one before it sat: pixel p shows the point P + (p − P) / e^{i k arg ρ}. null at k ≤ 0 (nothing to turn).
   function wiggleLam(W, k) { return W && k > 0 ? [Math.cos(k * W.turn), Math.sin(k * W.turn)] : null; }
+
+  // Where rungs 13–19 open (step 46): the numbers their views need, as the chain works them out (test.js checks every
+  // entry against pairing / copyTuning / tipTuning / turnStretch / wiggle to 1e-12: engines' Math can differ in the last
+  // bit). Opening a rung, or picking a copy, an angle or a fork, flies there from these instead of working pairing (~140 ms
+  // for any copy) and the chain (up to ~400 ms more on 1/9 · 8/63's 1/4 fork) out on the page's main thread; the worker
+  // works the rung itself out (nearAsk). The fork's point is REACH_HOME's (one owner). A key not here falls back to the chain.
+  // COPY_HOME: the copy's cusp, nucleus, size (pairing(c).L). TUNE_HOME: where the tuned ray lands (copyTuning's R:
+  // point, nucleus, size). TIP_HOME: the copy's Misiurewicz point (tipTuning's point). NEAR_HOME: λ and ρ (tanLei's, rung 18 / 19).
+  var COPY_HOME = {
+    '3.7': [-1.75, 0, -1.7548776662466927, -5.877471754111438e-39, 0.0048776662466927245],
+    '1.5': [-0.15472460551192524, 1.0310472277489522, -0.15652016683375503, 1.0322471089228318, 0.0021595729420146458],
+    '7.15': [-1.9405507889761495, 0, -1.9407998065294847, -2.1019476964872256e-45, 0.0002490175533351735],
+    '1.9': [0.36002961642884235, 0.6847634976384877, 0.359892739012579, 0.6847620202118129, 0.0001368853895509164]
+  };
+  var TUNE_HOME = {
+    '3.7|1.3': [-1.7685291524581017, 0, -1.7728929033816239, -1.1863728457425373e-31, 0.004363750923522147],
+    '3.7|1.7': [-1.7576996383816366, 0.012048625027095548, -1.7577830600830981, 0.013796143369485103, 0.001749508370160795],
+    '3.7|2.7': [-1.7576996383838688, 0.012048625022939075, -1.7577830600830981, 0.013796143369485217, 0.0017495083742062165],
+    '3.7|1.15': [-1.7504806115541287, 0.00977578406507496, -1.749909571687884, 0.01039790014066063, 0.0008444613314668688],
+    '3.7|3.7': [-1.7857769425128731, 0, -1.7858656464106737, 2.571393892423754e-37, 0.00008870389780057941],
+    '1.5|1.3': [-0.161357503717244, 1.03603108485696, -0.16286770706725526, 1.0373132408104249, 0.001981069924911913],
+    '1.5|1.7': [-0.15437131911162078, 1.0371085788492038, -0.15394077914942939, 1.0377001964601809, 0.0007316939638003981],
+    '1.5|2.7': [-0.15437131911162078, 1.0371085788492038, -0.15394077914942939, 1.0377001964601809, 0.0007316939638003981],
+    '1.5|1.15': [-0.15257535678433204, 1.034539329040071, -0.15223587515397555, 1.0346050883185869, 0.0003457919317457001],
+    '1.5|3.7': [-0.1673166955793078, 1.0411547246873465, -0.16734920820502147, 1.0411786611329732, 0.00004037355892210535],
+    '7.15|1.3': [-1.9415377532554996, 0, -1.9417820903181982, 2.724227906335745e-31, 0.00024433706269855193],
+    '7.15|1.7': [-1.9409278156397665, 0.0006411909570800756, -1.9409265663604212, 0.0007351258916767846, 0.00009394324156942106],
+    '7.15|2.7': [-1.9409278156406522, 0.0006411909573054173, -1.9409265663604212, 0.0007351258916769172, 0.00009394324135601065],
+    '7.15|1.15': [-1.940555235045027, 0.0004981492537620697, -1.9405236321996782, 0.0005284020556618535, 0.00004374896406695705],
+    '7.15|3.7': [-1.9425142141326313, 0, -1.9425190463520605, 8.136624959598021e-37, 0.000004832219429262707],
+    '1.9|1.3': [0.35947634367470527, 0.6847704800517574, 0.35933660192285877, 0.6847756474158962, 0.00013983725848739994],
+    '1.9|1.7': [0.3598306109238996, 0.6851157179018145, 0.35983351862944923, 0.6851669527955012, 0.00005131733705732901],
+    '1.9|2.7': [0.3598306109238996, 0.6851157179018145, 0.3598335186294491, 0.6851669527955012, 0.000051317337057322716],
+    '1.9|1.15': [0.36002936556848936, 0.6850311266950356, 0.3600467799369143, 0.6850468483846621, 0.000023461281984402186],
+    '1.9|3.7': [0.35891711435197265, 0.6847919409649339, 0.3589144322290689, 0.6847919337002061, 0.000002682132742282007]
+  };
+  var TIP_HOME = {
+    '3.7|1.2': [-1.7903274919993457, 7.346839692639297e-40],
+    '3.7|1.6': [-1.755919195459605, 0.018599393150347893],
+    '3.7|1.4': [-1.7602532381508424, 0.02050671831609412],
+    '3.7|5.12': [-1.782233250969636, 6.1509387598867345e-33],
+    '1.5|1.2': [-0.1689871149278874, 1.0423702532716135],
+    '1.5|1.6': [-0.15206107137134095, 1.0387547227850047],
+    '1.5|1.4': [-0.15303004890897046, 1.0405553265400893],
+    '1.5|5.12': [-0.16608461342776143, 1.0401032409607596],
+    '7.15|1.2': [-1.9427620110482886, 6.291245765600883e-35],
+    '7.15|1.6': [-1.9408091659639204, 0.0009874418394910075],
+    '7.15|1.4': [-1.9410350696252818, 0.0010997679847264945],
+    '7.15|5.12': [-1.9423125659874914, -4.988963328782873e-38],
+    '1.9|1.2': [0.35877981081763377, 0.6847914524538772],
+    '1.9|1.6': [0.3599045462945345, 0.6853021286946501],
+    '1.9|1.4': [0.3597810287137672, 0.6853671827079911],
+    '1.9|5.12': [0.3590323117187383, 0.6847879584281841]
+  };
+  var NEAR_HOME = {
+    '3.7|1.2': [2.8234081896403915, -2.222627409626244e-34, -1.6887362402594657, 3.133151640437755e-34],
+    '3.7|1.3': [1.8438978975129556, 0.8110003021271078, -0.6531088551718333, 1.157472923153127],
+    '3.7|1.4': [1.1526859092073127, 0.7519143454501157, 0.014708565858581359, 1.198601455538286],
+    '1.5|1.2': [1.9919834901877957, 0.6068202058507809, -1.687778970406173, -0.012452331805396288],
+    '1.5|1.3': [1.0776007546551982, 0.9461068559552622, -0.6557389607723834, 1.1596179038499221],
+    '1.5|1.4': [0.6047191560976637, 0.7586117103775616, 0.015401571996652319, 1.2000742755784932],
+    '7.15|1.2': [2.7680243920082632, -1.9791804064633975e-30, -1.6808718238615517, 2.77168253432553e-30],
+    '7.15|1.3': [1.7785517405395013, 0.7230724217042289, -0.6547053308117525, 1.1559273765433549],
+    '7.15|1.4': [1.1010783511726967, 0.67680400525785, 0.013821323183482788, 1.199189327311106],
+    '1.9|1.2': [1.344477296415827, 0.6751316456945398, -1.6758698965108376, -0.006263109320656934],
+    '1.9|1.3': [0.6770115646727206, 0.7718131462642291, -0.656813588651438, 1.1562883344581159],
+    '1.9|1.4': [0.360424388107284, 0.5852394801828364, 0.013767722997442389, 1.20018195242868]
+  };
+
+  function copyHome(c) {
+    c = copyState(c); if (!c) return null;
+    var h = COPY_HOME[copyKey(c)];
+    if (h) return { point: [h[0], h[1]], nucleus: [h[2], h[3]], size: h[4] };
+    var C = pairing(c); return C ? C.L : null;
+  }
+  function tuneHome(c, t) {
+    c = copyState(c); t = tuneState(t); if (!c || !t) return null;
+    var k = copyKey(c) + '|' + copyKey(t), h = TUNE_HOME[k];
+    if (h) return { point: [h[0], h[1]], nucleus: [h[2], h[3]], size: h[4] };
+    if (h === null) return null;
+    var X = copyTuning(c, t); return X ? X.R : null;
+  }
+  function tipHome(c, t) {
+    c = copyState(c); t = tipState(t); if (!c || !t) return null;
+    var k = copyKey(c) + '|' + copyKey(t), h = TIP_HOME[k];
+    if (h) return [h[0], h[1]];
+    if (h === null) return null;
+    var X = tipTuning(c, t); return X ? X.point : null;
+  }
+  // The copy's fork: { point (REACH_HOME), r (rung 16's circle, ARM_R × the copy's size), lam, stretch (rung 18's λ, |λ|),
+  // rho, size, turn (rung 19's ρ, |ρ|, arg ρ) }, as turnStretch and wiggle work them out.
+  function forkHome(c, f) {
+    c = copyState(c); f = forkState(f); if (!c || !f) return null;
+    var k = copyKey(c) + '|' + copyKey(f), P = REACH_HOME[k], h = NEAR_HOME[k], L = copyHome(c);
+    if (P && h && L) {
+      var lam = [h[0], h[1]], rho = [h[2], h[3]];
+      return { point: [P[0], P[1]], r: ARM_R * L.size, lam: lam, stretch: Math.hypot(lam[0], lam[1]), rho: rho, size: Math.hypot(rho[0], rho[1]), turn: Math.atan2(rho[1], rho[0]) };
+    }
+    var W = wiggle(c, f);
+    return W ? { point: W.point, r: W.r0, lam: W.S.lam, stretch: W.S.stretch, rho: W.rho, size: W.size, turn: W.turn } : null;
+  }
 
   // Rung 20 (how fast the wiggle dies): rung 19's gap after one ρ-zoom, measured on circles 10, 100, 1000, 10000
   // times smaller, and set against the circle's size on a log scale. Five circles, four decades: from 0.1 × the
@@ -3569,6 +3676,42 @@
     }
     CHAIN.forEach(function (n) { if (n in S.caches && !(key in chainCaches[n])) chainCaches[n][key] = S.caches[n]; });
   }
+  // Rungs 13–19 (step 46): each rung's own work in the worker too. Opening one worked pairing (~140 ms for any copy) and its
+  // stretch of the chain out on the page's thread (0.14–0.53 s on 1/9 · 8/63's 1/4 fork). Each rung names the caches its
+  // panel reads (rung 16 its copy's fork and the big set's junction beside it, rung 17 the Julia set's arms and rung 16's);
+  // the worker works them out and posts nearSlim (packGraph, as chainSlim); nearPut files each entry where its function
+  // looks. Rungs 13 and 14 pair the copy with a big-set angle (tuneState / tipState), rungs 15–19 with a fork.
+  var NEAR_RUNGS = { 13: ['tune'], 14: ['tip'], 15: ['fork'], 16: ['arms', 'bigArms'], 17: ['julia', 'arms'], 18: ['turn'], 19: ['wiggle'] };
+  var nearCaches = { tune: tuneCache, tip: tipCache, fork: forkCache, arms: armsCache, bigArms: bigArmsCache, julia: juliaArmsCache, turn: turnCache, wiggle: wiggleCache };
+  var nearFns = { tune: copyTuning, tip: tipTuning, fork: forkTuning, arms: forkArms, bigArms: function (c, f) { return bigArms(f); }, julia: juliaArms, turn: turnStretch, wiggle: wiggle };
+  function nearState(md, t) { return md === 13 ? tuneState(t) : md === 14 ? tipState(t) : forkState(t); }
+  // Where entry n of rung md's copy × angle (or fork) sits in its cache (bigArms: by the fork alone), or null.
+  function nearKey(md, n, c, t) {
+    c = copyState(c); t = nearState(md, t); if (!c || !t || !NEAR_RUNGS[md]) return null;
+    return n === 'bigArms' ? copyKey(t) : copyKey(c) + '|' + copyKey(t);
+  }
+  function nearReady(md, c, t) {
+    var N = NEAR_RUNGS[md]; if (!N) return false;
+    return N.every(function (n) { var k = nearKey(md, n, c, t); return k !== null && k in nearCaches[n]; });
+  }
+  // Work rung md out for one copy × angle (or fork): every entry it names (in the worker, or here when there is none).
+  function nearWork(md, c, t) { var N = NEAR_RUNGS[md]; if (N) N.forEach(function (n) { nearFns[n](c, t); }); }
+  // Rung md's entries for c × t, packed: { slim, near, c, t, names, pack }. A null entry (no such fork) crosses as null.
+  function nearSlim(md, c, t) {
+    var N = NEAR_RUNGS[md]; if (!N || nearKey(md, N[0], c, t) === null) return null;
+    var caches = {};
+    N.forEach(function (n) { var k = nearKey(md, n, c, t); if (k in nearCaches[n]) caches[n] = nearCaches[n][k]; });
+    return { slim: true, near: md, c: copyState(c), t: nearState(md, t), names: Object.keys(caches), pack: packGraph(caches) };
+  }
+  function nearPut(S) {
+    if (!S || !NEAR_RUNGS[S.near] || !(S.pack || S.caches)) return;
+    if (!S.caches) {
+      var G = unpackGraph(S.pack);
+      G.fns.forEach(function (p) { p[0][p[1]] = chainLost(p[1]); });  // none today (test.js): a closure never crosses silently
+      S.caches = G.root; S.pack = null;
+    }
+    Object.keys(S.caches).forEach(function (n) { var k = nearKey(S.near, n, S.c, S.t); if (k !== null && nearCaches[n] && !(k in nearCaches[n])) nearCaches[n][k] = S.caches[n]; });
+  }
   // Ask for one piece of ladder work (once): in the worker where there is one, else worked out here off the click. then()
   // runs once when it lands. Requests queue in the worker in the order asked. Callbacks are kept per request and each
   // function once (callers pass a stable function): a table re-asking its pending rows on every reply must not pile up
@@ -3584,7 +3727,7 @@
     if (!ladderWorker && typeof Worker !== 'undefined') {
       try {
         ladderWorker = new Worker(url || '/both-worker.js');
-        ladderWorker.onmessage = function (e) { var d = e.data; if (d.S) chainPut(d.c, d.f, d.S); else bothPut(d.c, d.f, d.B); ladderDone(); };
+        ladderWorker.onmessage = function (e) { var d = e.data; if (d.near) nearPut(d.N); else if (d.S) chainPut(d.c, d.f, d.S); else bothPut(d.c, d.f, d.B); ladderDone(); };
         // no silent stall: a worker that fails hands every request still out back to this thread
         ladderWorker.onerror = function (e) {
           if (typeof console !== 'undefined') console.warn('ladder: the worker failed (' + (e && e.message) + '); working on the main thread');
@@ -3606,6 +3749,11 @@
   function chainAsk(md, c, f, then, url) {
     c = copyState(c); f = forkState(f); if (!c || !f || !CHAIN_RUNGS[md]) return;
     ladderAsk(md + '|' + chainKey(c, f), { md: md, c: c, f: f }, function () { return chainReady(md, c, f); }, function () { chainWork(md, c, f); }, then, url);
+  }
+  // Rungs 13–19: one rung × copy × angle (or fork), posted as { near, c, t }; the worker answers nearSlim after nearWork.
+  function nearAsk(md, c, t, then, url) {
+    c = copyState(c); t = nearState(md, t); if (!c || !t || !NEAR_RUNGS[md]) return;
+    ladderAsk('n' + md + '|' + copyKey(c) + '|' + copyKey(t), { near: md, c: c, t: t }, function () { return nearReady(md, c, t); }, function () { nearWork(md, c, t); }, then, url);
   }
 
   // The view a URL names. A rung 6 link that names a pair but no view (?md=6&mf=2.5.3.8) opens on that
@@ -3790,7 +3938,8 @@
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, chainPut: chainPut, chainAsk: chainAsk, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, REACH_HOME: REACH_HOME, reachHome: reachHome, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, chainPut: chainPut, chainAsk: chainAsk, NEAR_RUNGS: NEAR_RUNGS, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
+    COPY_HOME: COPY_HOME, TUNE_HOME: TUNE_HOME, TIP_HOME: TIP_HOME, NEAR_HOME: NEAR_HOME, copyHome: copyHome, tuneHome: tuneHome, tipHome: tipHome, forkHome: forkHome, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, REACH_HOME: REACH_HOME, reachHome: reachHome, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,
     COPY_LIST: COPY_LIST, TUNE_LIST: TUNE_LIST, COPY_START: COPY_START, TUNE_START: TUNE_START, copyKey: copyKey, copyState: copyState, tuneState: tuneState,
@@ -3968,7 +4117,7 @@
     // The λ the renderer paints this view's Julia set through (rung 18, the copy's fork's own J_c only), else null.
     function turnLam(v) {
       if (md !== 18 || !turnOpen(v, copyNow(), forkNow())) return null;
-      var S = turnStretch(copyNow(), forkNow());
+      var S = forkHome(copyNow(), forkNow());  // step 46: λ from NEAR_HOME, no turnStretch on a paint
       return turnGuess !== null ? S.lam : [S.stretch, 0];
     }
     // Rung 19: the guess at the zoom that repeats the picture (a choice id: 'rho' right; null until guessed).
@@ -4019,7 +4168,9 @@
     var bothGuess = null;
     function bothLanded() { if (md === 39) ladderChanged(); }  // one stable callback: bothAsk keeps each function once
     // Rungs 20–38 ask the worker for their copy × fork (chainAsk; rung 39 for rung 24's circles); the skeleton stays until the reply lands.
-    function chainLanded() { if (md >= 20 && md <= 39) ladderChanged(); }  // one stable callback: ladderAsk keeps each function once
+    function chainLanded() { if (md >= 13 && md <= 39) ladderChanged(); }  // one stable callback: ladderAsk keeps each function once (rungs 13–19 too: nearAsk)
+    // Rungs 13–19 (step 46): this rung's copy × angle (or fork) worked out yet? If not, ask the worker (the skeleton shows).
+    function nearHere(m, c, t) { var ok = nearReady(m, c, t); if (!ok) nearAsk(m, c, t, chainLanded); return ok; }
     function fineLater(c, f) { chainAsk(md, c, f, chainLanded); }
     // The turn the renderer paints this view through, about the point P: rung 18's λ (J_c through λ), rung 19's
     // k · arg ρ (zoom ρ^k, turned so it sits where the picture before it sat), else null.
@@ -4027,7 +4178,7 @@
       var t18 = turnLam(v);
       if (t18) return { lam: t18, P: [v.cx, v.cy] };
       if (md !== 19) return null;
-      var W = wiggle(copyNow(), forkNow()), l19 = wiggleLam(W, wiggleStep(v, copyNow(), forkNow()));
+      var W = forkHome(copyNow(), forkNow()), l19 = wiggleLam(W, wiggleStep(v, copyNow(), forkNow()));  // step 46: ρ from NEAR_HOME, no wiggle on every paint
       return l19 ? { lam: l19, P: W.point } : null;
     }
     function paintKey() { return (bandsOn() ? 'b' : '') + (nightOn() ? 'n' : ''); }
@@ -4104,49 +4255,49 @@
       }
       if (md === 13) {
         // The copy (rung 12's pair: rays, cusp, wake), the big-set angle, its tuning, the tuned ray and where it lands.
-        var cm = copyNow(), tm = tunedNow(), X = copyTuning(cm, tm);
-        L.copy = { j: j, c: cm, t: tm, X: X, picked: !!copy, tunedPicked: !!tuned, guess: tuneGuess, right: !!X && tuneGuess === X.loop };
+        var cm = copyNow(), tm = tunedNow(), ok13 = nearHere(13, cm, tm), X = ok13 ? copyTuning(cm, tm) : null;
+        L.copy = { j: j, c: cm, t: tm, X: X, pending: !ok13, picked: !!copy, tunedPicked: !!tuned, guess: tuneGuess, right: !!X && tuneGuess === X.loop };
       }
       if (md === 14) {
         // The copy, the even-bottom angle, its tuning (head and block), the tuned ray and the Misiurewicz point it lands on.
-        var cm14 = copyNow(), tm14 = tipNow(), X14 = tipTuning(cm14, tm14);
-        L.tip = { j: j, c: cm14, t: tm14, X: X14, picked: !!copy, tipPicked: !!tuned, guess: tipGuess, right: !!X14 && tipGuess === X14.hops };
+        var cm14 = copyNow(), tm14 = tipNow(), ok14 = nearHere(14, cm14, tm14), X14 = ok14 ? tipTuning(cm14, tm14) : null;
+        L.tip = { j: j, c: cm14, t: tm14, X: X14, pending: !ok14, picked: !!copy, tipPicked: !!tuned, guess: tipGuess, right: !!X14 && tipGuess === X14.hops };
       }
       if (md === 15) {
         // The copy, the fork (the big set's rays on a bulb's junction), every ray tuned in and traced, the copy's fork.
-        var cm15 = copyNow(), fm15 = forkNow(), X15 = forkTuning(cm15, fm15);
-        L.fork = { j: j, c: cm15, f: fm15, X: X15, picked: !!copy, forkPicked: !!tuned, guess: forkGuess, right: !!X15 && forkGuess === X15.count };
+        var cm15 = copyNow(), fm15 = forkNow(), ok15 = nearHere(15, cm15, fm15), X15 = ok15 ? forkTuning(cm15, fm15) : null;
+        L.fork = { j: j, c: cm15, f: fm15, X: X15, pending: !ok15, picked: !!copy, forkPicked: !!tuned, guess: forkGuess, right: !!X15 && forkGuess === X15.count };
       }
       if (md === 16) {
         // The copy's fork zoomed in, its arms counted on a circle (the walk's crossings grouped by the fork's rays),
         // the big set's junction beside it, and which of the two the view is on (the nearer to the centre).
-        var cm16 = copyNow(), fm16 = forkNow(), A16 = forkArms(cm16, fm16), G16 = bigArms(fm16);
+        var cm16 = copyNow(), fm16 = forkNow(), ok16 = nearHere(16, cm16, fm16), A16 = ok16 ? forkArms(cm16, fm16) : null, G16 = ok16 ? bigArms(fm16) : null;
         var near16 = A16 && G16 ? Math.hypot(view.x - A16.point[0], view.y - A16.point[1]) <= Math.hypot(view.x - G16.point[0], view.y - G16.point[1]) : true;
-        L.arms = { j: j, c: cm16, f: fm16, A: A16, big: G16, side: near16 ? 'copy' : 'big', picked: !!copy, forkPicked: !!tuned,
+        L.arms = { j: j, c: cm16, f: fm16, A: A16, big: G16, pending: !ok16, side: near16 ? 'copy' : 'big', picked: !!copy, forkPicked: !!tuned,
           guess: armsGuess, right: !!A16 && armsGuess === A16.n };
       }
       if (md === 17) {
         // The Julia set of the copy's fork (c = the fork's point), its arms round z = c counted the rung 16 way (rung 8's
         // Julia walk, cut by the dynamic rays at the tuned angles), rung 16's count of the Mandelbrot set's fork beside it,
         // and which picture is on show: J_c of this very c ('julia'), the Mandelbrot set ('mandel'), or another Julia set.
-        var cm17 = copyNow(), fm17 = forkNow(), J17 = juliaArms(cm17, fm17), A17 = forkArms(cm17, fm17), open17 = juliaArmsOpen(view, cm17, fm17);
-        L.twin = { j: j, c: cm17, f: fm17, J: J17, A: A17, side: open17 ? 'julia' : j ? 'other' : 'mandel', picked: !!copy, forkPicked: !!tuned,
+        var cm17 = copyNow(), fm17 = forkNow(), ok17 = nearHere(17, cm17, fm17), J17 = ok17 ? juliaArms(cm17, fm17) : null, A17 = ok17 ? forkArms(cm17, fm17) : null, open17 = juliaArmsOpen(view, cm17, fm17);
+        L.twin = { j: j, c: cm17, f: fm17, J: J17, A: A17, pending: !ok17, side: open17 ? 'julia' : j ? 'other' : 'mandel', picked: !!copy, forkPicked: !!tuned,
           guess: twinGuess, right: !!J17 && twinGuess === J17.n };
       }
       if (md === 18) {
         // λ for the copy's fork, its three depths (the cuts and their worst gap), the depth on show, which picture is
         // on show (J_c through λ, the Mandelbrot set, or another Julia set) and the guess at the turn.
-        var cm18 = copyNow(), fm18 = forkNow(), S18 = turnStretch(cm18, fm18), open18 = turnOpen(view, cm18, fm18);
-        L.turn = { j: j, c: cm18, f: fm18, S: S18, depth: S18 ? turnDepth(view, cm18, fm18) : 0, side: open18 ? 'julia' : j ? 'other' : 'mandel',
+        var cm18 = copyNow(), fm18 = forkNow(), ok18 = nearHere(18, cm18, fm18), S18 = ok18 ? turnStretch(cm18, fm18) : null, open18 = turnOpen(view, cm18, fm18);
+        L.turn = { j: j, c: cm18, f: fm18, S: S18, pending: !ok18, depth: S18 ? turnDepth(view, cm18, fm18) : 0, side: open18 ? 'julia' : j ? 'other' : 'mandel',
           picked: !!copy, forkPicked: !!tuned, guess: turnGuess, right: !!S18 && turnGuess === S18.deg, lam: turnLam(view) };
       }
       if (md === 19) {
         // ρ for the copy's fork, its four zooms (the cuts and the gaps after each ρ-zoom), the zoom on show (−1: not
         // one of them), which picture is on show (J_c round z = c, the Mandelbrot set round c, or another Julia set)
         // and the guess at the zoom.
-        var cm19 = copyNow(), fm19 = forkNow(), W19 = wiggle(cm19, fm19), k19 = wiggleStep(view, cm19, fm19);
-        var open19 = !!(W19 && j && view.cx === W19.point[0] && view.cy === W19.point[1]);
-        L.wiggle = { j: j, c: cm19, f: fm19, W: W19, k: k19, side: j && !open19 ? 'other' : j ? 'julia' : 'mandel',
+        var cm19 = copyNow(), fm19 = forkNow(), ok19 = nearHere(19, cm19, fm19), W19 = ok19 ? wiggle(cm19, fm19) : null, k19 = wiggleStep(view, cm19, fm19), H19 = forkHome(cm19, fm19);
+        var open19 = atFork(view, H19);
+        L.wiggle = { j: j, c: cm19, f: fm19, W: W19, k: k19, pending: !ok19, side: j && !open19 ? 'other' : j ? 'julia' : 'mandel',
           picked: !!copy, forkPicked: !!tuned, guess: wiggleGuess, right: wiggleGuess === 'rho' };
       }
       if (md === 22) {
@@ -5289,7 +5440,7 @@
       // Rung 13: pick a copy (a new history entry, URL md=13&mc=k.N[&mt=k.N]): fly to it; the guess clears.
       copyPick: function (m) {
         m = copyState(m);
-        if (!m || md !== 13 || !copyTuning(m, tunedNow())) return;
+        if (!m || md !== 13 || !tuneView(m, tunedNow())) return;
         copy = m; tuneGuess = null;
         set(tuneView(m, tunedNow()), true, true);
         ladderChanged();
@@ -5298,21 +5449,21 @@
       // (flown back to if the view moved off it); the guess clears.
       tunePick: function (m) {
         m = tuneState(m);
-        if (!m || md !== 13 || !copyTuning(copyNow(), m)) return;
+        if (!m || md !== 13 || !tuneView(copyNow(), m)) return;
         tuned = m; copy = copyNow(); tuneGuess = null;
         set(tuneView(copy, m), true, true);
         ladderChanged();
       },
       // Rung 13: guess the loop where the tuned ray lands, one of the choices offered: reveals it.
       tuneGuess: function (n) {
-        var X = md === 13 && copyTuning(copyNow(), tunedNow());
+        var X = md === 13 && nearReady(13, copyNow(), tunedNow()) && copyTuning(copyNow(), tunedNow());
         if (!X || view.j || tuneGuess || X.choices.indexOf(n) < 0) return;
         tuneGuess = n; ladderChanged();
       },
       // Rung 14: pick a copy (a new history entry, URL md=14&mc=k.N[&mt=k.N]): fly to it and its tip; the guess clears.
       tipCopyPick: function (m) {
         m = copyState(m);
-        if (!m || md !== 14 || !tipTuning(m, tipNow())) return;
+        if (!m || md !== 14 || !tipView(m, tipNow())) return;
         copy = m; tuned = tipNow(); tipGuess = null;
         set(tipView(m, tuned), true, true);
         ladderChanged();
@@ -5320,21 +5471,21 @@
       // Rung 14: pick the even-bottom angle to tune in (a new history entry, URL mt=k.N); the guess clears.
       tipPick: function (m) {
         m = tipState(m);
-        if (!m || md !== 14 || !tipTuning(copyNow(), m)) return;
+        if (!m || md !== 14 || !tipView(copyNow(), m)) return;
         tuned = m; copy = copyNow(); tipGuess = null;
         set(tipView(copy, m), true, true);
         ladderChanged();
       },
       // Rung 14: guess the hops of c before it goes round, one of the choices offered: reveals it.
       tipGuess: function (n) {
-        var X = md === 14 && tipTuning(copyNow(), tipNow());
+        var X = md === 14 && nearReady(14, copyNow(), tipNow()) && tipTuning(copyNow(), tipNow());
         if (!X || view.j || tipGuess || X.choices.indexOf(n) < 0) return;
         tipGuess = n; ladderChanged();
       },
       // Rung 15: pick a copy (a new history entry, URL md=15&mc=k.N[&mt=1.q]): fly to it and its fork; the guess clears.
       forkCopyPick: function (m) {
         m = copyState(m);
-        if (!m || md !== 15 || !forkTuning(m, forkNow())) return;
+        if (!m || md !== 15 || !forkView(m, forkNow())) return;
         copy = m; tuned = forkNow(); forkGuess = null;
         set(forkView(m, tuned), true, true);
         ladderChanged();
@@ -5342,21 +5493,21 @@
       // Rung 15: pick the fork (a bulb's junction) to tune in (a new history entry, URL mt=1.q); the guess clears.
       forkPick: function (m) {
         m = forkState(m);
-        if (!m || md !== 15 || !forkTuning(copyNow(), m)) return;
+        if (!m || md !== 15 || !forkView(copyNow(), m)) return;
         tuned = m; copy = copyNow(); forkGuess = null;
         set(forkView(copy, m), true, true);
         ladderChanged();
       },
       // Rung 15: guess how many rays land on the copy's fork, one of the choices offered: reveals them.
       forkGuess: function (n) {
-        var X = md === 15 && forkTuning(copyNow(), forkNow());
+        var X = md === 15 && nearReady(15, copyNow(), forkNow()) && forkTuning(copyNow(), forkNow());
         if (!X || view.j || forkGuess || X.choices.indexOf(n) < 0) return;
         forkGuess = n; ladderChanged();
       },
       // Rung 16: pick a copy (a new history entry, URL md=16&mc=k.N[&mt=1.q]): fly down to its fork; the guess clears.
       armsCopyPick: function (m) {
         m = copyState(m);
-        if (!m || md !== 16 || !forkArms(m, forkNow())) return;
+        if (!m || md !== 16 || !armsView(m, forkNow())) return;
         copy = m; tuned = forkNow(); armsGuess = null;
         set(armsView(m, tuned), true, true);
         ladderChanged();
@@ -5364,7 +5515,7 @@
       // Rung 16: pick the fork (a bulb's junction, URL mt=1.q): fly down to the copy's twin of it; the guess clears.
       armsForkPick: function (m) {
         m = forkState(m);
-        if (!m || md !== 16 || !forkArms(copyNow(), m)) return;
+        if (!m || md !== 16 || !armsView(copyNow(), m)) return;
         tuned = m; copy = copyNow(); armsGuess = null;
         set(armsView(copy, m), true, true);
         ladderChanged();
@@ -5377,7 +5528,7 @@
       },
       // Rung 16: guess how many arms meet at the copy's fork, one of the choices offered: numbers them.
       armsGuess: function (n) {
-        var A = md === 16 && forkArms(copyNow(), forkNow());
+        var A = md === 16 && nearReady(16, copyNow(), forkNow()) && forkArms(copyNow(), forkNow());
         if (!A || view.j || armsGuess || A.choices.indexOf(n) < 0) return;
         armsGuess = n; ladderChanged();
       },
@@ -5385,7 +5536,7 @@
       // its fork, zoomed on z = c; the guess clears.
       twinCopyPick: function (m) {
         m = copyState(m);
-        if (!m || md !== 17 || !juliaArms(m, forkNow())) return;
+        if (!m || md !== 17 || !juliaArmsView(m, forkNow())) return;
         copy = m; tuned = forkNow(); twinGuess = null;
         set(juliaArmsView(m, tuned), true, true);
         ladderChanged();
@@ -5393,7 +5544,7 @@
       // Rung 17: pick the fork (a bulb's junction, URL mt=1.q): the Julia set of the copy's twin of it; the guess clears.
       twinForkPick: function (m) {
         m = forkState(m);
-        if (!m || md !== 17 || !juliaArms(copyNow(), m)) return;
+        if (!m || md !== 17 || !juliaArmsView(copyNow(), m)) return;
         tuned = m; copy = copyNow(); twinGuess = null;
         set(juliaArmsView(copy, m), true, true);
         ladderChanged();
@@ -5407,7 +5558,7 @@
       },
       // Rung 17: guess how many arms the Julia set has at z = c, one of the choices offered: numbers them.
       twinGuess: function (n) {
-        var J = md === 17 && juliaArms(copyNow(), forkNow());
+        var J = md === 17 && nearReady(17, copyNow(), forkNow()) && juliaArms(copyNow(), forkNow());
         if (!J || twinGuess || J.choices.indexOf(n) < 0) return;
         twinGuess = n; ladderChanged();
       },
@@ -5415,7 +5566,7 @@
       // Mandelbrot set; the guess clears.
       turnCopyPick: function (m) {
         m = copyState(m);
-        if (!m || md !== 18 || !turnStretch(m, forkNow())) return;
+        if (!m || md !== 18 || !turnView(m, forkNow(), 0, 'mandel')) return;
         copy = m; tuned = forkNow(); turnGuess = null;
         set(turnView(m, tuned, 0, 'mandel'), true, true);
         ladderChanged();
@@ -5423,7 +5574,7 @@
       // Rung 18: pick the fork (a bulb's junction, URL mt=1.q): the copy's twin of it; the guess clears.
       turnForkPick: function (m) {
         m = forkState(m);
-        if (!m || md !== 18 || !turnStretch(copyNow(), m)) return;
+        if (!m || md !== 18 || !turnView(copyNow(), m, 0, 'mandel')) return;
         tuned = m; copy = copyNow(); turnGuess = null;
         set(turnView(copy, m, 0, 'mandel'), true, true);
         ladderChanged();
@@ -5445,7 +5596,7 @@
       // Mandelbrot set; the guess clears.
       wiggleCopyPick: function (m) {
         m = copyState(m);
-        if (!m || md !== 19 || !wiggle(m, forkNow())) return;
+        if (!m || md !== 19 || !wiggleView(m, forkNow(), 0, 'mandel')) return;
         copy = m; tuned = forkNow(); wiggleGuess = null; shotView = null;
         set(wiggleView(m, tuned, 0, 'mandel'), true, true);
         ladderChanged();
@@ -5453,7 +5604,7 @@
       // Rung 19: pick the fork (a bulb's junction, URL mt=1.q): the copy's twin of it; the guess clears.
       wiggleForkPick: function (m) {
         m = forkState(m);
-        if (!m || md !== 19 || !wiggle(copyNow(), m)) return;
+        if (!m || md !== 19 || !wiggleView(copyNow(), m, 0, 'mandel')) return;
         tuned = m; copy = copyNow(); wiggleGuess = null; shotView = null;
         set(wiggleView(copy, m, 0, 'mandel'), true, true);
         ladderChanged();
@@ -5467,13 +5618,13 @@
       // Rung 19: zoom by ρ^k (k = 0..3; once the zoom is guessed), on the picture on show, turned by k · arg ρ.
       wiggleZoom: function (k) {
         if (md !== 19 || wiggleGuess === null) return;
-        var W = wiggle(copyNow(), forkNow()), j19 = W && view.j && view.cx === W.point[0] && view.cy === W.point[1];
+        var W = forkHome(copyNow(), forkNow()), j19 = atFork(view, W);
         var v = wiggleView(copyNow(), forkNow(), k, j19 ? 'julia' : 'mandel');
         if (v) { shotView = null; set(v, true, true); ladderChanged(); }
       },
       // Rung 19: guess the zoom that shows the same picture again (a choice id: rho, lam, two, rho2).
       wiggleGuess: function (g) {
-        var W = md === 19 && wiggle(copyNow(), forkNow());
+        var W = md === 19 && nearReady(19, copyNow(), forkNow()) && wiggle(copyNow(), forkNow());
         if (!W || wiggleGuess !== null || !W.choices.some(function (q) { return q.id === g; })) return;
         wiggleGuess = g;
         ladderChanged();
@@ -5707,7 +5858,7 @@
         ladderChanged();
       },
       turnGuess: function (g) {
-        var S = md === 18 && turnStretch(copyNow(), forkNow());
+        var S = md === 18 && nearReady(18, copyNow(), forkNow()) && turnStretch(copyNow(), forkNow());
         if (!S || turnGuess !== null || S.choices.indexOf(g) < 0) return;
         turnGuess = g;
         if (turnOpen(view, copyNow(), forkNow())) { shotView = null; render(); }
