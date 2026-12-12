@@ -586,24 +586,41 @@
   // multiplier. Pieces are counted on four small circles round each pinch (5% .. 12.5% of the way to the
   // nearest loop point); a thin hair of the set can add a crossing on one circle, so the count most circles
   // agree on wins.
-  var jbCache = {}, PIECE_RADII = [0.05, 0.075, 0.1, 0.125];
+  var jbCache = {}, jbHeadCache = {}, PIECE_RADII = [0.05, 0.075, 0.1, 0.125];
+  // Step 48: the bulb's Julia set but the pieces counted at each pinch (countPieces, 30–90 ms: four circle walks of the
+  // Julia distance per pinch): c, the loop, the pinches (where, how near the loop), pieces (b or q), the multiplier. What
+  // rung 8's and 9's panels, views and guesses read; juliaBulb's own fields, the same numbers. The counts (each pinch's
+  // n and angles, read only to number the pieces once guessed) come from the ladder worker.
+  function jbHead(m) {
+    m = jbState(m); if (!m) return null;
+    var key = jbKey(m);
+    if (jbCache[key]) return jbCache[key];
+    if (jbHeadCache[key]) return jbHeadCache[key];
+    var B = bobBulb(m.p, m.q, m.b), c = B.nucleus, n = B.loop;
+    var P = m.b ? pinchCycle(m.q, B.parent.nucleus, c) : pinchCycle(1, [0, 0], c);
+    var loopPts = orbit(0, 0, c[0], c[1], n - 1).pts;
+    var pinches = P.pts.map(function (pp) {
+      var d = Infinity;
+      loopPts.forEach(function (l) { d = Math.min(d, Math.hypot(l[0] - pp[0], l[1] - pp[1])); });
+      return { at: pp, near: d };
+    });
+    return (jbHeadCache[key] = { p: m.p, q: m.q, b: m.b || 0, c: c, loop: n, loopPts: loopPts, pinches: pinches,
+      pieces: m.b || m.q, lam: P.lam, size: B.size, bulb: B });
+  }
   function juliaBulb(m) {
     m = jbState(m); if (!m) return null;
     var key = jbKey(m);
     if (jbCache[key]) return jbCache[key];
-    var B = bobBulb(m.p, m.q, m.b), c = B.nucleus, n = B.loop;
-    var P = m.b ? pinchCycle(m.q, B.parent.nucleus, c) : pinchCycle(1, [0, 0], c);
-    var loopPts = orbit(0, 0, c[0], c[1], n - 1).pts;
-    var pieces = P.pts.map(function (pp) {
-      var d = Infinity;
-      loopPts.forEach(function (l) { d = Math.min(d, Math.hypot(l[0] - pp[0], l[1] - pp[1])); });
+    var H = jbHead(m), c = H.c;
+    var pieces = H.pinches.map(function (h) {
+      var pp = h.at, d = h.near;
       var runs = PIECE_RADII.map(function (f) { return countPieces(pp[0], pp[1], c[0], c[1], f * d); }), best = runs[0], votes = {};
       runs.forEach(function (A) { votes[A.n] = (votes[A.n] || 0) + 1; });
       runs.forEach(function (A) { if (votes[A.n] > votes[best.n] || (votes[A.n] === votes[best.n] && A.n < best.n)) best = A; });
       return { at: pp, n: best.n, angles: best.angles, near: d };
     });
-    return (jbCache[key] = { p: m.p, q: m.q, b: m.b || 0, c: c, loop: n, loopPts: loopPts, pinches: pieces,
-      pieces: m.b || m.q, lam: P.lam, size: B.size, bulb: B });
+    return (jbCache[key] = { p: H.p, q: H.q, b: H.b, c: c, loop: H.loop, loopPts: H.loopPts, pinches: pieces,
+      pieces: H.pieces, lam: H.lam, size: H.size, bulb: H.bulb });
   }
   // Guess the pieces at a pinch: the answer (q, or b on a bulb on a bulb), the loop, the parent's loop, ± 1 — three different, small to big.
   function jbChoices(m) {
@@ -613,9 +630,9 @@
     return out.sort(function (x, y) { return x - y; });
   }
   // The Julia view of a bulb: its whole Julia set, c = the bulb's nucleus (kept exact in the URL).
-  function jbView(m) { var J = juliaBulb(m); return J ? homeOf(normalize({ j: 1, cx: J.c[0], cy: J.c[1] })) : null; }
+  function jbView(m) { var J = jbHead(m); return J ? homeOf(normalize({ j: 1, cx: J.c[0], cy: J.c[1] })) : null; }
   // Is this view the Julia set of that bulb (c exactly its nucleus)?
-  function jbOpen(view, m) { var J = juliaBulb(m); return !!(J && view.j && view.cx === J.c[0] && view.cy === J.c[1]); }
+  function jbOpen(view, m) { var J = jbHead(m); return !!(J && view.j && view.cx === J.c[0] && view.cy === J.c[1]); }
 
   // Rung 9 (rays): outside a connected Julia set every point has an angle seen from far away (the external
   // angle: the angle of its Böttcher coordinate φ(z), where φ(z²+c) = φ(z)² and φ(z) ≈ z far out). A ray is
@@ -678,15 +695,25 @@
   }
   // One bulb's rays, worked out once: c (the nucleus, rung 8's), the pinch (alpha), the angles (k/N, smallest
   // first, with their binary blocks) and each ray traced, in the same order.
-  var rayCache = {};
+  var rayCache = {}, rayHeadCache = {};
+  // Step 48: the bulb's rays but the traced ones (traceRay, 6–80 ms) and with jbHead's J: what rung 9's panel, view and
+  // questions read. bulbRays' own fields, the same numbers; the traced rays (and J's counts) come from the ladder worker.
+  function rayHead(m) {
+    m = rayState(m); if (!m) return null;
+    var key = rayKey(m);
+    if (rayCache[key]) return rayCache[key];
+    if (rayHeadCache[key]) return rayHeadCache[key];
+    var J = jbHead(m), A = rayAngles(m.p, m.q);
+    return (rayHeadCache[key] = { p: m.p, q: m.q, c: J.c, alpha: alphaPoint(J.c), N: A.N, ks: A.ks, J: J,
+      bits: A.ks.map(function (k) { return rayBinary(k, m.q); }) });
+  }
   function bulbRays(m) {
     m = rayState(m); if (!m) return null;
     var key = rayKey(m);
     if (rayCache[key]) return rayCache[key];
-    var J = juliaBulb(m), A = rayAngles(m.p, m.q);
-    return (rayCache[key] = { p: m.p, q: m.q, c: J.c, alpha: alphaPoint(J.c), N: A.N, ks: A.ks, J: J,
-      bits: A.ks.map(function (k) { return rayBinary(k, m.q); }),
-      rays: A.ks.map(function (k) { return traceRay(k, A.N, J.c, RAY_LEVELS * m.q); }) });
+    var H = rayHead(m), J = juliaBulb(m);
+    return (rayCache[key] = { p: H.p, q: H.q, c: J.c, alpha: H.alpha, N: H.N, ks: H.ks, J: J, bits: H.bits,
+      rays: H.ks.map(function (k) { return traceRay(k, H.N, J.c, RAY_LEVELS * m.q); }) });
   }
   // The two questions: double an angle that stays under a full turn (the biggest such), then double the one
   // that goes past it (the biggest angle: 2t − 1). Each { k: the angle asked, ans: 2k mod N, choices }.
@@ -1107,6 +1134,21 @@
       width: Math.abs(P.j2 - P.j) / P.D, widthTop: Math.abs(P.j2 - P.j) });
   }
   function pairView(m) { var H = pairHead(m); return H ? landViewOf(H.L) : null; }
+  // Step 48: rung 11's head, landing's fields but the traced ray. An odd bottom (a root: landing ~55–80 ms, a ray to depth
+  // 1600) reads PAIR_HOME (every odd-bottom angle landStep reaches; test.js pins each to landing within 1e-12); an even
+  // bottom (a tip: rays to depth 24, under 2 ms) is landing itself. The ray comes from the ladder worker.
+  var landHeadCache = {};
+  function landHead(m) {
+    m = landState(m); if (!m) return null;
+    var key = landKey(m);
+    if (landCache[key]) return landCache[key];
+    if (landHeadCache[key]) return landHeadCache[key];
+    var h = m.n % 2 ? PAIR_HOME[key] : null;
+    if (!h) return landing(m);
+    var O = angleOrbit(m.k, m.n);
+    return (landHeadCache[key] = { k: m.k, n: m.n, pre: O.pre, per: O.per, head: O.head, block: O.block, chain: O.chain,
+      kind: 'root', loop: h[5], nucleus: [h[2], h[3]], point: [h[0], h[1]], size: h[4], parent: h[6], copy: !h[6] });
+  }
 
   // Rung 13 (small copies): a root that is no bulb's (rung 11's L.copy) is the cusp of a whole small Mandelbrot
   // set. Its two rays (rung 12's pair, lo < hi) have blocks A and B of p digits (p = the copy's loop). Tuning
@@ -3829,7 +3871,11 @@
   // the head (wakeHead / pairHead: angles, bulb, PAIR_HOME) at once; the rays and the shading come when the worker answers.
   // Posted as { wake, m }; the worker answers { wake, m, W: wakeSlim } after wakeWork; wakePut files it where bulbWake /
   // pairing look (and rung 12's landing where landing looks).
-  var WAKE_RUNGS = { 10: { state: wakeState, key: wakeKey, cache: wakeCache, fn: bulbWake }, 12: { state: pairState, key: pairKey, cache: pairCache, fn: pairing } };
+  // Step 48: rungs 8, 9 and 11 the same way: juliaBulb's pieces counted at each pinch, bulbRays' traced Julia rays,
+  // landing's traced ray (jbHead / rayHead / landHead at once).
+  var WAKE_RUNGS = { 8: { state: jbState, key: jbKey, cache: jbCache, fn: juliaBulb }, 9: { state: rayState, key: rayKey, cache: rayCache, fn: bulbRays },
+    10: { state: wakeState, key: wakeKey, cache: wakeCache, fn: bulbWake }, 11: { state: landState, key: landKey, cache: landCache, fn: landing },
+    12: { state: pairState, key: pairKey, cache: pairCache, fn: pairing } };
   function wakeReady(md, m) { var R = WAKE_RUNGS[md], s = R && R.state(m); return !!s && R.key(s) in R.cache; }
   function wakeWork(md, m) { var R = WAKE_RUNGS[md]; return R ? R.fn(m) : null; }
   // Rung md's entry for m, packed: { slim, wake, m, pack } (pack of { e: the entry }, null when pairing has none).
@@ -3847,6 +3893,7 @@
     var k = R.key(s), E = S.caches.e;
     if (!(k in R.cache)) R.cache[k] = E;
     if (S.wake === 12 && E && E.L && !landCache[landKey(s)]) landCache[landKey(s)] = E.L;
+    if (S.wake === 9 && E && E.J && !jbCache[jbKey(s)]) jbCache[jbKey(s)] = E.J;
   }
   function wakeAsk(md, m, then, url) {
     var R = WAKE_RUNGS[md], s = R && R.state(m); if (!s) return;
@@ -3859,7 +3906,7 @@
     var v = parseState(search), md = parseLadder(search), f = md === 6 && parseFarey(search), m = md === 7 && parseBob(search);
     var w = md === 10 && parseWake(search), a = md === 11 && parseLand(search), pr = md === 12 && parsePair(search), cp = md === 13 && parseCopy(search), tp = md === 14 && parseCopy(search), fk = md === 15 && parseCopy(search), am = md === 16 && parseCopy(search), jt = md === 17 && parseCopy(search), ts = md === 18 && parseCopy(search), wg = md === 19 && parseCopy(search), rt = md >= 20 && md <= 23 && parseCopy(search), rc = md >= 24 && md <= 39 && parseCopy(search);
     if (v.j || !isHome(v)) return v;
-    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landView(a) : pr ? pairView(pr) : cp ? tuneView(cp, parseTune(search) || TUNE_START) : tp ? tipView(tp, parseTip(search) || TIP_START) : fk ? forkView(fk, parseFork(search) || FORK_START) : am ? armsView(am, parseFork(search) || FORK_START) : jt ? juliaArmsView(jt, parseFork(search) || FORK_START) : ts ? turnView(ts, parseFork(search) || FORK_START, 0, 'mandel') : wg ? wiggleView(wg, parseFork(search) || FORK_START, 0, 'mandel') : rt ? rateView(rt, parseFork(search) || FORK_START, 0) : rc ? reachView(rc, parseFork(search) || FORK_START, REACH_START) : v;
+    return f ? fareyView(f) : m ? bobView(m) : w ? wakeView(w) : a ? landViewOf(landHead(a)) : pr ? pairView(pr) : cp ? tuneView(cp, parseTune(search) || TUNE_START) : tp ? tipView(tp, parseTip(search) || TIP_START) : fk ? forkView(fk, parseFork(search) || FORK_START) : am ? armsView(am, parseFork(search) || FORK_START) : jt ? juliaArmsView(jt, parseFork(search) || FORK_START) : ts ? turnView(ts, parseFork(search) || FORK_START, 0, 'mandel') : wg ? wiggleView(wg, parseFork(search) || FORK_START, 0, 'mandel') : rt ? rateView(rt, parseFork(search) || FORK_START, 0) : rc ? reachView(rc, parseFork(search) || FORK_START, REACH_START) : v;
   }
 
   // The ladder's URL key: md=1..39 (rung open), absent when closed. Not d (rule.js owns d). Plain digits only,
@@ -4035,7 +4082,7 @@
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, chainPut: chainPut, chainAsk: chainAsk, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, chainPut: chainPut, chainAsk: chainAsk, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
     COPY_HOME: COPY_HOME, TUNE_HOME: TUNE_HOME, TIP_HOME: TIP_HOME, NEAR_HOME: NEAR_HOME, copyHome: copyHome, tuneHome: tuneHome, tipHome: tipHome, forkHome: forkHome, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, REACH_HOME: REACH_HOME, reachHome: reachHome, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,
@@ -4268,7 +4315,7 @@
     function chainLanded() { if (md >= 13 && md <= 39) ladderChanged(); }  // one stable callback: ladderAsk keeps each function once (rungs 13–19 too: nearAsk)
     // Rungs 13–19 (step 46): this rung's copy × angle (or fork) worked out yet? If not, ask the worker (the skeleton shows).
     function nearHere(m, c, t) { var ok = nearReady(m, c, t); if (!ok) nearAsk(m, c, t, chainLanded); return ok; }
-    function wakeLanded() { if (md === 10 || md === 12) ladderChanged(); }  // one stable callback, as chainLanded (step 47)
+    function wakeLanded() { if (md >= 8 && md <= 12) ladderChanged(); }  // one stable callback, as chainLanded (step 47; step 48: rungs 8, 9, 11)
     function wakeHere(m, b) { var ok = wakeReady(m, b); if (!ok) wakeAsk(m, b, wakeLanded); return ok; }
     function fineLater(c, f) { chainAsk(md, c, f, chainLanded); }
     // The turn the renderer paints this view through, about the point P: rung 18's λ (J_c through λ), rung 19's
@@ -4323,16 +4370,18 @@
       }
       if (md === 8) {
         // The bulb, its Julia set (loop points, pinches, pieces at each), whether it is open, the guess.
-        var jm = jbNow();
-        L.jb = { j: j, m: jm, B: juliaBulb(jm), open: jbOpen(view, jm), picked: !!jb, guess: guessed, choices: jbChoices(jm) };
+        // Step 48: the head at once; the pieces counted at each pinch (numbered once guessed) when the worker has them.
+        var jm = jbNow(), ok8 = wakeHere(8, jm);
+        L.jb = { j: j, m: jm, B: ok8 ? juliaBulb(jm) : jbHead(jm), pending: !ok8, open: jbOpen(view, jm), picked: !!jb, guess: guessed, choices: jbChoices(jm) };
       }
       if (md === 9) {
         // The bulb, its Julia set (rung 8's: ring, loop, pinch) and its rays: angles, binary blocks, the traced
         // rays, the followed ray after rayH hops (each hop doubles its angle), the two questions and the answers.
-        var rm = rayNow(), RB = bulbRays(rm), fk = RB.ks[0];
+        // Step 48: the head at once (angles, blocks, jbHead's ring, loop and pinch); the traced rays when the worker has them.
+        var rm = rayNow(), ok9 = wakeHere(9, rm), RB = ok9 ? bulbRays(rm) : rayHead(rm), fk = RB.ks[0];
         for (var h = 0; h < rayH; h++) fk = (2 * fk) % RB.N;
-        L.jb = { j: j, m: rm, B: RB.J, open: rayOpen(view, rm), picked: !!ray, guess: null, choices: [] };
-        L.ray = { j: j, m: rm, R: RB, open: L.jb.open, picked: !!ray, h: rayH, follow: RB.ks.indexOf(fk), quiz: rayQuiz(rm), ans: rayAns.slice() };
+        L.jb = { j: j, m: rm, B: RB.J, pending: !ok9, open: rayOpen(view, rm), picked: !!ray, guess: null, choices: [] };
+        L.ray = { j: j, m: rm, R: RB, pending: !ok9, open: L.jb.open, picked: !!ray, h: rayH, follow: RB.ks.indexOf(fk), quiz: rayQuiz(rm), ans: rayAns.slice() };
       }
       if (md === 10) {
         // The bulb, its wake (the two parameter rays landing on its root, traced, and the outline between them),
@@ -4343,8 +4392,10 @@
       }
       if (md === 11) {
         // The angle, where its ray lands (the traced ray, the doubling chain, the root or tip), and the guess.
-        var lm = landNow(), LA = landing(lm);
-        L.land = { j: j, m: lm, A: LA, picked: !!land, guess: landGuess, right: !!landGuess && landGuess === LA.kind,
+        // Step 48: the head at once (PAIR_HOME's root, or a tip worked out here); the traced ray when the worker has it.
+        var lm = landNow(), LA = landHead(lm), ok11 = wakeHere(11, lm);
+        if (ok11) LA = landing(lm);
+        L.land = { j: j, m: lm, A: LA, pending: !ok11, picked: !!land, guess: landGuess, right: !!landGuess && landGuess === LA.kind,
           prevK: landStep(lm, -1, 0), nextK: landStep(lm, 1, 0), prevN: landStep(lm, 0, -1), nextN: landStep(lm, 0, 1) };
       }
       if (md === 12) {
@@ -4737,10 +4788,10 @@
             octx.beginPath(); octx.arc(pp[0], pp[1], PR, 0, 2 * Math.PI);
             octx.strokeStyle = 'rgba(11,11,16,.85)'; octx.lineWidth = 5 * dpr; octx.stroke();
             octx.strokeStyle = '#f2f0ea'; octx.lineWidth = 2.5 * dpr; octx.stroke();
-            if (JB.guess) numberArms(P8, pp, PR);
+            if (JB.guess && !JB.pending) numberArms(P8, pp, PR);  // step 48: the counts come from the worker
           });
-          if (md === 9) {
-            // Rung 9: the q rays from far outside down onto the pinch, each labelled with its angle where it
+          if (md === 9 && !L.ray.pending) {
+            // Rung 9 (step 48: once the worker has traced them): the q rays from far outside down onto the pinch, each labelled with its angle where it
             // comes into the picture; the ray being followed (one hop = double its angle) in amber, on top.
             var RY = L.ray, R9 = RY.R, cw = over.width, ch = over.height, order = R9.rays.map(function (r, i) { return i; });
             order.sort(function (a, b) { return (a === RY.follow) - (b === RY.follow); });
@@ -4805,7 +4856,7 @@
           // Rung 11: the ray (dark under-stroke, amber on top) from far out to where it lands (white dot), labelled
           // k/N where it comes inside a ring round that point. Once guessed: a root's component ringed, its loop
           // beside its root; a tip labelled with the rays that land there.
-          var cw11 = over.width, ch11 = over.height, lp = px(A11.point[0], A11.point[1]), P11 = A11.ray.map(function (c) { return px(c[0], c[1]); });
+          var cw11 = over.width, ch11 = over.height, lp = px(A11.point[0], A11.point[1]), P11 = LK.pending ? [] : A11.ray.map(function (c) { return px(c[0], c[1]); });  // step 48: no ray until the worker's
           octx.beginPath();
           P11.forEach(function (q, n) { if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
           octx.lineTo(lp[0], lp[1]);
@@ -5514,9 +5565,9 @@
       // Rung 11: pick an angle (a new history entry, URL md=11&ma=k.N): fly to where its ray lands; the guess clears.
       landPick: function (m) {
         m = landState(m);
-        if (!m || md !== 11 || !landing(m)) return;
+        if (!m || md !== 11 || !landHead(m)) return;
         land = m; landGuess = null;
-        set(landView(m), true, true);
+        set(landViewOf(landHead(m)), true, true);
         ladderChanged();
       },
       // Rung 11: step the top (dk = ±1) or the bottom (dn = ±1) of the angle on show, then fly there as landPick.

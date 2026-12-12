@@ -1,4 +1,4 @@
-// OpenMath — the ladder's Web Worker (rung 39 opened it; step 44 moved rungs 28–38 in, step 45 rungs 20–27, step 46 rungs 13–19, step 47 rungs 10 and 12's rays), so no rung holds the page's
+// OpenMath — the ladder's Web Worker (rung 39 opened it; step 44 moved rungs 28–38 in, step 45 rungs 20–27, step 46 rungs 13–19, step 47 rungs 10 and 12's rays, step 48 rungs 8, 9 and 11's), so no rung holds the page's
 // main thread. Rung 39 (both rulers' limit) works out the whole chain behind rung 36 and traces rung 32's Julia rays 8,
 // 16, 32 and 64 points a level, solved through: up to ~25 s for one copy × fork. Rungs 28–38 are that chain cut short
 // (wiggleFine … wiggleLimit): up to ~12 s. The page asks (mandel.js bothAsk / chainAsk) and this posts back, in the order
@@ -9,7 +9,8 @@
 //   { near, c, t } → { near, c, t, N: nearSlim } after nearWork(near) (step 46, rungs 13–19: the entries that rung's panel
 //                   reads for that copy × angle or fork, packed the same way; mandel.js nearPut unpacks it)
 //   { wake, m }    → { wake, m, W: wakeSlim } after wakeWork(wake) (step 47, rungs 10 and 12: bulbWake / pairing for that
-//                   bulb or angle, its two traced rays and outline, packed the same way; mandel.js wakePut unpacks it)
+//                   bulb or angle, its two traced rays and outline, packed the same way; mandel.js wakePut unpacks it;
+//                   step 48, rungs 8, 9 and 11: juliaBulb's pieces at each pinch, bulbRays' Julia rays, landing's ray)
 importScripts('/mandel.js');
 self.onmessage = function (e) {
   var M = self.OpenMathMandel, d = e.data, c = d.c, f = d.f;
