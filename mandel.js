@@ -4086,7 +4086,26 @@
     return Math.abs(view.x - h.x) < 1e-12 && Math.abs(view.y - h.y) < 1e-12 && Math.abs(view.z - h.z) < 1e-9;
   }
 
+  // Step 50: an integer with thousands commas, = Math.round(n).toLocaleString('en') to the character, without Intl: the
+  // first toLocaleString call loads ICU's locale data, ~5 ms on desktop and ~20 ms on a slow phone, inside the boot task.
+  function group(n) {
+    if (!(Math.abs(n) < 1e21)) return Math.round(n).toLocaleString('en');  // ∞, NaN, 1e21+: String() would not spell them out
+    var r = Math.round(n), s = String(Math.abs(r)), out = '';
+    while (s.length > 3) { out = ',' + s.slice(-3) + out; s = s.slice(0, -3); }
+    return (r < 0 || 1 / r < 0 ? '-' : '') + s + out;  // −0 too, as toLocaleString spells it
+  }
+
+  // Step 50: run fn in a task of its own once the page has painted a frame (the frame's rAF, then a timer). The page's
+  // boot scripts read the stage's size, which lays out the whole page; run during parsing, that first layout and the
+  // boot landed in one task, 80–105 ms on a 4× slower CPU. A hidden tab paints no frame: there fn runs on a timer.
+  function afterPaint(fn) {
+    var go = function () { setTimeout(fn, 0); };
+    if (typeof requestAnimationFrame !== 'function' || (typeof document !== 'undefined' && document.hidden)) go();
+    else requestAnimationFrame(go);
+  }
+
   var api = {
+    group: group, afterPaint: afterPaint,
     HOME: HOME, JULIA_HOME: JULIA_HOME, MIN_ZOOM: MIN_ZOOM, MAX_ZOOM: MAX_ZOOM,
     unitsPerPx: unitsPerPx, pxToComplex: pxToComplex, complexToPx: complexToPx,
     zoomAt: zoomAt, pan: pan, normalize: normalize, homeOf: homeOf, juliaAt: juliaAt,

@@ -11,12 +11,17 @@
 //   node scripts/ladder-longtasks.mjs <base url> <out.json> table 28,29,…  [port]
 //     guess, wait for the 12-row table, panel text with the table, the longest task while it filled (4 tabs at once)
 // Each rung opens on 1/9 · 8/63's 1/4 fork (mc=1.9&mt=1.4), the slowest copy × fork. Needs Google Chrome; node ≥ 22.
+// Step 50: --cpu=N (anywhere in the arguments) runs each tab at a slow phone's CPU, Emulation.setCPUThrottlingRate rate N
+// (4 = ~4× slower main thread), set before navigation; the control task stays 120 ms of wall time (a busy loop on
+// performance.now()), so the measure stays able to see a 120 ms task at any rate.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-const [base, out, mode, mdList, portArg] = process.argv.slice(2);
-if (!base || !out || !/^(open|table|pick)$/.test(mode || '') || !mdList) { console.error('usage: ladder-longtasks.mjs <base> <out.json> open|table|pick <md,md,…> [port]'); process.exit(2); }
+const argv = process.argv.slice(2), cpuArg = argv.find((a) => /^--cpu=/.test(a)), CPU = cpuArg ? +cpuArg.slice(6) : 1;
+const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--cpu=/.test(a));
+if (!(CPU >= 1)) { console.error('--cpu=N: N ≥ 1'); process.exit(2); }
+if (!base || !out || !/^(open|table|pick)$/.test(mode || '') || !mdList) { console.error('usage: ladder-longtasks.mjs <base> <out.json> open|table|pick <md,md,…> [port] [--cpu=4]'); process.exit(2); }
 const mds = mdList.split(',').filter(Boolean).map(Number), port = +(portArg || 9333);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'om-cdp-'));
@@ -46,6 +51,7 @@ async function tab() {
     if (m.method === 'Log.entryAdded' && /error|warning/.test(m.params.entry.level)) errs.push('log ' + m.params.entry.level + ': ' + m.params.entry.text.slice(0, 300) + ' ' + (m.params.entry.url || '')); });
   await send('Runtime.enable', {}, sessionId); await send('Log.enable', {}, sessionId); await send('Page.enable', {}, sessionId);
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, sessionId);
+  if (CPU > 1) await send('Emulation.setCPUThrottlingRate', { rate: CPU }, sessionId);
   await send('Page.addScriptToEvaluateOnNewDocument', { source: OBS }, sessionId);
   const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true }, sessionId)).result.value;
   return { sessionId, targetId, ev, errs };
@@ -74,7 +80,7 @@ async function picks(md) {
   await send('Page.navigate', { url }, T.sessionId);
   while (Date.now() - t0 < 300000 && !(await T.ev(answered(md)))) await sleep(50);
   await sleep(1500);
-  const res = { md, url, clicks: [] };
+  const res = { md, url, cpu: CPU, clicks: [] };
   // Control: a 120 ms busy task on the page must show up (longtask entry or timer gap), or the measure is blind (fails loudly).
   const seen = async (t0) => Math.max(0, ...(await T.ev('window.__lt.concat(window.__loaf.map(function(x){return [x[0],x[2]>0?x[2]+50:0];}))')).filter((x) => x[0] >= t0 - 5).map((x) => x[1]));
   res.control = 0;
@@ -120,7 +126,7 @@ async function one(md) {
   await send('Page.navigate', { url }, T.sessionId);
   let ok = false;
   while (Date.now() - t0 < 300000) { if (await T.ev(answered(md))) { ok = true; break; } await sleep(50); }
-  const res = { md, url, answered: ok, tAnswerMs: Date.now() - t0 };
+  const res = { md, url, cpu: CPU, answered: ok, tAnswerMs: Date.now() - t0 };
   if (mode === 'open') {
     await sleep(Math.max(1500, 3000 - (Date.now() - t0)));
     res.longtasks = await T.ev('window.__lt');
