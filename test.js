@@ -10,6 +10,16 @@ let failed = 0, passed = 0;
 const asyncChecks = [];  // seams that settle on a timer (rung 39's worker fallback); the run ends when they have
 function ok(cond, name) { if (cond) passed++; else { failed++; console.error('FAIL ' + name); } }
 const near = (a, b, eps) => Math.abs(a - b) <= eps;
+// Step 51: the explorer's page wiring lives in /explorer.js, loaded by a <script src> on index.html. Every page-wiring
+// test reads the page as the browser runs it: index.html with explorer.js put back where its tag stands (its one-line
+// header comment left out), so each check follows the code into its own file field by field.
+const EXPLORER_TAG = '<script src="/explorer.js"></script>';
+function explorerBody() { const s = fs.readFileSync(path.join(__dirname, 'explorer.js'), 'utf8'); return s.slice(s.indexOf('\n') + 1); }
+function readPage() {
+  const raw = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), i = raw.indexOf(EXPLORER_TAG);
+  if (i < 0 || raw.indexOf(EXPLORER_TAG, i + 1) >= 0) return raw;  // the step-51 checks fail loudly on a missing or doubled tag
+  return raw.slice(0, i) + '<script>\n' + explorerBody() + '</script>' + raw.slice(i + EXPLORER_TAG.length);
+}
 
 // --- the formula ----------------------------------------------------------------
 ok(M.escape(0, 0, 500) === -1, 'c = 0 is inside the set');
@@ -4392,7 +4402,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       ok(!/reachView[^\n]*\n[^\n]*wiggleReach\(c, f\); if \(!X \|\| !\(i/.test(msrc) && /function reachView\(c, f, i\) \{\n    var H = reachHome\(c, f\)/.test(msrc) && (msrc.match(/\|\| !reachHome\((m, forkNow\(\)|copyNow\(\), m)\)\) return;/g) || []).length === 10,
         'opening rungs 20–39, and picking a copy or a fork there (rungs 20, 21, 22, 23 and 24–39: 10 handlers), reads REACH_HOME (no chain on the page\'s thread to find the view)');
       // A table row's label: pairName's lo and hi = pairing's, with no ray traced; the page's labels use it.
-      const page44 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+      const page44 = readPage();
       const allPairs = M.COPY_LIST.concat(M.TUNE_LIST || []), badN = allPairs.filter((c) => { const a = M.pairName(c), b = M.pairing(c); return !a || a.lo.join() !== b.lo.join() || a.hi.join() !== b.hi.join(); });
       ok(badN.length === 0 && M.pairName({ k: 2, n: 4 }) === null && !/M\.pairing\(/.test(page44) && (page44.match(/M\.pairName\(/g) || []).length === 22,
         'pairName = pairing\'s lo and hi for every copy (no ray traced); every table label on the page reads pairName');
@@ -4580,7 +4590,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(['rateGuess', 'startGuess', 'secondGuess', 'reachGuess', 'thirdGuess', 'pastGuess', 'wholeGuess', 'logGuess'].every((g) => { const i = msrc.indexOf('      ' + g + ': function'); return i > 0 && /chainReady\(/.test(msrc.slice(i, msrc.indexOf('\n      },', i))); }),
       'no guess on rungs 20–27 while the entry is out (nothing worked out on the click)');
     // The page: a skeleton per rung, the pending branch, the 12-row tables asked of the worker, no setTimeout chain left.
-    const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const page = readPage();
     const W45 = [['Die', 'mwd', 4, 'rates'], ['Log', 'mlg', 4, 'logs'], ['Start', 'mst', 4, 'starts'], ['Second', 'msc', 4, 'seconds'], ['Reach', 'mrc', 4, 'reaches'], ['Third', 'mth', 3, 'thirds'], ['Past', 'mpe', 3, 'pasts'], ['Whole', 'mwh', 3, 'wholes']];
     const missW = W45.filter(([nm, pre, nb, fn]) => {
       const sk = `<div class="skwait" id="m${nm}Wait" aria-busy="true" hidden><span class="skl"></span><span class="skl"></span><span class="skl half"></span><div class="rtools">${'<span class="skb"></span>'.repeat(nb)}</div></div>\n<p class="big" id="m${nm}Say"`;
@@ -4766,7 +4776,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(badG.length === 0 && badP.length === 0, `no guess on rungs 13–19 while the entry is out; their ${picks.length} picks fly from the homes (no chain on a click)` + (badG.length || badP.length ? ': ' + badG.concat(badP).join(',') : ''));
     const tl = msrc.slice(msrc.indexOf('    function turnLam(v) {'), msrc.indexOf('    function paintKey()'));
     ok(!CHAINF.test(tl) && /forkHome\(copyNow\(\), forkNow\(\)\)/.test(tl), 'rungs 18 / 19 paint through λ and ρ from NEAR_HOME: no turnStretch or wiggle on a paint');
-    const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const page = readPage();
     const W46 = [['Copy', 'mcs', 'copies', 'mcg.hidden=mcr.hidden=mcbr.hidden=true;', 'mci'], ['Tip', 'mkS', 'tips', 'mkg.hidden=mkr.hidden=mkbr.hidden=true;', 'mki'], ['Fork', 'mfks', 'forks', 'mfkg.hidden=mfkr.hidden=mfkbr.hidden=true;', 'mfki'],
       ['Arm', 'mams', 'arms', 'mamg.hidden=mamr.hidden=true;', 'mami'], ['Twin', 'mtws', 'twins', 'mtwg.hidden=mtwr.hidden=true;', 'mtwi'], ['Turn', 'mtns', 'turns', 'mtng.hidden=mtnr.hidden=true;', 'mtni'], ['Wig', 'mwgs', 'wiggles', 'mwgg.hidden=mwgzb.hidden=mwgr.hidden=true;', 'mwgi']];
     const missW = W46.filter(([nm, say, fn, hide, intro]) => {
@@ -4781,7 +4791,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   // --- Step 47: rungs 10 and 12 off the main thread (their heads at once, their traced rays from the worker) ---
   {
     const vm = require('vm'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8'), wsrc = fs.readFileSync(path.join(__dirname, 'both-worker.js'), 'utf8');
-    const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const page = readPage();
     const sameDeep = (a, b, seen = new Map(), p = '') => {
       if (typeof a === 'function') return typeof b === 'function' ? null : p + ' (function lost)';
       if (a === null || typeof a !== 'object') return Object.is(a, b) ? null : `${p}: ${a} vs ${b}`;
@@ -4913,7 +4923,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   }
   // --- Step 50: opening any rung under 50 ms on a 4× slower CPU (boots after the first paint, the page below the explorer out of the first layout) ---
   {
-    const vm = require('vm'), page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8');
+    const vm = require('vm'), page = readPage(), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8');
     const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
     // 1. M.group = Math.round(n).toLocaleString('en') to the character (no Intl at boot), edges and 20,000 random numbers.
     {
@@ -4988,9 +4998,80 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       ok(/var e=performance\.now\(\)\+120;while\(performance\.now\(\)<e\);/.test(lsrc), 'the control task is still 120 ms of wall time (a busy loop on performance.now) at any rate');
     }
   }
+  // --- Step 51: the first frame under 50 ms on a 4× slower CPU (the explorer's wiring in its own file, Dawn Analytics in <head>) ---
+  {
+    const vm = require('vm'), raw = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), esrc = fs.readFileSync(path.join(__dirname, 'explorer.js'), 'utf8');
+    const body = explorerBody(), header = esrc.slice(0, esrc.indexOf('\n'));
+    // 1. index.html loads /explorer.js once, as a classic blocking script between mandel.js and rule.js (the boots' order kept).
+    const nTag = raw.split(EXPLORER_TAG).length - 1;
+    ok(nTag === 1 && raw.indexOf('<script src="/mandel.js"></script>\n' + EXPLORER_TAG + '\n<script src="/rule.js"></script>') > 0,
+      'index.html loads /explorer.js once, a plain <script src> (no async, defer or module) right after /mandel.js and before /rule.js (' + nTag + ' tags)');
+    ok(raw.indexOf('M.mount(') < 0 && raw.indexOf('afterPaint(function(){var M=window.OpenMathMandel') < 0 && raw.length < 420000,
+      'no explorer wiring is left inline in index.html (' + raw.length + ' characters, was 638,222)');
+    ok(/^\/\*[^\n]*\*\/$/.test(header) && header.indexOf('*/') === header.length - 2 && body.startsWith('window.OpenMathMandel.afterPaint(function(){var M=window.OpenMathMandel,') && body.endsWith('});\n'),
+      'explorer.js = one header comment line, then the explorer boot (one afterPaint call) exactly as it stood inline');
+    ok(esrc.indexOf('</script') < 0 && esrc.indexOf('<!--') < 0, 'explorer.js holds nothing an inline <script> would have cut short, so the page read back inline is the page the browser runs');
+    let compiles = true; try { new vm.Script(esrc, { filename: 'explorer.js' }); new vm.Script(body); } catch (e) { compiles = e.message; }
+    ok(compiles === true, 'explorer.js compiles as a classic script, with and without its header: ' + compiles);
+    // 2. Loading explorer.js does one thing: hands its boot to afterPaint. No DOM, no timers, no globals touched while the parser waits.
+    {
+      const touched = [], trap = (name) => new Proxy({}, { get: (t, k) => { touched.push(name + '.' + String(k)); return undefined; } });
+      const asked = [], ctx = { document: trap('document'), setTimeout: () => touched.push('setTimeout'), requestAnimationFrame: () => touched.push('requestAnimationFrame') };
+      ctx.window = { OpenMathMandel: { afterPaint: (fn) => asked.push(fn) } };
+      let err = null; try { vm.runInNewContext(esrc, ctx); } catch (e) { err = e.message; }
+      ok(err === null && asked.length === 1 && typeof asked[0] === 'function' && touched.length === 0, 'loading explorer.js only queues its boot with afterPaint (one call, nothing touched): ' + JSON.stringify({ err, asked: asked.length, touched }));
+    }
+    // 3. Page wiring across the new seam, field by field: every element explorer.js reaches for is on index.html.
+    {
+      const ids = new Set([...esrc.matchAll(/\$\('([A-Za-z0-9_-]+)'\)/g)].map((m) => m[1]).concat([...esrc.matchAll(/getElementById\('([A-Za-z0-9_-]+)'\)/g)].map((m) => m[1])));
+      const sel = new Set([...esrc.matchAll(/querySelectorAll\('#([A-Za-z0-9_-]+)/g)].map((m) => m[1]));
+      const miss = [...ids, ...sel].filter((i) => (raw.split(`id="${i}"`).length - 1) !== 1);
+      ok(ids.size > 300 && sel.size > 50 && miss.length === 0, `every id explorer.js reads (${ids.size} by id, ${sel.size} in selectors) is on index.html exactly once` + (miss.length ? ': ' + miss.slice(0, 10) : ''));
+    }
+    // 4. Dawn Analytics at the end of <head>: DA.init's window.innerWidth read forces a layout of what is parsed so far, and
+    //    here that is no body (at the end of <body> it was the whole page's first layout, inside the parser's task).
+    {
+      const mark = '<!-- Dawn Analytics (PostHog, anonymous, opt-out in footer/settings) -->', iA = raw.indexOf(mark), iHead = raw.indexOf('</head><body>'), iBody = iHead + 7;
+      const blk = /<script>\n(\/\* Dawn Game Analytics — shared fleet module[^]*?)<\/script>/.exec(raw.slice(iA)), vp = raw.indexOf('<meta name="viewport"');
+      ok(iA > 0 && raw.indexOf(mark, iA + 1) < 0 && vp < iA && iA < iHead && iHead < iBody && blk && iA + blk.index + blk[0].length < iHead && raw.slice(iBody).indexOf('Dawn Game Analytics') < 0 && raw.slice(iA + blk.index + blk[0].length, iHead).trim().length === 0,
+        'Dawn Analytics (module + the page\'s call site) is the last thing in <head>, after the viewport meta, and nowhere in <body>');
+      const src = blk ? blk[1] : '', mod = src.slice(0, src.indexOf('\n})();') + 6);
+      ok(require('crypto').createHash('md5').update(mod).digest('hex') === 'c0c2b2e5f584631c3879eff2564a98f0', 'the shared module block is byte-for-byte the one the page carried before it moved (md5 c0c2b2e5…, $lib_version 1.3.0)');
+      // Run it as the browser would at that point: DA is up, the session and the pageview are queued, errors are listened for.
+      const ls = {}, on = [], intervals = [], w = { innerWidth: 390, localStorage: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } }, addEventListener: (t) => on.push('window.' + t), crypto: { randomUUID: () => '00000000-0000-4000-8000-000000000000' } };
+      const ctx = Object.assign(w, { crypto: w.crypto, navigator: {}, location: { pathname: '/', href: 'https://openmath.dawnstudio.app/', host: 'openmath.dawnstudio.app' }, setInterval: (f, ms) => intervals.push(ms), clearInterval() {}, Date, Math, JSON, URL, document: { documentElement: { lang: 'en' }, addEventListener: (t) => on.push('document.' + t), visibilityState: 'visible' } }); ctx.window = ctx;
+      let err = null; try { vm.runInNewContext(src, ctx); } catch (e) { err = e.message; }
+      const st = ctx.DA && ctx.DA._state, evs = st ? st.queue.map((q) => q.event) : [], pv = st && st.queue.find((q) => q.event === 'pageview');
+      ok(err === null && st && st.inited && st.enabled && st.game === 'openmath' && evs.join() === 'session_start,pageview' && pv.properties.platform === 'mobile' && pv.properties.page === '/' && pv.properties.$ip === '0.0.0.0' && intervals.join() === '5000' &&
+        ['window.error', 'window.unhandledrejection', 'window.pagehide', 'document.visibilitychange', 'document.click'].every((t) => on.includes(t)),
+        'run from <head>, Dawn Analytics starts at once: session_start and pageview queued (platform from innerWidth), errors, pagehide and clicks listened for: ' + JSON.stringify({ err, evs, on }));
+    }
+    // 5. The 繁中 label's gate (boot-lang): set in <head> before any style, lifted in a timer queued by the first frame
+    //    (so its CJK face loads in a task of its own, after the first paint); a hidden tab or no rAF: a timer; 4 s at most.
+    {
+      const head = raw.slice(0, raw.indexOf('</head><body>')), g = /<script>(\/\*[^*]*Step 51: the 繁中 button[^]*?\*\/\(function\(\)\{[^<]*)<\/script>/.exec(head);
+      ok(!!g && head.indexOf(g[0]) < head.indexOf('<style>') && head.indexOf("classList.add('boot','boot-rule')") < head.indexOf(g[0]), 'the boot-lang gate is set in <head>, after the step-50 gate, before any style');
+      const run = (hidden, withRaf) => {
+        const cls = new Set(), timers = [], frames = [], log = [];
+        const ctx = { document: { hidden, documentElement: { classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), contains: (c) => cls.has(c) } } }, setTimeout: (f, ms) => timers.push([f, ms]) };
+        if (withRaf) ctx.requestAnimationFrame = (f) => frames.push(f);
+        vm.runInNewContext(g ? g[1] : '', ctx);
+        log.push([...cls].join() + '|f' + frames.length + '|t' + timers.map((t) => t[1]).join(','));
+        frames.splice(0).forEach((f) => f()); log.push([...cls].join() + '|t' + timers.map((t) => t[1]).join(','));
+        timers.filter((t) => t[1] === 0).forEach((t) => t[0]()); log.push([...cls].join() || 'none');
+        return log.join(' ; ');
+      };
+      const fb = (() => { const cls = new Set(), timers = []; vm.runInNewContext(g ? g[1] : '', { document: { hidden: false, documentElement: { classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c) } } }, setTimeout: (f, ms) => timers.push([f, ms]), requestAnimationFrame() {} }); timers.forEach((t) => t[1] === 4000 && t[0]()); return cls.size; })();
+      const v = run(false, true), h = run(true, true), n = run(false, false);
+      ok(v === 'boot-lang|f1|t4000 ; boot-lang|t4000,0 ; none' && h === 'boot-lang|f0|t0,4000 ; boot-lang|t0,4000 ; none' && n === 'boot-lang|f0|t0,4000 ; boot-lang|t0,4000 ; none' && fb === 0,
+        'boot-lang is lifted in a timer the first frame queues (not inside the frame); a hidden tab or no rAF lifts it by timer; 4 s fallback: ' + JSON.stringify([v, h, n, fb]));
+      ok(/\n\.boot-lang button\.lang\{content-visibility:hidden;contain-intrinsic-size:auto 28\.5625px auto 20px\}\n/.test(raw) && /<button class="lang" id="langBtn" type="button">繁中<\/button>/.test(raw),
+        'CSS: while gated the 繁中 label skips layout, the button held at its laid-out content box (28.5625 × 20 px, so no shift when it lifts); the button and its label unchanged');
+    }
+  }
   // --- Step 49: every pick on rungs 13–39 measured (scripts/ladder-longtasks.mjs pick): no group left unclicked, a blind measure fails ---
   {
-    const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8'), page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8'), page = readPage();
     // The PICKS table is plain data: run just that block (no Chrome) and read it back.
     const blk = lsrc.slice(lsrc.indexOf('const PICKS = {'), lsrc.indexOf('const results = {};'));
     const P = require('vm').runInNewContext(blk + '; PICKS', {});
@@ -5021,7 +5102,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   // --- Step 48: rungs 8, 9 and 11 under 50 ms (jbHead / rayHead / landHead at once; counts and traced rays from the worker) ---
   {
     const vm = require('vm'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8'), wsrc = fs.readFileSync(path.join(__dirname, 'both-worker.js'), 'utf8');
-    const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const page = readPage();
     const sameDeep = (a, b, seen = new Map(), p = '') => {
       if (typeof a === 'function') return typeof b === 'function' ? null : p + ' (function lost)';
       if (a === null || typeof a !== 'object') return Object.is(a, b) ? null : `${p}: ${a} vs ${b}`;
@@ -5174,7 +5255,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
 
 // --- page wiring + public STATUS truth ----------------------------------------------
 {
-  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const html = readPage();
   ok(/<canvas id="mandel"[^>]*tabindex="0"/.test(html), 'page has the keyboard-focusable explorer canvas');
   ok(/<script src="\/mandel\.js"><\/script>/.test(html), 'page loads /mandel.js');
   ok(html.indexOf('src="/mandel.js"') < html.indexOf('M.mount('), 'mandel.js loads before it is mounted');
@@ -5702,9 +5783,12 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(st && /Also new: every pick on rungs 13–39 under 50 ms too \(step 49\)/.test(st[1]) && /\(444 clicks\)/.test(st[1]) && /held 55–77 ms on opening rungs 16, 17 and 32–38/.test(st[1]) && /font fallback alone took 44–52 ms/.test(st[1]) && /on any pick on rungs 8–39 and on opening any of rungs 1–39 none is over 50 ms/.test(st[1]) && !/Next: the same on a slow phone's CPU/.test(st[1]) &&
       /仲有新嘅：第 13–39 級每次揀都壓到 50 毫秒以下（第 49 步）/.test(st[2]) && /55–77 毫秒/.test(st[2]) && /44–52 毫秒/.test(st[2]) && !/下一步：喺慢手機嘅 CPU/.test(st[2]),
       'STATUS (EN + 繁中) names step 49 (every pick on rungs 13–39 under 50 ms) shipped with its measure, and no longer step 50 as next');
-    ok(st && /Also new: opening any rung under 50 ms on a slow phone's CPU too \(step 50\)/.test(st[1]) && /held the page's thread 81–141 ms/.test(st[1]) && /\(497 clicks\)/.test(st[1]) && /no task is over 50 ms/.test(st[1]) && /51–57 ms/.test(st[1]) && /Next: that first frame under 50 ms too/.test(st[1]) &&
-      /仲有新嘅：喺慢手機嘅 CPU 下打開任何一級都壓到 50 毫秒以下（第 50 步）/.test(st[2]) && /81–141 毫秒/.test(st[2]) && /（497 下）/.test(st[2]) && /51–57 毫秒/.test(st[2]) && /下一步：第一幀都壓到 50 毫秒以下/.test(st[2]) && (st[1].match(/Next:/g) || []).length === 1 && (st[2].match(/下一步：/g) || []).length === 1,
-      'STATUS (EN + 繁中) names step 50 (opening any rung under 50 ms on a 4× slower CPU) shipped with its measure and what is left, and step 51 (the first frame) as the one next step');
+    ok(st && /Also new: opening any rung under 50 ms on a slow phone's CPU too \(step 50\)/.test(st[1]) && /held the page's thread 81–141 ms/.test(st[1]) && /\(497 clicks\)/.test(st[1]) && /no task is over 50 ms/.test(st[1]) &&
+      /仲有新嘅：喺慢手機嘅 CPU 下打開任何一級都壓到 50 毫秒以下（第 50 步）/.test(st[2]) && /81–141 毫秒/.test(st[2]) && /（497 下）/.test(st[2]) && (st[1].match(/Next:/g) || []).length === 1 && (st[2].match(/下一步：/g) || []).length === 1,
+      'STATUS (EN + 繁中) names step 50 (opening any rung under 50 ms on a 4× slower CPU) shipped with its measure, and one next step');
+    ok(st && /Also new: a lighter first frame \(step 51\)/.test(st[1]) && /its own file \(explorer\.js\)/.test(st[1]) && /Dawn Analytics starts in the page's head/.test(st[1]) && /under 50 ms on 18 of 39 \(before: 4 of 39\) and 51–67 ms on the rest \(before: 52–97\)/.test(st[1]) && /\(497 clicks\) none over 50 ms/.test(st[1]) && /at full speed none over 50 ms on any opening/.test(st[1]) && /by up to 17 ms/.test(st[1]) && /Next: a first screen that lays out less, then that last 17 ms\./.test(st[1]) &&
+      /仲有新嘅：第一幀輕咗（第 51 步）/.test(st[2]) && /（explorer\.js）/.test(st[2]) && /有 18 級少過 50 毫秒（之前 4 級），其餘 51–67 毫秒（之前 52–97）/.test(st[2]) && /（497 下）冇一件超過 50 毫秒/.test(st[2]) && /多咗最多 17 毫秒/.test(st[2]) && /下一步：第一個畫面排少啲嘢，再壓走最後嗰 17 毫秒。/.test(st[2]) && !/Next: that first frame under 50 ms too/.test(st[1]) && !/下一步：第一幀都壓到 50 毫秒以下/.test(st[2]),
+      'STATUS (EN + 繁中) names step 51 (the lighter first frame) shipped with its side-by-side measure, the number and the reason where it is out of reach, and step 52 as the one next step');
     ok(/<script src="\/mandel\.js"><\/script>/.test(html) && fs.existsSync(path.join(__dirname, 'both-worker.js')), 'the worker file ships beside the page (served at /both-worker.js, which mandel.js asks for)');
   }
   // Rung 32: a finer solved ray.
@@ -5961,7 +6045,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/The ε side whole \(rung 36\)/.test(readme) && /land on the measured at the copy's edge \(−7\.04\/−7\.04, −7\.54\/−7\.54, −6\.31\/−6\.32, −4\.97\/−4\.97%\)/.test(readme) && /reaches 0\.70, 0\.79, 0\.60, holds against 0\.70, 0\.79, 0\.60, holds \(each within 0\.001\)/.test(readme) && /every circle of all 12 within 0\.094 points/.test(readme) && !/Next: the ε side whole/.test(readme) && /- Rung 36:/.test(readme), 'README status names rung 36 shipped');
   ok(/The ruler checked \(rung 37\)/.test(readme) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(readme) && /up to 0\.031 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01×\)/.test(readme) && /The last 0\.09 points were the ruler/.test(readme) && !/Next: the ruler's limit/.test(readme) && !/Next: the ruler checked/.test(readme) && /- Rung 37:/.test(readme), 'README status names rung 37 shipped, step 42 no longer next');
   ok(/The ruler's limit \(rung 38\)/.test(readme) && /107 of 108 verdicts stand on every ruler/.test(readme) && /rung 36 on 1\/5 · 4\/15's 1\/2 fork \(worst circle 0\.094 → 0\.035 points/.test(readme) && /103 of 156 circles monotone: no single 1\/S²/.test(readme) && !/Next: both rulers' limit/.test(readme) && /- Rung 38:/.test(readme), 'README status names rung 38 shipped and step 43 (both rulers\' limit) next');
-  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && !/Next: the rest of the chain in the worker/.test(readme) && /Also new: the rest of the chain in the worker \(step 45\)/.test(readme) && !/Next: rungs 13–19 in the worker too/.test(readme) && /Also new: rungs 13–19 in the worker too \(step 46\)/.test(readme) && !/Next: rungs 10 and 12 off the main thread too/.test(readme) && /Also new: rungs 10 and 12 off the main thread too \(step 47\)/.test(readme) && !/Next: rungs 8, 9 and 11 under 50 ms too/.test(readme) && /Also new: rungs 8, 9 and 11 under 50 ms too \(step 48\)/.test(readme) && !/Next: every pick on rungs 13–39 under 50 ms too/.test(readme) && /Also new: every pick on rungs 13–39 under 50 ms too \(step 49\)/.test(readme) && !/Next: the same on a slow phone's CPU/.test(readme) && /Also new: opening any rung under 50 ms on a slow phone's CPU too \(step 50\)/.test(readme) && /Next: that first frame under 50 ms too/.test(readme) && /- Step 50 \(opening any rung under 50 ms on a 4× slower CPU\)/.test(readme) && /- Step 49 \(every pick on rungs 13–39 under 50 ms\)/.test(readme) && /- Step 48 \(rungs 8, 9 and 11 under 50 ms\)/.test(readme) && /- Step 47 \(rungs 10 and 12 off the main thread\)/.test(readme) && /- Step 46 \(rungs 13–19 in the worker\)/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /- Step 45 \(the rest of the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js` — the ladder's Web Worker \(one for rungs 8–12 and 13–39\)/.test(readme), 'README status names rung 39, steps 44–50 (opening any rung under 50 ms on a 4× slower CPU) shipped, step 51 (the first frame) next');
+  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && !/Next: the rest of the chain in the worker/.test(readme) && /Also new: the rest of the chain in the worker \(step 45\)/.test(readme) && !/Next: rungs 13–19 in the worker too/.test(readme) && /Also new: rungs 13–19 in the worker too \(step 46\)/.test(readme) && !/Next: rungs 10 and 12 off the main thread too/.test(readme) && /Also new: rungs 10 and 12 off the main thread too \(step 47\)/.test(readme) && !/Next: rungs 8, 9 and 11 under 50 ms too/.test(readme) && /Also new: rungs 8, 9 and 11 under 50 ms too \(step 48\)/.test(readme) && !/Next: every pick on rungs 13–39 under 50 ms too/.test(readme) && /Also new: every pick on rungs 13–39 under 50 ms too \(step 49\)/.test(readme) && !/Next: the same on a slow phone's CPU/.test(readme) && /Also new: opening any rung under 50 ms on a slow phone's CPU too \(step 50\)/.test(readme) && !/Next: that first frame under 50 ms too/.test(readme) && /Also new: a lighter first frame \(step 51\)/.test(readme) && /Next: a first screen that lays out less, then that last 17 ms\./.test(readme) && /- Step 51 \(the first frame under 50 ms on a 4× slower CPU\)/.test(readme) && /- `explorer\.js` — /.test(readme) && /- Step 50 \(opening any rung under 50 ms on a 4× slower CPU\)/.test(readme) && /- Step 49 \(every pick on rungs 13–39 under 50 ms\)/.test(readme) && /- Step 48 \(rungs 8, 9 and 11 under 50 ms\)/.test(readme) && /- Step 47 \(rungs 10 and 12 off the main thread\)/.test(readme) && /- Step 46 \(rungs 13–19 in the worker\)/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /- Step 45 \(the rest of the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js` — the ladder's Web Worker \(one for rungs 8–12 and 13–39\)/.test(readme), 'README status names rung 39, steps 44–51 (the lighter first frame) shipped, step 52 (a first screen that lays out less) next; explorer.js listed');
   ok(/The whole equation \(rung 27\)/.test(readme) && /0\.1–2\.4%/.test(readme) && /2\.5–3\.4%/.test(readme) && /0\.73–0\.91/.test(readme) && !/Next: a finer ruler/.test(readme) && !/Next: the whole equation/.test(readme) && /- Rung 27:/.test(readme), 'README status names rung 27 shipped and step 32 next');
   // Every element handle in the explorer's script is declared once (a second `mks=` once sent rung 5's words into rung 14's panel).
   const decl = (html.match(/var mdB=\$\('mdBtn'\)[^;]*;/) || [''])[0], names = [...decl.matchAll(/[,\s](\w+)=(?:\$\(|document\.)/g)].map((x) => x[1]);
