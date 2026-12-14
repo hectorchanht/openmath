@@ -1,5 +1,5 @@
 /* OpenMath — the Mandelbrot / Julia explorer's page wiring (its buttons, panels and ladder rungs 1–39 on index.html). Step 51: moved out of index.html into its own file so Chrome streams and compiles its 340 KB off the main thread; it loads as a classic blocking script right after /mandel.js and before /rule.js, so the order of the boots is unchanged. */
-window.OpenMathMandel.afterPaint(function(){var M=window.OpenMathMandel,$=function(i){return document.getElementById(i)},zn=$('zoomNum'),co=$('coord'),lim=$('limit'),jb=$('juliaBtn'),jl=$('juliaLbl'),aim=$('aim'),note=$('juliaNote'),cv=$('mandel');
+window.OpenMathMandel.afterPaint((function(){var M=window.OpenMathMandel,$=function(i){return document.getElementById(i)},zn=$('zoomNum'),co=$('coord'),lim=$('limit'),jb=$('juliaBtn'),jl=$('juliaLbl'),aim=$('aim'),note=$('juliaNote'),cv=$('mandel');
 function fmt(z){return z<1e4?(z<10?z.toFixed(z<1?2:1).replace(/\.0$/,''):M.group(z)):z.toExponential(1).replace('e+','e')}
 function cplx(a,b,d){return a.toFixed(d)+(b<0?' − ':' + ')+Math.abs(b).toFixed(d)+'i'}
 var JL={en:['Julia here','Mandelbrot'],zh:['呢點嘅 Julia','返 Mandelbrot']};
@@ -1685,4 +1685,4 @@ mnb.addEventListener('click',function(){ex.setNight(mnb.getAttribute('aria-press
 function more(){var L=ex.ladder();if(L.k>=L.maxK)ex.restart();else ex.hop(1);}
 mhm.addEventListener('click',more);msm.addEventListener('click',more);mhl.addEventListener('click',function(){ex.hop(-1);});msl.addEventListener('click',function(){ex.hop(-1);});mha.addEventListener('click',function(){ex.hop(Infinity);});
 $('langBtn').addEventListener('click',function(){setTimeout(function(){mLadder(lastL);},0);});
-var rzT=0;window.addEventListener('resize',function(){clearTimeout(rzT);rzT=setTimeout(function(){if(lastL.md===3)mLadder(lastL);},150);});});
+var rzT=0;window.addEventListener('resize',function(){clearTimeout(rzT);rzT=setTimeout(function(){if(lastL.md===3)mLadder(lastL);},150);});}));

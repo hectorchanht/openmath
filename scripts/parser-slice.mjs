@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+// Step 53's diagnostic: what is inside the page's first frame on a 4× slower CPU? Headless Chrome (CDP), 390 px, a fresh
+// browser per run, a trace from navigation to 3 s after it; prints every main-thread task up to the first paint + 1 frame,
+// each with its parser chunk (ParseHTML start/end line), scripts, style, layout, paint, and with --profile the top
+// self-time JS / native frames from V8's sampling profiler inside each task over 8 ms.
+//   node scripts/parser-slice.mjs <url> [--cpu=4] [--profile] [--port=9341] [--json=out.json]
+// Numbers: use the run WITHOUT --profile (the sampler inflates layout); --profile is diagnostic only. Needs Google Chrome; node ≥ 22.
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+const argv = process.argv.slice(2), opt = (k, d) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
+const url = argv.find((a) => !a.startsWith('--')), CPU = +opt('cpu', 4), PROFILE = argv.includes('--profile'), port = +opt('port', 9341), jsonOut = opt('json', '');
+if (!url) { console.error('usage: parser-slice.mjs <url> [--cpu=4] [--profile] [--port=N] [--json=out.json]'); process.exit(2); }
+const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'om-trace-'));
+const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let ver;
+for (let i = 0; i < 100 && !ver; i++) { try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); } catch { await sleep(100); } }
+const ws = new WebSocket(ver.webSocketDebuggerUrl);
+await new Promise((r) => ws.addEventListener('open', r));
+let id = 0; const pend = new Map(), handlers = [];
+ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.id && pend.has(m.id)) { const p = pend.get(m.id); pend.delete(m.id); m.error ? p.rej(new Error(JSON.stringify(m.error))) : p.res(m.result); } else handlers.forEach((h) => h(m)); });
+const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const i = ++id; pend.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
+try {
+  const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
+  await send('Page.enable', {}, sessionId);
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, sessionId);
+  if (CPU > 1) await send('Emulation.setCPUThrottlingRate', { rate: CPU }, sessionId);
+  const events = []; let done;
+  const finished = new Promise((r) => { done = r; });
+  handlers.push((m) => { if (m.method === 'Tracing.dataCollected') events.push(...m.params.value); if (m.method === 'Tracing.tracingComplete') done(); });
+  const cats = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing', 'loading']
+    .concat(PROFILE ? ['disabled-by-default-v8.cpu_profiler', 'v8.execute'] : []);
+  await send('Tracing.start', { traceConfig: { includedCategories: cats, recordMode: 'recordAsMuchAsPossible' }, transferMode: 'ReportEvents' });
+  await send('Page.navigate', { url }, sessionId);
+  await sleep(3000);
+  await send('Tracing.end');
+  await finished;
+  await send('Target.closeTarget', { targetId });
+  // The renderer main thread: the thread that ran ParseHTML.
+  const ph = events.find((e) => e.name === 'ParseHTML');
+  if (!ph) throw new Error('no ParseHTML in the trace');
+  const main = events.filter((e) => e.pid === ph.pid && e.tid === ph.tid);
+  const nav = events.find((e) => e.name === 'navigationStart' && e.pid === ph.pid) || main.find((e) => e.name === 'ResourceSendRequest') || ph;
+  const t0 = nav.ts, ms = (t) => +((t - t0) / 1000).toFixed(1);
+  const fp = events.find((e) => e.name === 'firstPaint' || e.name === 'firstContentfulPaint');
+  const tasks = main.filter((e) => e.name === 'RunTask' && e.ph === 'X' && e.dur > 500 && e.ts >= ph.ts - 20000).sort((a, b) => a.ts - b.ts);
+  const within = (t, names) => main.filter((e) => e.ph === 'X' && e.ts >= t.ts && e.ts + (e.dur || 0) <= t.ts + t.dur && names.includes(e.name));
+  const sum = (L) => +(L.reduce((a, e) => a + (e.dur || 0), 0) / 1000).toFixed(1);
+  // Profile samples (ProfileChunk): node id → callFrame, samples with time deltas.
+  const nodes = new Map(), parents = new Map(), samples = [];
+  // The page's own profile: of the renderer's profiles (workers have theirs), the one whose frames name the page's host.
+  const host = new URL(url).host, profs = events.filter((e) => e.name === 'Profile' && e.pid === ph.pid);
+  const score = (p) => events.filter((e) => e.name === 'ProfileChunk' && e.id === p.id).reduce((a, e) => a + (e.args?.data?.cpuProfile?.nodes || []).filter((n) => (n.callFrame.url || '').includes(host) && !/worker/.test(n.callFrame.url)).length, 0);
+  const prof = profs.map((p) => [score(p), p]).sort((a, b) => b[0] - a[0])[0]?.[1];
+  for (const e of events.filter((e) => e.name === 'ProfileChunk' && prof && e.id === prof.id)) {
+    const c = e.args?.data?.cpuProfile; if (!c) continue;
+    for (const n of c.nodes || []) { nodes.set(n.id, n.callFrame); if (n.parent) parents.set(n.id, n.parent); }
+    let t = e.args.data.lastTs ?? null;
+    // timeDeltas are relative to the previous sample in the same profile; Profile's startTime anchors the first chunk.
+    const deltas = e.args.data.timeDeltas || [];
+    samples.push({ ids: c.samples || [], deltas, chunkTs: e.ts });
+  }
+  const flat = []; if (prof) { let t = prof.args.data.startTime; for (const s of samples) for (let i = 0; i < s.ids.length; i++) { t += s.deltas[i]; flat.push([t, s.ids[i]]); } }
+  const end = fp ? fp.ts + +opt("after", 120) * 1000 : t0 + 2000000;
+  const rows = [];
+  for (const t of tasks.filter((t) => t.ts < end)) {
+    const parse = within(t, ['ParseHTML']).map((e) => `${e.args?.beginData?.startLine ?? '?'}–${e.args?.endData?.endLine ?? '?'}`);
+    const r = { at: ms(t.ts), dur: +(t.dur / 1000).toFixed(1), parse: parse.join(','), parseMs: sum(within(t, ['ParseHTML'])),
+      script: sum(within(t, ['EvaluateScript', 'v8.compile', 'v8.produceCache', 'FunctionCall', 'TimerFire', 'EventDispatch'])),
+      style: sum(within(t, ['UpdateLayoutTree', 'RecalculateStyles'])), layout: sum(within(t, ['Layout'])),
+      paint: sum(within(t, ['PrePaint', 'Paint', 'Layerize', 'UpdateLayer', 'CompositeLayers', 'Commit'])),
+      what: within(t, ['EvaluateScript', 'FunctionCall', 'v8.produceCache', 'v8.compile', 'FireAnimationFrame']).filter((e) => e.dur > 1000).map((e) => `${e.name}${e.args?.data?.url ? ':' + e.args.data.url.split('/').pop().split('?')[0] : ''}${e.args?.data?.functionName ? ' ' + e.args.data.functionName : ''}${e.args?.data?.columnNumber != null ? '@' + e.args.data.lineNumber + ':' + e.args.data.columnNumber : ''} ${(e.dur / 1000).toFixed(1)}`).join(' | ') };
+    if (PROFILE && t.dur > 8000) {
+      const self = new Map();
+      for (const [ts, nid] of flat) if (ts >= t.ts && ts <= t.ts + t.dur) { const f = nodes.get(nid); const k = f ? `${f.functionName || '(anon)'} ${(f.url || '').split('/').pop()}:${f.lineNumber}` : '?'; self.set(k, (self.get(k) || 0) + 1); }
+      r.top = [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => `${n} ${k}`);
+      // Inclusive samples per frame (each function counted once per sample however deep it recurs).
+      const incl = new Map();
+      for (const [ts, nid] of flat) if (ts >= t.ts && ts <= t.ts + t.dur) { const seen = new Set(); for (let n = nid; n; n = parents.get(n)) { const f = nodes.get(n); if (!f || !f.url) continue; const k = `${f.functionName || '(anon)'} ${f.url.split('/').pop().split('?')[0]}:${f.lineNumber}`; if (!seen.has(k)) { seen.add(k); incl.set(k, (incl.get(k) || 0) + 1); } } }
+      r.incl = [...incl.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, n]) => `${n} ${k}`);
+    }
+    rows.push(r);
+  }
+  const loafLike = rows.filter((r) => r.dur > 1);
+  console.log(`firstPaint at ${fp ? ms(fp.ts) : '?'} ms (cpu ${CPU}×${PROFILE ? ', profiled' : ''})`);
+  for (const r of loafLike) console.log(JSON.stringify(r));
+  if (jsonOut) fs.writeFileSync(jsonOut, JSON.stringify({ url, cpu: CPU, firstPaint: fp ? ms(fp.ts) : null, rows }, null, 1));
+} finally { ws.close(); chrome.kill(); await sleep(300); fs.rmSync(udd, { recursive: true, force: true }); }

@@ -5321,7 +5321,7 @@
     }
     function ladderChanged() { drawOver(); onLadder(md ? ladderState() : { md: 0 }); }
 
-    function size() {
+    function size(boot) {
       var r = canvas.getBoundingClientRect();
       W = Math.max(1, r.width); H = Math.max(1, r.height);
       dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -5329,7 +5329,7 @@
       if (over) { over.width = canvas.width; over.height = canvas.height; }
       shotView = null;
       render();
-      drawOver();
+      if (boot !== true) drawOver();  // step 53: at boot the ladder's first panel task draws it (ladderChanged); a resize event is not true
     }
 
     // Instant feedback: redraw the last picture moved/scaled to the current view.
@@ -5518,9 +5518,12 @@
       if (was !== paintKey()) render();  // leaving rung 3 / 4 brings the plain colours back
     }
 
-    size();
+    size(true);
     onView(view);
-    ladderChanged();
+    // Step 53: the ladder's first panel (drawOver + onLadder: the rung's text, its canvas, a forced layout on rung 3)
+    // was ~10–15 ms of the explorer's boot task, 30–67 ms on a 4× slower CPU, and that task plus the frame after it
+    // ran over 50 ms. It now runs in a task of its own, right after the boot; nothing in between reads the panel.
+    setTimeout(ladderChanged, 0);
     return {
       setLadder: setLadder,
       // Rung 3: Colour by hops on / off; redraws the picture (inside stays night either way).
