@@ -3,15 +3,17 @@
 // browser per run, a trace from navigation to 3 s after it; prints every main-thread task up to the first paint + 1 frame,
 // each with its parser chunk (ParseHTML start/end line), scripts, style, layout, paint, and with --profile the top
 // self-time JS / native frames from V8's sampling profiler inside each task over 8 ms.
-//   node scripts/parser-slice.mjs <url> [--cpu=4] [--profile] [--port=9341] [--json=out.json]
+//   node scripts/parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--after=ms] [--port=9341] [--json=out.json]
+// Step 55: --layouts adds every Layout over 1 ms (dirty / total objects, root), the largest after the first screen's and
+// after the first paint; --fonts adds the font / shaping work inside every Layout over 5 ms (fallback fonts' first use).
 // Numbers: use the run WITHOUT --profile (the sampler inflates layout); --profile is diagnostic only. Needs Google Chrome; node ≥ 22.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 const argv = process.argv.slice(2), opt = (k, d) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
-const url = argv.find((a) => !a.startsWith('--')), CPU = +opt('cpu', 4), PROFILE = argv.includes('--profile'), port = +opt('port', 9341), jsonOut = opt('json', '');
-if (!url) { console.error('usage: parser-slice.mjs <url> [--cpu=4] [--profile] [--port=N] [--json=out.json]'); process.exit(2); }
+const url = argv.find((a) => !a.startsWith('--')), CPU = +opt('cpu', 4), PROFILE = argv.includes('--profile'), FONTS = argv.includes('--fonts'), port = +opt('port', 9341), jsonOut = opt('json', '');
+if (!url) { console.error('usage: parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--after=ms] [--port=N] [--json=out.json]'); process.exit(2); }
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'om-trace-'));
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
@@ -33,7 +35,7 @@ try {
   const finished = new Promise((r) => { done = r; });
   handlers.push((m) => { if (m.method === 'Tracing.dataCollected') events.push(...m.params.value); if (m.method === 'Tracing.tracingComplete') done(); });
   const cats = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing', 'loading']
-    .concat(PROFILE ? ['disabled-by-default-v8.cpu_profiler', 'v8.execute'] : []);
+    .concat(PROFILE ? ['disabled-by-default-v8.cpu_profiler', 'v8.execute'] : []).concat(FONTS ? ['fonts', 'blink'] : []);
   await send('Tracing.start', { traceConfig: { includedCategories: cats, recordMode: 'recordAsMuchAsPossible' }, transferMode: 'ReportEvents' });
   await send('Page.navigate', { url }, sessionId);
   await sleep(3000);
@@ -46,7 +48,8 @@ try {
   const main = events.filter((e) => e.pid === ph.pid && e.tid === ph.tid);
   const nav = events.find((e) => e.name === 'navigationStart' && e.pid === ph.pid) || main.find((e) => e.name === 'ResourceSendRequest') || ph;
   const t0 = nav.ts, ms = (t) => +((t - t0) / 1000).toFixed(1);
-  const fp = events.find((e) => e.name === 'firstPaint' || e.name === 'firstContentfulPaint');
+  // Step 55: the page's own first paint (after its parser started), not the empty document's before it.
+  const fp = events.filter((e) => (e.name === 'firstPaint' || e.name === 'firstContentfulPaint') && e.ts > ph.ts).sort((a, b) => a.ts - b.ts)[0];
   const tasks = main.filter((e) => e.name === 'RunTask' && e.ph === 'X' && e.dur > 500 && e.ts >= ph.ts - 20000).sort((a, b) => a.ts - b.ts);
   const within = (t, names) => main.filter((e) => e.ph === 'X' && e.ts >= t.ts && e.ts + (e.dur || 0) <= t.ts + t.dur && names.includes(e.name));
   const sum = (L) => +(L.reduce((a, e) => a + (e.dur || 0), 0) / 1000).toFixed(1);
@@ -84,6 +87,26 @@ try {
       r.incl = [...incl.entries()].sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, n]) => `${n} ${k}`);
     }
     rows.push(r);
+  }
+  // Step 55: --layouts lists every Layout over 1 ms after the parser starts: dirty / total objects and the root's box (x, y, w, h in CSS px).
+  if (argv.includes('--layouts')) for (const e of main.filter((e) => e.name === 'Layout' && e.ph === 'X' && e.dur > 1000 && e.ts < end && e.ts > ph.ts)) {
+    const b = e.args?.beginData || {}, lr = (e.args?.endData?.layoutRoots || [])[0], q = lr?.quads?.[0] || [];
+    console.log(`layout at ${ms(e.ts)} ${(e.dur / 1000).toFixed(1)} ms, dirty ${b.dirtyObjects}/${b.totalObjects}${b.partialLayout ? ' partial' : ''}, root ${q.length ? `${q[0]},${q[1]} ${q[2] - q[0]}×${q[5] - q[1]}` : '?'}${lr ? ' ' + lr.nodeName : ''}`);
+  }
+  if (argv.includes('--layouts')) {
+    // The page's own layouts after its first one (the first screen's; the empty document's 0 × 0 layout not counted): the largest, and the objects in it.
+    const fr = ph.args?.beginData?.frame, pl = main.filter((e) => e.name === 'Layout' && e.ph === 'X' && e.args?.beginData?.frame === fr && e.ts < end && (e.args?.endData?.layoutRoots?.[0]?.quads?.[0]?.[2] || 0) > 0).sort((a, b) => a.ts - b.ts);
+    const post = pl.slice(1).sort((a, b) => b.dur - a.dur)[0];
+    const pp = fp ? pl.filter((e) => e.ts > fp.ts).sort((a, b) => b.dur - a.dur)[0] : null;
+    console.log(`largest layout after the first paint: ${pp ? (pp.dur / 1000).toFixed(1) + ' ms at ' + ms(pp.ts) + ', dirty ' + pp.args?.beginData?.dirtyObjects + '/' + pp.args?.beginData?.totalObjects : 'none'}`);
+    console.log(`largest layout after the first: ${post ? (post.dur / 1000).toFixed(1) + ' ms at ' + ms(post.ts) + ', dirty ' + post.args?.beginData?.dirtyObjects + '/' + post.args?.beginData?.totalObjects : 'none'}`);
+  }
+  // Step 55: --fonts, inside every Layout over 5 ms: the font and shaping work in it (first use of a fallback font, shaping).
+  if (FONTS) for (const L of main.filter((e) => e.name === 'Layout' && e.ph === 'X' && e.dur > 5000 && e.ts > ph.ts && e.ts < end)) {
+    const agg = new Map();
+    for (const e of main) if (e.ts >= L.ts && e.ts <= L.ts + L.dur && /Font|Shape/.test(e.name)) { const a = agg.get(e.name) || [0, 0]; a[0]++; a[1] += e.dur || 0; agg.set(e.name, a); }
+    console.log(`fonts in layout at ${ms(L.ts)} (${(L.dur / 1000).toFixed(1)} ms, dirty ${L.args?.beginData?.dirtyObjects}/${L.args?.beginData?.totalObjects}): ` + ([...agg.entries()].sort((a, b) => b[1][1] - a[1][1]).map(([k, a]) => `${k} ×${a[0]} ${(a[1] / 1000).toFixed(1)} ms`).join(', ') || 'none'));
+    if (process.env.FONT_ARGS) for (const e of main) if (e.ts >= L.ts && e.ts <= L.ts + L.dur && /Fallback/.test(e.name)) console.log('  ', e.name, JSON.stringify(e.args));
   }
   const loafLike = rows.filter((r) => r.dur > 1);
   console.log(`firstPaint at ${fp ? ms(fp.ts) : '?'} ms (cpu ${CPU}×${PROFILE ? ', profiled' : ''})`);
