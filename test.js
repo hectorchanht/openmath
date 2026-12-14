@@ -5036,15 +5036,22 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       ok(iA > 0 && raw.indexOf(mark, iA + 1) < 0 && vp < iA && iA < iHead && iHead < iBody && blk && iA + blk.index + blk[0].length < iHead && raw.slice(iBody).indexOf('Dawn Game Analytics') < 0 && raw.slice(iA + blk.index + blk[0].length, iHead).trim().length === 0,
         'Dawn Analytics (module + the page\'s call site) is the last thing in <head>, after the viewport meta, and nowhere in <body>');
       const src = blk ? blk[1] : '', mod = src.slice(0, src.indexOf('\n})();') + 6);
-      ok(require('crypto').createHash('md5').update(mod).digest('hex') === 'c0c2b2e5f584631c3879eff2564a98f0', 'the shared module block is byte-for-byte the one the page carried before it moved (md5 c0c2b2e5…, $lib_version 1.3.0)');
+      ok(require('crypto').createHash('md5').update(mod).digest('hex') === '348120a031903ed5a4dd62986fd57c0a' && /\$lib_version: '1\.5\.0'/.test(mod), 'the shared module block is byte-for-byte the canonical hectorchanht/dawn-analytics browser/dawn-analytics.js (md5 348120a0…, $lib_version 1.5.0; re-sync with scripts/check-inline.mjs --write)');
       // Run it as the browser would at that point: DA is up, the session and the pageview are queued, errors are listened for.
-      const ls = {}, on = [], intervals = [], w = { innerWidth: 390, localStorage: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } }, addEventListener: (t) => on.push('window.' + t), crypto: { randomUUID: () => '00000000-0000-4000-8000-000000000000' } };
-      const ctx = Object.assign(w, { crypto: w.crypto, navigator: {}, location: { pathname: '/', href: 'https://openmath.dawnstudio.app/', host: 'openmath.dawnstudio.app' }, setInterval: (f, ms) => intervals.push(ms), clearInterval() {}, Date, Math, JSON, URL, document: { documentElement: { lang: 'en' }, addEventListener: (t) => on.push('document.' + t), visibilityState: 'visible' } }); ctx.window = ctx;
+      const ls = {}, on = [], hs = {}, sent = [], intervals = [], listen = (where) => (t, f) => { on.push(where + '.' + t); (hs[where + '.' + t] = hs[where + '.' + t] || []).push(f); };
+      const w = { innerWidth: 390, localStorage: { getItem: (k) => (k in ls ? ls[k] : null), setItem: (k, v) => { ls[k] = String(v); }, removeItem: (k) => { delete ls[k]; } }, addEventListener: listen('window'), crypto: { randomUUID: () => '00000000-0000-4000-8000-000000000000' } };
+      const ctx = Object.assign(w, { crypto: w.crypto, navigator: {}, fetch: (url, o) => { sent.push({ url, body: JSON.parse(o.body) }); return { catch() {} }; }, location: { pathname: '/', href: 'https://openmath.dawnstudio.app/', host: 'openmath.dawnstudio.app' }, setInterval: (f, ms) => intervals.push(ms), clearInterval() {}, Date, Math, JSON, URL, document: { documentElement: { lang: 'en' }, addEventListener: listen('document'), visibilityState: 'visible' } }); ctx.window = ctx;
       let err = null; try { vm.runInNewContext(src, ctx); } catch (e) { err = e.message; }
       const st = ctx.DA && ctx.DA._state, evs = st ? st.queue.map((q) => q.event) : [], pv = st && st.queue.find((q) => q.event === 'pageview');
       ok(err === null && st && st.inited && st.enabled && st.game === 'openmath' && evs.join() === 'session_start,pageview' && pv.properties.platform === 'mobile' && pv.properties.page === '/' && pv.properties.$ip === '0.0.0.0' && intervals.join() === '5000' &&
         ['window.error', 'window.unhandledrejection', 'window.pagehide', 'document.visibilitychange', 'document.click'].every((t) => on.includes(t)),
         'run from <head>, Dawn Analytics starts at once: session_start and pageview queued (platform from innerWidth), errors, pagehide and clicks listened for: ' + JSON.stringify({ err, evs, on }));
+      // v1.5.0: leaving the page (pagehide) sends session_end at last — flushed before the module turns itself off, with the
+      // standard's duration_s (a coarse bucket) — together with whatever was still queued; nothing is left behind or sent twice.
+      (hs['window.pagehide'] || []).forEach((f) => f());
+      const out = sent.flatMap((b) => b.body.batch.map((e) => e.event)), se = sent.length ? sent[sent.length - 1].body.batch.find((e) => e.event === 'session_end') : null;
+      ok(sent.length === 1 && /\/batch\/$/.test(sent[0].url) && out.join() === 'session_start,pageview,session_end' && se && 'duration_s' in se.properties && !('duration_bucket' in se.properties) && se.properties.$ip === '0.0.0.0' && st.queue.length === 0 && st.enabled === false,
+        'pagehide sends session_end (with duration_s) in the same batch as the queued session_start and pageview, then stops: ' + JSON.stringify({ urls: sent.map((b) => b.url), out, se: se && se.properties, left: st && st.queue.length }));
     }
     // 5. The 繁中 label's gate (boot-lang): set in <head> before any style, lifted in a timer queued by the first frame
     //    (so its CJK face loads in a task of its own, after the first paint); a hidden tab or no rAF: a timer; 4 s at most.
