@@ -3,17 +3,19 @@
 // browser per run, a trace from navigation to 3 s after it; prints every main-thread task up to the first paint + 1 frame,
 // each with its parser chunk (ParseHTML start/end line), scripts, style, layout, paint, and with --profile the top
 // self-time JS / native frames from V8's sampling profiler inside each task over 8 ms.
-//   node scripts/parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--after=ms] [--port=9341] [--json=out.json]
+//   node scripts/parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--after=ms] [--port=9341] [--json=out.json]
 // Step 55: --layouts adds every Layout over 1 ms (dirty / total objects, root), the largest after the first screen's and
 // after the first paint; --fonts adds the font / shaping work inside every Layout over 5 ms (fallback fonts' first use).
+// Step 56: --runs (implies --fonts) adds each shaping call over 0.3 ms inside those layouts and what inside it took the time;
+// --why lists what was invalidated in the 200 ms before every Layout over 5 ms after the first paint (node and reason).
 // Numbers: use the run WITHOUT --profile (the sampler inflates layout); --profile is diagnostic only. Needs Google Chrome; node ≥ 22.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 const argv = process.argv.slice(2), opt = (k, d) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
-const url = argv.find((a) => !a.startsWith('--')), CPU = +opt('cpu', 4), PROFILE = argv.includes('--profile'), FONTS = argv.includes('--fonts'), port = +opt('port', 9341), jsonOut = opt('json', '');
-if (!url) { console.error('usage: parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--after=ms] [--port=N] [--json=out.json]'); process.exit(2); }
+const url = argv.find((a) => !a.startsWith('--')), CPU = +opt('cpu', 4), PROFILE = argv.includes('--profile'), FONTS = argv.includes('--fonts') || argv.includes('--runs'), RUNS = argv.includes('--runs'), WHY = argv.includes('--why'), port = +opt('port', 9341), jsonOut = opt('json', '');
+if (!url) { console.error('usage: parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--after=ms] [--port=N] [--json=out.json]'); process.exit(2); }
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'om-trace-'));
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
@@ -35,7 +37,7 @@ try {
   const finished = new Promise((r) => { done = r; });
   handlers.push((m) => { if (m.method === 'Tracing.dataCollected') events.push(...m.params.value); if (m.method === 'Tracing.tracingComplete') done(); });
   const cats = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing', 'loading']
-    .concat(PROFILE ? ['disabled-by-default-v8.cpu_profiler', 'v8.execute'] : []).concat(FONTS ? ['fonts', 'blink'] : []);
+    .concat(PROFILE ? ['disabled-by-default-v8.cpu_profiler', 'v8.execute'] : []).concat(FONTS ? ['fonts', 'blink'] : []).concat(WHY ? ['disabled-by-default-devtools.timeline.invalidationTracking'] : []);
   await send('Tracing.start', { traceConfig: { includedCategories: cats, recordMode: 'recordAsMuchAsPossible' }, transferMode: 'ReportEvents' });
   await send('Page.navigate', { url }, sessionId);
   await sleep(3000);
@@ -106,7 +108,20 @@ try {
     const agg = new Map();
     for (const e of main) if (e.ts >= L.ts && e.ts <= L.ts + L.dur && /Font|Shape/.test(e.name)) { const a = agg.get(e.name) || [0, 0]; a[0]++; a[1] += e.dur || 0; agg.set(e.name, a); }
     console.log(`fonts in layout at ${ms(L.ts)} (${(L.dur / 1000).toFixed(1)} ms, dirty ${L.args?.beginData?.dirtyObjects}/${L.args?.beginData?.totalObjects}): ` + ([...agg.entries()].sort((a, b) => b[1][1] - a[1][1]).map(([k, a]) => `${k} ×${a[0]} ${(a[1] / 1000).toFixed(1)} ms`).join(', ') || 'none'));
+    // Step 56: --runs, every shaping call in it over 0.3 ms: its time and what inside it took the time.
+    if (RUNS) for (const e of main) if (e.ts >= L.ts && e.ts <= L.ts + L.dur && /^InlineNode::Shape/.test(e.name) && e.dur > 300) {
+      const kids = new Map();
+      for (const k of main) if (k !== e && k.ph === 'X' && k.ts >= e.ts && k.ts + (k.dur || 0) <= e.ts + e.dur && (k.dur || 0) > 100) kids.set(k.name, (kids.get(k.name) || 0) + k.dur);
+      console.log(`  run ${(e.dur / 1000).toFixed(2)} ms ← ` + [...kids.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, d]) => `${k} ${(d / 1000).toFixed(2)}`).join(', '));
+    }
     if (process.env.FONT_ARGS) for (const e of main) if (e.ts >= L.ts && e.ts <= L.ts + L.dur && /Fallback/.test(e.name)) console.log('  ', e.name, JSON.stringify(e.args));
+  }
+  // Step 56: --why, what made each Layout over 5 ms after the first paint (step 55 took the one at ~1.2 s for the rung's
+  // answer; it is the browser laying out the content-visibility:auto text below the explorer, no script in it).
+  if (WHY && fp) for (const L of main.filter((e) => e.name === 'Layout' && e.ph === 'X' && e.dur > 5000 && e.ts > fp.ts && e.ts < end)) {
+    const c = new Map();
+    for (const e of events) if (/InvalidationTracking/.test(e.name) && e.ts > L.ts - 200000 && e.ts <= L.ts) { const d = e.args?.data || {}; const k = `${e.name.replace('InvalidationTracking', '')} ${d.nodeName || '?'}: ${d.reason || ''}`; c.set(k, (c.get(k) || 0) + 1); }
+    console.log(`why layout at ${ms(L.ts)} (${(L.dur / 1000).toFixed(1)} ms): ` + ([...c.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}× ${k}`).join('; ') || 'nothing tracked'));
   }
   const loafLike = rows.filter((r) => r.dur > 1);
   console.log(`firstPaint at ${fp ? ms(fp.ts) : '?'} ms (cpu ${CPU}×${PROFILE ? ', profiled' : ''})`);
