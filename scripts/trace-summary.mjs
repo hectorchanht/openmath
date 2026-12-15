@@ -19,6 +19,7 @@ export function summarizeTask(events, mark, winUs) {
   self.set('(task itself)', T.dur - kidsTop);
   const gc = inner.filter((e) => /GC|Scavenge|MarkCompact|Mark|Sweep/i.test(e.name)).reduce((a, e) => a + e.dur, 0);
   return { atMs: +((T.ts - m.ts) / 1000).toFixed(1), wallMs: +(T.dur / 1000).toFixed(1), threadMs: T.tdur != null ? +(T.tdur / 1000).toFixed(1) : null,
+    offCpuMs: T.tdur != null ? +((T.dur - T.tdur) / 1000).toFixed(1) : null,
     gcMs: +(gc / 1000).toFixed(1), self: [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, d]) => [k, +(d / 1000).toFixed(1)]),
     tasksOver50: top.filter((t) => t.dur > 50000).map((t) => [+((t.ts - m.ts) / 1000).toFixed(1), +(t.dur / 1000).toFixed(1), t.tdur != null ? +(t.tdur / 1000).toFixed(1) : null]) };
 }
