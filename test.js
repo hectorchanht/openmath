@@ -21,6 +21,14 @@ function readPage() {
   return raw.slice(0, i) + '<script>\n' + explorerBody() + '</script>' + raw.slice(i + EXPLORER_TAG.length);
 }
 
+// Step 57: STATUS is three parts in one <div class="status" id="status">: the head and the newest steps in spans (shown text =
+// data-en), the older steps only in #statusOlder's data-old-en / data-old-zh until #statusOld (a <details>) is opened. Its whole
+// text, in page order, is head + ' ' + older + ' ' + newest (EN) and head + older + newest (繁中): the checks below read that.
+function statusOf(html) {
+  const d = /<div class="status" id="status"><span id="statusHead" data-en="([^"]*)" data-zh="([^"]*)">[^<]*<\/span><details id="statusOld"><summary [^>]*>[^<]*<\/summary><span id="statusOlder" data-old-en="([^"]*)" data-old-zh="([^"]*)"><\/span><\/details><span id="statusNew" data-en="([^"]*)" data-zh="([^"]*)">[^<]*<\/span><\/div>/.exec(html);
+  return d && [d[0], [d[1], d[3], d[5]].join(' '), d[2] + d[4] + d[6]];
+}
+
 // --- the formula ----------------------------------------------------------------
 ok(M.escape(0, 0, 500) === -1, 'c = 0 is inside the set');
 ok(M.escape(-1, 0, 500) === -1, 'c = -1 (period-2 bulb) is inside');
@@ -4969,15 +4977,15 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       vm.runInNewContext(gate[1], { document: { documentElement: { classList: { add: (...a) => a.forEach((c) => cls.add(c)), remove: (...a) => a.forEach((c) => cls.delete(c)) } } }, setTimeout: (f, ms) => timers.push([f, ms]) });
       const before = [...cls].join(); timers.forEach(([f]) => f());
       ok(before === 'boot,boot-rule' && timers.length === 1 && timers[0][1] === 4000 && cls.size === 0, 'the gate falls back: both classes lifted after 4 s even if no boot ever runs (' + before + ')');
-      ok(/\n\.boot-rule main>section\.rule\{content-visibility:hidden;contain-intrinsic-size:auto 920px auto 830px\}\n\.boot main>section\.rule~\*\{content-visibility:hidden;contain-intrinsic-size:auto 920px auto 60px\}\n\.boot main>section\.rule~\.status\{contain-intrinsic-size:auto 920px auto 14000px\}/.test(page),
-        'CSS: the rule exhibit and everything after it in <main> (STATUS sized 14000 px) skip layout while gated');
+      ok(/\n\.boot-rule main>section\.rule\{content-visibility:hidden;contain-intrinsic-size:auto 920px auto 830px\}\n\.boot main>section\.rule~\*\{content-visibility:hidden;contain-intrinsic-size:auto 920px auto 60px\}\n\.boot main>section\.rule~\.status\{contain-intrinsic-size:auto 920px auto 1290px\}/.test(page),
+        'CSS: the rule exhibit and everything after it in <main> (STATUS sized 1290 px, its folded height at 390 since step 57) skip layout while gated');
       // Step 54: when boot lifts, what sits after the rule exhibit (STATUS, the text) stays content-visibility:auto, so the
       // render after the boots lays out only what is on screen (at 4× its layout was 14–26 ms inside one frame). The rule
       // exhibit itself is left out: its containment would stop its children's margins collapsing (851 → 903 px at 1440).
-      ok(/\nmain>section\.rule~\*\{content-visibility:auto;contain-intrinsic-size:auto 920px auto 60px\}\nmain>section\.rule~\.status\{contain-intrinsic-size:auto 920px auto 14000px\}\n/.test(page)
+      ok(/\nmain>section\.rule~\*\{content-visibility:auto;contain-intrinsic-size:auto 920px auto 60px\}\nmain>section\.rule~\.status\{contain-intrinsic-size:auto 920px auto 1290px\}\n/.test(page)
         && page.indexOf('.boot main>section.rule~*{') < page.indexOf('\nmain>section.rule~*{') && !/\n(\.boot )?main>section\.rule\{content-visibility:auto/.test(page)
         && !/\nmain>section\.rule~[^{]*\{[^}]*content-visibility:(hidden|visible)/.test(page),
-        'CSS: after the boots, the text after the rule exhibit (STATUS sized 14000 px) stays content-visibility:auto (laid out on screen only); the rule exhibit is not contained');
+        'CSS: after the boots, the text after the rule exhibit (STATUS sized 1290 px) stays content-visibility:auto (laid out on screen only); the rule exhibit is not contained');
       // Step 55: the ladder panel stays uncontained. Measured at 4× on rung 32: its first layout is shaping text (~60 runs);
       // content-visibility:auto on the open rung's paragraphs and button rows only moved that shaping onto the rung's answer
       // frame (15–24 → 25–32 ms), the page's heaviest, and a warm-up task the frame after still left it 18–21 (before 15–19).
@@ -5005,7 +5013,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
         ok(['ℓ', '∝'].every((c) => lad.includes(c)) && ['ℓ', '∈', '⌈', '⌉'].every((c) => msrc.includes(c)),
           'the characters the two added faces are for are still in the ladder\'s and the page\'s text (drop the faces when they are gone)');
       }
-      const iMain = page.indexOf('<main>'), iRule = page.indexOf('<section class="explorer rule"'), iSt = page.indexOf('<span class="status"'), iEnd = page.indexOf('</main>');
+      const iMain = page.indexOf('<main>'), iRule = page.indexOf('<section class="explorer rule"'), iSt = page.indexOf('<div class="status" id="status">'), iEnd = page.indexOf('</main>');
       const mainBody = page.slice(iMain, iEnd), depth = (a, b) => { const t = page.slice(a, b); return (t.match(/<(section|div|p|header|nav)[ >]/g) || []).length - (t.match(/<\/(section|div|p|header|nav)>/g) || []).length; };
       ok(iMain < iRule && iRule < iSt && iSt < iEnd && depth(iMain + 6, iRule) === 0 && depth(iMain + 6, iSt) === 0 && mainBody.indexOf('<section class="explorer"') < mainBody.indexOf('<section class="explorer rule"'),
         'the gated selectors hit: the rule section and STATUS are children of <main>, after the Mandelbrot explorer');
@@ -5377,7 +5385,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/prefers-reduced-motion/.test(html), 'skeleton shimmer respects reduced motion');
   for (const id of ['zIn', 'zOut', 'zHome', 'stage', 'zoomNum', 'coord', 'limit']) ok(html.includes(`id="${id}"`), 'page has #' + id);
   ok(!/first release in preparation/.test(html), 'STATUS no longer claims nothing is released');
-  const st = /<span class="status"[^>]*data-en="([^"]+)"[^>]*data-zh="([^"]+)"/.exec(html);
+  const st = statusOf(html);
   ok(st && /Mandelbrot/.test(st[1]) && /Mandelbrot/.test(st[2]), 'STATUS (EN + 繁中) names the shipped exhibit');
   ok(st && /Julia/.test(st[1]) && /Julia/.test(st[2]) && !/Next: Julia/.test(st[1]) && !/下一步：Julia/.test(st[2]), 'STATUS (EN + 繁中) names Julia sets as shipped, not next');
   ok(st && /Sierpinski/.test(st[1]) && /Sierpinski/.test(st[2]) && /Koch/.test(st[1]) && /Koch/.test(st[2]) && !/Next: Sierpinski/.test(st[1]) && !/下一步：Sierpinski/.test(st[2]), 'STATUS (EN + 繁中) names Sierpinski + Koch as shipped, not next');
@@ -5930,16 +5938,57 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       /the browser lays content-visibility:auto text out once about a second after load even far off screen/.test(st[1]) && /plus Helvetica Neue and Apple Symbols/.test(st[1]) && /with kerning and ligatures off/.test(st[1]) &&
       /the panel's first layout 7\.4–11\.3 ms, 7\.8 typical \(before 11\.6–22\.8\), the late layout 8\.6–11\.6 ms \(before 15\.9–25\.8\)/.test(st[1]) && /The look holds at 390 and 1440/.test(st[1]) &&
       /\(497 clicks\): none over 50 ms/.test(st[1]) && /none in 3 reruns on either page/.test(st[1]) && /--runs/.test(st[1]) && /--why/.test(st[1]) && /load 3\.5–8\.4/.test(st[1]) &&
-      /Next: the late layout — STATUS's older steps folded into a closed details/.test(st[1]) &&
-      /仲有新嘅：階梯嘅字排得慳啲（第 56 步）/.test(st[2]) && /面板第一次排版 7\.4–11\.3 毫秒/.test(st[2]) && /（497 下）：冇一下超過 50 毫秒/.test(st[2]) && /下一步：遲嗰次排版/.test(st[2]) &&
+      !/Next: the late layout — STATUS's older steps folded into a closed details/.test(st[1]) &&
+      /仲有新嘅：階梯嘅字排得慳啲（第 56 步）/.test(st[2]) && /面板第一次排版 7\.4–11\.3 毫秒/.test(st[2]) && /（497 下）：冇一下超過 50 毫秒/.test(st[2]) && !/下一步：遲嗰次排版 — /.test(st[2]) &&
       (st[1].match(/Next:/g) || []).length === 1 && (st[2].match(/下一步：/g) || []).length === 1,
-      'STATUS (EN + 繁中) names step 56 (the ladder\'s text shaped with less work) with its trace, the late layout named for what it is, the measure side by side, what is out of reach, and step 57 as the one next step');
+      'STATUS (EN + 繁中) names step 56 (the ladder\'s text shaped with less work) with its trace, the late layout named for what it is, the measure side by side, what is out of reach, and no longer step 57 as next');
+    // Step 57: the late layout made small; step 58 (the first layout's font open) next.
+    ok(st && /Also new: the late layout made small \(step 57\)/.test(st[1]) && /\(AIPageContentAgent\)/.test(st[1]) && /only text kept out of the page is skipped/.test(st[1]) &&
+      /the late layout 0\.5–3\.7 ms in 8 of 9 rounds, the ninth 7\.8, the rule exhibit's own layout in the same frame \(before 15\.2–24\.6\)/.test(st[1]) &&
+      /at full speed 0 of 39 on both pages; at 4× 4 of 39 on each/.test(st[1]) && /\(497 clicks, load 3\.0–14\.0\): 2 over 50 ms/.test(st[1]) && /load 2\.8–14\.0 \(other test suites shared this host\)/.test(st[1]) &&
+      /Next: the first layout's font open — at 4× the page's very first layout spends 11–15 ms opening the system font/.test(st[1]) &&
+      /仲有新嘅：遲嗰次排版變細（第 57 步）/.test(st[2]) && /遲嗰次排版 0\.5–3\.7 毫秒，9 輪有 8 輪/.test(st[2]) && /（497 下，load 3\.0–14\.0）：2 下超過 50 毫秒/.test(st[2]) && /下一步：第一次排版開字型/.test(st[2]) &&
+      (st[1].match(/Next:/g) || []).length === 1 && (st[2].match(/下一步：/g) || []).length === 1,
+      'STATUS (EN + 繁中) names step 57 (the late layout made small) with what the pass is, the side-by-side measure, the numbers out of reach and why, and step 58 as the one next step');
+    {
+      // Step 57: what the late layout shapes. The browser's content read (~1.2 s) lays out all text in the page, locked or not, so
+      // the shown STATUS is the opening line + the newest step only, its older steps live in attributes, and the shown text after
+      // the rule exhibit holds none of the characters step 56 added fallback faces for (a fallback search inside that pass).
+      const iS = html.indexOf('<div class="status" id="status">'), iE = html.indexOf('</main>');
+      const shown = html.slice(iS, iE).replace(/data-old-(en|zh)="[^"]*"/g, '').replace(/data-(en|zh)="[^"]*"/g, '').replace(/<[^>]*>/g, '');
+      const tag = /<span id="statusOlder" data-old-en="([^"]*)" data-old-zh="([^"]*)">/.exec(html) || [];
+      ok(iS > 0 && shown.length < 6000 && !/[ℓ∈∝⌈⌉]/.test(shown) && (tag[1] || '').length > 30000 && (tag[2] || '').length > 10000,
+        'the text the late layout shapes: STATUS shown + the text after it ' + shown.length + ' characters (was ~39,000), none of ℓ ∈ ∝ ⌈ ⌉; the older steps ' + (tag[1] || '').length + ' characters in attributes');
+      ok(/<details id="statusOld"><summary data-en="Earlier steps — rungs 1–39 and the page's steps up to 56 \(tap to read\)" data-zh="[^"]+">/.test(html) && !/<details id="statusOld" open/.test(html) && /\n\.status details\{[^}]*\}\.status summary\{cursor:pointer;padding:12px 0;font-weight:700\}/.test(html),
+        'STATUS\'s older steps fold under a closed details whose summary names them (EN + 繁中), a 44 px touch row in an already-open weight (700)');
+      const ps = fs.readFileSync(path.join(__dirname, 'scripts', 'parser-slice.mjs'), 'utf8');
+      ok(/late layout \(STATUS enters\)/.test(ps) && /id='status'/.test(ps) && /dirtyObjects !== e\.args\?\.beginData\?\.totalObjects/.test(ps) && /quads\?\.\[0\] \? e\.args\.endData\.layoutRoots\[0\]\.quads\[0\]\[2\] > 0 : e\.dur > 1000/.test(ps),
+        'the tracer\'s --why names the late layout (STATUS added after the first paint, whole-page layouts skipped) and its largest-layout lines work without layout-root boxes');
+    }
     {
       // Step 55: the text shown before any language switch is the span's own; it must be data-en, character for character.
-      const sm = /<span class="status" id="status" data-en="([^"]*)" data-zh="[^"]*">([^]*?)<\/span>/.exec(html);
-      ok(!!sm && sm[1].length > 30000 && sm[2] === sm[1], 'STATUS as first shown (the span\'s text) = its data-en, character for character (' + (sm ? sm[2].length + ' / ' + sm[1].length : '?') + ')');
+      // Step 57: STATUS is now three parts; each shown span = its data-en, and the older steps are shown as nothing (attributes only).
+      const sm = ['statusHead', 'statusNew'].map((id) => new RegExp('<span id="' + id + '" data-en="([^"]*)" data-zh="[^"]*">([^<]*)<\\/span>').exec(html));
+      ok(sm.every((m) => !!m && m[1].length > 200 && m[2] === m[1]) && /<span id="statusOlder" data-old-en="[^"]{30000,}" data-old-zh="[^"]+"><\/span><\/details>/.test(html),
+        'STATUS as first shown = its spans\' data-en, character for character (' + sm.map((m) => m ? m[2].length + ' / ' + m[1].length : '?').join(', ') + '); the older steps (30,000+ characters) are not in the page\'s text');
     }
 
+    {
+      // Step 57: the older steps enter the page's text only while #statusOld is open, in the language shown, and leave it on close.
+      const src = (/<script>\n(let zh=false;const b=document\.getElementById\('langBtn'\);[^]*?)<\/script>/.exec(html) || [])[1] || '';
+      const mk = (ds) => { const h = {}; return { dataset: ds, textContent: '', open: false, addEventListener: (t, f) => { h[t] = f; }, fire: (t) => h[t] && h[t]() }; };
+      const lang = mk({}), old = mk({}), older = mk({ oldEn: 'OLD-EN', oldZh: 'OLD-ZH' }), shown = mk({ en: 'NEW-EN', zh: 'NEW-ZH' });
+      const doc = { getElementById: (id) => ({ langBtn: lang, statusOld: old, statusOlder: older })[id], querySelectorAll: () => [shown] }, win = {};
+      let trail = [];
+      try {
+        require('vm').runInNewContext(src, { document: doc, window: win });
+        const look = () => trail.push(older.textContent || '∅');
+        look(); old.open = true; old.fire('toggle'); look(); lang.fire('click'); look();
+        old.open = false; old.fire('toggle'); look(); lang.fire('click'); look(); lang.fire('click'); old.open = true; old.fire('toggle'); look();
+      } catch (e) { trail = [String(e)]; }
+      ok(trail.join() === '∅,OLD-EN,OLD-ZH,∅,∅,OLD-ZH' && shown.textContent === 'NEW-ZH',
+        'STATUS\'s older steps: empty while closed, filled on open in the language shown, switched with it, emptied on close (' + trail.join() + ')');
+    }
     {
       const rd = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8'), sl = rd.split('\n').find((l) => l.startsWith('Status:')) || '';
       const en52 = st ? st[1].slice(st[1].indexOf("Also new: the first screen's fonts opened ahead of time")) : '?';
@@ -5952,6 +6001,9 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       const en56 = st ? st[1].slice(st[1].indexOf("Also new: the ladder's text shaped with less work")) : '?';
       ok(en56.length > 500 && sl.endsWith(en56) && /\n- Step 56 \(the ladder's text shaped with less work\): `scripts\/parser-slice\.mjs <url> --cpu=4 --after=2500 --layouts --runs`/.test(rd) && /`--why` lists what was invalidated/.test(rd),
         "README's Status line ends with STATUS's step-56 paragraph word for word (" + en56.length + ' characters); its Step 56 bullet names the tracer\'s --runs / --why');
+      const en57 = st ? st[1].slice(st[1].indexOf("Also new: the late layout made small")) : '?';
+      ok(en57.length > 500 && sl.endsWith(en57) && /\n- Step 57 \(the late layout made small\): `scripts\/parser-slice\.mjs <url> --cpu=4 --after=2500 --layouts --why` now prints `late layout \(STATUS enters\)`/.test(rd) && /AIPageContentAgent::ContentBuilder::Build/.test(rd),
+        "README's Status line ends with STATUS's step-57 paragraph word for word (" + en57.length + ' characters); its Step 57 bullet names the late-layout line and what the pass is');
       const ps = fs.readFileSync(path.join(__dirname, 'scripts', 'parser-slice.mjs'), 'utf8');
       ok(/RUNS = argv\.includes\('--runs'\)/.test(ps) && /WHY = argv\.includes\('--why'\)/.test(ps) && /invalidationTracking/.test(ps) && /\[--runs\] \[--why\]/.test(ps), 'the tracer takes --runs and --why, and its usage line names them');
     }
@@ -6211,7 +6263,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/The ε side whole \(rung 36\)/.test(readme) && /land on the measured at the copy's edge \(−7\.04\/−7\.04, −7\.54\/−7\.54, −6\.31\/−6\.32, −4\.97\/−4\.97%\)/.test(readme) && /reaches 0\.70, 0\.79, 0\.60, holds against 0\.70, 0\.79, 0\.60, holds \(each within 0\.001\)/.test(readme) && /every circle of all 12 within 0\.094 points/.test(readme) && !/Next: the ε side whole/.test(readme) && /- Rung 36:/.test(readme), 'README status names rung 36 shipped');
   ok(/The ruler checked \(rung 37\)/.test(readme) && /every circle of all 12 drops from up to 0\.094 points to under 0\.00001/.test(readme) && /up to 0\.031 points \(1\/5 · 4\/15's 1\/2 fork at 0\.01×\)/.test(readme) && /The last 0\.09 points were the ruler/.test(readme) && !/Next: the ruler's limit/.test(readme) && !/Next: the ruler checked/.test(readme) && /- Rung 37:/.test(readme), 'README status names rung 37 shipped, step 42 no longer next');
   ok(/The ruler's limit \(rung 38\)/.test(readme) && /107 of 108 verdicts stand on every ruler/.test(readme) && /rung 36 on 1\/5 · 4\/15's 1\/2 fork \(worst circle 0\.094 → 0\.035 points/.test(readme) && /103 of 156 circles monotone: no single 1\/S²/.test(readme) && !/Next: both rulers' limit/.test(readme) && /- Rung 38:/.test(readme), 'README status names rung 38 shipped and step 43 (both rulers\' limit) next');
-  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && !/Next: the rest of the chain in the worker/.test(readme) && /Also new: the rest of the chain in the worker \(step 45\)/.test(readme) && !/Next: rungs 13–19 in the worker too/.test(readme) && /Also new: rungs 13–19 in the worker too \(step 46\)/.test(readme) && !/Next: rungs 10 and 12 off the main thread too/.test(readme) && /Also new: rungs 10 and 12 off the main thread too \(step 47\)/.test(readme) && !/Next: rungs 8, 9 and 11 under 50 ms too/.test(readme) && /Also new: rungs 8, 9 and 11 under 50 ms too \(step 48\)/.test(readme) && !/Next: every pick on rungs 13–39 under 50 ms too/.test(readme) && /Also new: every pick on rungs 13–39 under 50 ms too \(step 49\)/.test(readme) && !/Next: the same on a slow phone's CPU/.test(readme) && /Also new: opening any rung under 50 ms on a slow phone's CPU too \(step 50\)/.test(readme) && !/Next: that first frame under 50 ms too/.test(readme) && /Also new: a lighter first frame \(step 51\)/.test(readme) && !/Next: a first screen that lays out less, then that last 17 ms\./.test(readme) && /Also new: the first screen's fonts opened ahead of time \(step 52\)/.test(readme) && !/Next: find what makes that last slice of reading long, and shorten it\./.test(readme) && /Also new: the explorer's start-up split \(step 53\)/.test(readme) && !/Next: lay out the page below the explorer in parts/.test(readme) && /Also new: the page below the explorer laid out only where it is seen \(step 54\)/.test(readme) && !/Next: lay out the ladder panel's first view in parts/.test(readme) && /Also new: the ladder panel's first view measured part by part \(step 55\)/.test(readme) && !/Next: shape less/.test(readme) && /Also new: the ladder's text shaped with less work \(step 56\)/.test(readme) && /Next: the late layout/.test(readme) && /- Step 54 \(the page below the explorer laid out where it is seen\)/.test(readme) && /- Step 53 \(the explorer's start-up split\)/.test(readme) && /`scripts\/parser-slice\.mjs/.test(readme) && /- Step 52 \(the first screen's fonts opened ahead of time\)/.test(readme) && /- Step 51 \(the first frame under 50 ms on a 4× slower CPU\)/.test(readme) && /- `explorer\.js` — /.test(readme) && /- Step 50 \(opening any rung under 50 ms on a 4× slower CPU\)/.test(readme) && /- Step 49 \(every pick on rungs 13–39 under 50 ms\)/.test(readme) && /- Step 48 \(rungs 8, 9 and 11 under 50 ms\)/.test(readme) && /- Step 47 \(rungs 10 and 12 off the main thread\)/.test(readme) && /- Step 46 \(rungs 13–19 in the worker\)/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /- Step 45 \(the rest of the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js` — the ladder's Web Worker \(one for rungs 8–12 and 13–39\)/.test(readme), 'README status names rung 39, steps 44–54 (the page below the explorer laid out where it is seen) shipped, step 55 (the ladder panel measured part by part) done, step 56 (the ladder\'s text shaped with less work) done, step 57 (the late layout) next; explorer.js and parser-slice.mjs listed');
+  ok(/Both rulers' limit \(rung 39\)/.test(readme) && /within 0\.000003 points/.test(readme) && /predicted∞ − measured∞ is under 0\.000001 points on every circle of all 12/.test(readme) && /16-a-level chord, not a miss of the whole equation/.test(readme) && /Also new: the chain in the worker \(step 44\)/.test(readme) && !/Next: the rest of the chain in the worker/.test(readme) && /Also new: the rest of the chain in the worker \(step 45\)/.test(readme) && !/Next: rungs 13–19 in the worker too/.test(readme) && /Also new: rungs 13–19 in the worker too \(step 46\)/.test(readme) && !/Next: rungs 10 and 12 off the main thread too/.test(readme) && /Also new: rungs 10 and 12 off the main thread too \(step 47\)/.test(readme) && !/Next: rungs 8, 9 and 11 under 50 ms too/.test(readme) && /Also new: rungs 8, 9 and 11 under 50 ms too \(step 48\)/.test(readme) && !/Next: every pick on rungs 13–39 under 50 ms too/.test(readme) && /Also new: every pick on rungs 13–39 under 50 ms too \(step 49\)/.test(readme) && !/Next: the same on a slow phone's CPU/.test(readme) && /Also new: opening any rung under 50 ms on a slow phone's CPU too \(step 50\)/.test(readme) && !/Next: that first frame under 50 ms too/.test(readme) && /Also new: a lighter first frame \(step 51\)/.test(readme) && !/Next: a first screen that lays out less, then that last 17 ms\./.test(readme) && /Also new: the first screen's fonts opened ahead of time \(step 52\)/.test(readme) && !/Next: find what makes that last slice of reading long, and shorten it\./.test(readme) && /Also new: the explorer's start-up split \(step 53\)/.test(readme) && !/Next: lay out the page below the explorer in parts/.test(readme) && /Also new: the page below the explorer laid out only where it is seen \(step 54\)/.test(readme) && !/Next: lay out the ladder panel's first view in parts/.test(readme) && /Also new: the ladder panel's first view measured part by part \(step 55\)/.test(readme) && !/Next: shape less/.test(readme) && /Also new: the ladder's text shaped with less work \(step 56\)/.test(readme) && !/Next: the late layout/.test(readme) && /Also new: the late layout made small \(step 57\)/.test(readme) && /Next: the first layout's font open/.test(readme) && /- Step 54 \(the page below the explorer laid out where it is seen\)/.test(readme) && /- Step 53 \(the explorer's start-up split\)/.test(readme) && /`scripts\/parser-slice\.mjs/.test(readme) && /- Step 52 \(the first screen's fonts opened ahead of time\)/.test(readme) && /- Step 51 \(the first frame under 50 ms on a 4× slower CPU\)/.test(readme) && /- `explorer\.js` — /.test(readme) && /- Step 50 \(opening any rung under 50 ms on a 4× slower CPU\)/.test(readme) && /- Step 49 \(every pick on rungs 13–39 under 50 ms\)/.test(readme) && /- Step 48 \(rungs 8, 9 and 11 under 50 ms\)/.test(readme) && /- Step 47 \(rungs 10 and 12 off the main thread\)/.test(readme) && /- Step 46 \(rungs 13–19 in the worker\)/.test(readme) && /- Step 44 \(the chain in the worker\)/.test(readme) && /- Step 45 \(the rest of the chain in the worker\)/.test(readme) && /`scripts\/ladder-longtasks\.mjs`/.test(readme) && /- Rung 39:/.test(readme) && /`both-worker\.js` — the ladder's Web Worker \(one for rungs 8–12 and 13–39\)/.test(readme), 'README status names rung 39, steps 44–54 (the page below the explorer laid out where it is seen) shipped, step 55 (the ladder panel measured part by part) done, step 56 (the ladder\'s text shaped with less work) done, step 57 (the late layout made small) done, step 58 (the first layout\'s font open) next; explorer.js and parser-slice.mjs listed');
   ok(/The whole equation \(rung 27\)/.test(readme) && /0\.1–2\.4%/.test(readme) && /2\.5–3\.4%/.test(readme) && /0\.73–0\.91/.test(readme) && !/Next: a finer ruler/.test(readme) && !/Next: the whole equation/.test(readme) && /- Rung 27:/.test(readme), 'README status names rung 27 shipped and step 32 next');
   // Every element handle in the explorer's script is declared once (a second `mks=` once sent rung 5's words into rung 14's panel).
   const decl = (html.match(/var mdB=\$\('mdBtn'\)[^;]*;/) || [''])[0], names = [...decl.matchAll(/[,\s](\w+)=(?:\$\(|document\.)/g)].map((x) => x[1]);

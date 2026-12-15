@@ -97,7 +97,8 @@ try {
   }
   if (argv.includes('--layouts')) {
     // The page's own layouts after its first one (the first screen's; the empty document's 0 × 0 layout not counted): the largest, and the objects in it.
-    const fr = ph.args?.beginData?.frame, pl = main.filter((e) => e.name === 'Layout' && e.ph === 'X' && e.args?.beginData?.frame === fr && e.ts < end && (e.args?.endData?.layoutRoots?.[0]?.quads?.[0]?.[2] || 0) > 0).sort((a, b) => a.ts - b.ts);
+    // Step 57: Chrome 158 sends no layout-root quads; then a layout counts when it is over 1 ms (the empty document's is not).
+    const fr = ph.args?.beginData?.frame, pl = main.filter((e) => e.name === 'Layout' && e.ph === 'X' && e.args?.beginData?.frame === fr && e.ts < end && (e.args?.endData?.layoutRoots?.[0]?.quads?.[0] ? e.args.endData.layoutRoots[0].quads[0][2] > 0 : e.dur > 1000)).sort((a, b) => a.ts - b.ts);
     const post = pl.slice(1).sort((a, b) => b.dur - a.dur)[0];
     const pp = fp ? pl.filter((e) => e.ts > fp.ts).sort((a, b) => b.dur - a.dur)[0] : null;
     console.log(`largest layout after the first paint: ${pp ? (pp.dur / 1000).toFixed(1) + ' ms at ' + ms(pp.ts) + ', dirty ' + pp.args?.beginData?.dirtyObjects + '/' + pp.args?.beginData?.totalObjects : 'none'}`);
@@ -122,6 +123,15 @@ try {
     const c = new Map();
     for (const e of events) if (/InvalidationTracking/.test(e.name) && e.ts > L.ts - 200000 && e.ts <= L.ts) { const d = e.args?.data || {}; const k = `${e.name.replace('InvalidationTracking', '')} ${d.nodeName || '?'}: ${d.reason || ''}`; c.set(k, (c.get(k) || 0) + 1); }
     console.log(`why layout at ${ms(L.ts)} (${(L.dur / 1000).toFixed(1)} ms): ` + ([...c.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n}× ${k}`).join('; ') || 'nothing tracked'));
+  }
+  // Step 57: --why also names the late layout itself: the first Layout after STATUS (id='status') is added to layout after
+  // the first paint (the largest Layout in the 150 ms after that), at any size (the boots' lift or the browser's content read ~1 s after load, whichever comes first).
+  if (WHY) {
+    // A layout whose every box is dirty is a whole-page first layout (the first screen's), never the late one: skipped.
+    const invs = events.filter((e) => e.name === 'LayoutInvalidationTracking' && /id='status'/.test(e.args?.data?.nodeName || '') && /Added to layout/.test(e.args?.data?.reason || '') && fp && e.ts > fp.ts).sort((a, b) => a.ts - b.ts);
+    const near = (t) => main.filter((e) => e.name === 'Layout' && e.ph === 'X' && e.ts >= t && e.ts < t + 150000 && e.args?.beginData?.dirtyObjects !== e.args?.beginData?.totalObjects).sort((a, b) => b.dur - a.dur)[0];
+    let LL = null; for (const e of invs) if ((LL = near(e.ts))) break;
+    console.log(`late layout (STATUS enters): ${LL ? (LL.dur / 1000).toFixed(1) + ' ms at ' + ms(LL.ts) + ', dirty ' + LL.args?.beginData?.dirtyObjects + '/' + LL.args?.beginData?.totalObjects : 'none'}`);
   }
   const loafLike = rows.filter((r) => r.dur > 1);
   console.log(`firstPaint at ${fp ? ms(fp.ts) : '?'} ms (cpu ${CPU}×${PROFILE ? ', profiled' : ''})`);
