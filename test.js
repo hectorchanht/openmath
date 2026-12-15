@@ -4510,7 +4510,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       const M6 = ctx6.OpenMathMandel, pairs = [];
       M6.COPY_LIST.forEach((c) => M6.FORK_LIST.forEach((f) => pairs.push([c, f])));
       // As explorer.js' tables do: a row is read once it lands and kept in the table's own list (rows[i]); only rows still
-      // empty are asked again. Step 63: the page keeps two chains (on show + last landed), so a row is read in its callback.
+      // empty are asked again. Step 63: a landing drops nothing (only a new chain on show does), so the 12 rows all stay.
       let calls = 0, sent6 = 0;
       const rows = pairs.map(() => null);
       const rowLanded = () => { calls++; pairs.forEach((p, i) => { if (!rows[i] && M6.chainReady(28, p[0], p[1])) rows[i] = M6.wiggleFine(p[0], p[1]); }); pairs.forEach((p, i) => { if (!rows[i]) M6.chainAsk(28, p[0], p[1], rowLanded); }); };
@@ -4520,8 +4520,8 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       const posted6 = queue.length;
       while (queue.length && sent6 < 100) { sent6++; queue.shift()(); }
       const held6 = M6.chainHeld();
-      ok(posted6 === 12 && sent6 === 12 && calls === 12 && rows.every((r) => r && r.slim) && held6.length === 2 && M6.chainReady(28, pairs[0][0], pairs[0][1]) && M6.chainReady(28, pairs[11][0], pairs[11][1]),
-        `rung 28's 12 rows re-asked on every reply: 12 requests posted, the row callback once per landing (${calls} calls), every row read as it landed, the page left holding the chain on show and the last landed (${held6.length})`);
+      ok(posted6 === 12 && sent6 === 12 && calls === 12 && rows.every((r) => r && r.slim) && held6.length === 12 && pairs.every((p) => M6.chainReady(28, p[0], p[1])),
+        `rung 28's 12 rows re-asked on every reply: 12 requests posted, the row callback once per landing (${calls} calls), every row read as it landed, all 12 kept while the view stays (${held6.length})`);
     }
     // No silent stall: with no Worker, or a worker that fails, chainAsk works the rung out on this thread (the full objects).
     for (const kind of ['none', 'fails']) {
@@ -5331,32 +5331,38 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       'heap-summary: the largest retainer\'s parts by the edge it holds them by (a part held through another object named by that edge), self size and count per class: ' + JSON.stringify(sum && [sum.parts, sum.byClass]));
     ok(r && r.same === true && /read 7 of 8|read 42 of 48|of 48 numbers/.test(r.short),
       'heap-summary readSnapshot: nodes and edges read from the bytes into typed arrays = JSON.parse, strings with quotes, backslashes and CJK kept; a count the arrays do not hold is an error, never a short read: ' + JSON.stringify(r && r.short));
-    // 2. The page: with a worker, chainPut keeps the chain on show (chainShow, from the ladder's render) and the last one landed;
-    //    any other is deleted from every chain cache (limit and rung 19's wiggle alike) and its ask forgotten, so asking again
-    //    re-sends to the worker. A stand-in Worker (vm) answers with filed caches; the inbox files a reply at once.
+    // 2. The page: with a worker, a chain landing never drops anything; only a new chain on show (chainShow, from the ladder's
+    //    render) drops every chain but it and the one shown before, from every chain cache (limit and rung 19's wiggle alike),
+    //    and forgets their asks, so asking again re-sends. A stand-in Worker (vm) answers with filed caches at once.
     const posted = [];
-    class W { constructor() { W.last = this; } postMessage(m) { posted.push(m.c.n); } }
+    class W { constructor() { W.last = this; } postMessage(m) { posted.push(m.c.n + '/' + m.f.n); } }
     const pctx = { setTimeout, Worker: W }; vm.createContext(pctx); vm.runInContext(msrc, pctx);
-    const P = pctx.OpenMathMandel, f = M.FORK_LIST[0], [A, B, C] = M.COPY_LIST, kf = M.copyKey(f), K = (c) => M.copyKey(c) + '|' + kf, noop = () => {};
-    const answer = (c) => W.last.onmessage({ data: { md: 38, c, f, S: { slim: true, c, f, caches: { wiggle: { tag: 'w' + c.n }, limit: { tag: 'l' + c.n } } } } });
-    const has = (c) => P.limitReady(c, f) && P.nearReady(19, c, f), none = (c) => !P.limitReady(c, f) && !P.nearReady(19, c, f);
+    const P = pctx.OpenMathMandel, f = M.FORK_LIST[0], f3 = M.FORK_LIST[1], [A, B, C, D] = M.COPY_LIST, K = (c, g) => M.copyKey(c) + '|' + M.copyKey(g || f), noop = () => {};
+    const answer = (c, g) => W.last.onmessage({ data: { md: 38, c, f: g || f, S: { slim: true, c, f: g || f, caches: { wiggle: { tag: 'w' + c.n }, limit: { tag: 'l' + c.n } } } } });
+    const has = (c, g) => P.limitReady(c, g || f) && P.nearReady(19, c, g || f), none = (c, g) => !P.limitReady(c, g || f) && !P.nearReady(19, c, g || f);
     P.chainShow(A, f); P.chainAsk(38, A, f, noop); P.chainAsk(38, A, f, noop);
     const once = posted.join();
-    answer(A); P.chainAsk(38, B, f, noop); answer(B);
-    const held1 = P.chainHeld().join(';'), both = has(A) && has(B);
-    P.chainAsk(38, C, f, noop); answer(C);
-    const held2 = P.chainHeld().join(';'), dropB = none(B) && has(A) && has(C);
-    P.chainAsk(38, A, f, noop); const quiet = posted.join();
-    P.chainAsk(38, B, f, noop); const again = posted.join();
-    P.chainShow(C, f);
-    const held3 = P.chainHeld().join(';'), dropA = none(A) && has(C);
-    ok(once === '7' && both && held1 === [K(A), K(B)].join(';') && dropB && held2 === [K(A), K(C)].join(';') && quiet === '7,5,15' && again === '7,5,15,5' && dropA && held3 === K(C),
-      'chainPut keeps the chain on show and the last one landed: a third landing drops the one between from every chain cache (limit and wiggle), asking for it again re-sends to the worker, the one on show is never re-sent, a new chain on show drops the old: ' + JSON.stringify([once, held1, held2, quiet, again, held3]));
+    answer(A);
+    // A rung that reads several chains at once (rung 21: every fork of its copy), its render asking again for each one not
+    // ready on every landing: every landing is kept, so it settles (it looped on the live site when a landing dropped one).
+    const several = [[A, f3], [B, f], [C, f]], render = () => several.forEach(([c, g]) => { if (!P.limitReady(c, g)) P.chainAsk(38, c, g, render); });
+    render(); let rounds = 0; while (rounds < 50 && several.some(([c, g]) => !P.limitReady(c, g))) { rounds++; const [c, g] = several.find(([c, g]) => !P.limitReady(c, g)); answer(c, g); }
+    const settled = posted.join(), held1 = P.chainHeld().join(';'), all1 = has(A) && has(A, f3) && has(B) && has(C);
+    P.chainShow(B, f);
+    const held2 = P.chainHeld().join(';'), drop2 = none(A, f3) && none(C) && has(A) && has(B);
+    P.chainAsk(38, B, f, noop); const quiet = posted.join();
+    P.chainAsk(38, C, f, noop); const again = posted.join();
+    P.chainShow(D, f);
+    const held3 = P.chainHeld().join(';'), drop3 = none(A) && has(B);
+    ok(once === '7/2' && settled === '7/2,7/3,5/2,15/2' && rounds === 3 && all1 && held1 === [K(A), K(A, f3), K(B), K(C)].join(';') && drop2 && held2 === [K(A), K(B)].join(';') &&
+      quiet === settled && again === settled + ',15/2' && drop3 && held3 === K(B),
+      'a chain landing drops nothing (a render reading three chains at once settles after 3 replies), a new chain on show drops all but it and the one shown before (limit and wiggle alike), a dropped one is re-sent when asked, a kept one is not: ' + JSON.stringify([once, settled, rounds, held1, held2, again, held3]));
     // With no worker nothing is dropped: chainWork fills the caches on this thread and only chainPut (a worker's reply) calls chainKeep.
     ok(msrc.split('chainKeep(c, f);').length === 2 && /CHAIN\.forEach\(function \(n\) \{ if \(n in S\.caches && !\(key in chainCaches\[n\]\)\) chainCaches\[n\]\[key\] = S\.caches\[n\]; \}\);\n    chainKeep\(c, f\);/.test(msrc) &&
+      /function chainKeep\(c, f\) \{ var key = chainKey\(c, f\); if \(key && chainUsed\.indexOf\(key\) < 0\) chainUsed\.push\(key\); \}/.test(msrc) && msrc.split('delete chainCaches[n][k]').length === 2 &&
       /if \(md >= 19\) chainShow\(copyNow\(\), forkNow\(\)\);/.test(msrc) && /function ladderState\(\) \{\n      if \(!pick\) pick = firstPick\(md\);\n      if \(md >= 19\) chainShow/.test(msrc) &&
-      /if \(k\.slice\(-key\.length - 1\) === '\|' \+ key && !ladderThen\[k\]\) delete ladderAsked\[k\];/.test(msrc),
-      'mandel.js: only chainPut marks a chain landed, the ladder names the chain on show on every render (rungs 19–39), an ask still waited on is never forgotten');
+      /if \(a\.slice\(-k\.length - 1\) === '\|' \+ k && !ladderThen\[a\]\) delete ladderAsked\[a\];/.test(msrc),
+      'mandel.js: only chainPut marks a chain landed and a landing drops nothing, only chainShow drops, the ladder names the chain on show on every render (rungs 19–39), an ask still waited on is never forgotten');
     // 2b. The collector's pauses per click (trace-summary majorGc), run for real: the outermost MajorGC on the mark's thread by
     //     thread time (its phases not counted again), its kind and heap before → after; another thread's or one past the window
     //     not counted; none = null; a missing mark named.

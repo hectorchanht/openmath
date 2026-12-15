@@ -3806,22 +3806,24 @@
     CHAIN.forEach(function (n) { if (n in S.caches && !(key in chainCaches[n])) chainCaches[n][key] = S.caches[n]; });
     chainKeep(c, f);
   }
-  // Step 63: the page keeps two copy × fork chains the worker sent, not every one seen: the one on show and the one that
-  // landed last. Rung 38's chain is 1–1.5 million objects (its [x, y] pairs); after 18 picks the page held 240 MB of them,
-  // and V8's last marking pass over that heap ran ~42 ms of the page's thread in one task (it grows with the live heap).
-  // The worker keeps every chain, so one dropped here comes back as one reply (unpacked a slice at a time) when it is shown
-  // again. chainPut files a chain as the last landed (a table row reads it in its callback, at once); the ladder names the
-  // one on show on every render (chainShow). Any other is deleted from every chain cache and its asks forgotten (ladderAsked,
-  // unless one is still waiting on it), so asking again re-sends. With no worker nothing is dropped: chainWork fills the
-  // caches on this thread and nothing calls chainPut.
-  var chainUsed = [], chainShown = null, chainLast = null;
-  function chainKeep(c, f) { var key = chainKey(c, f); if (!key) return; chainLast = key; if (chainUsed.indexOf(key) < 0) chainUsed.push(key); chainTrim(); }
-  function chainShow(c, f) { var key = chainKey(c, f); if (!key || key === chainShown) return; chainShown = key; chainTrim(); }
-  function chainTrim() {
-    chainUsed = chainUsed.filter(function (key) {
-      if (key === chainShown || key === chainLast) return true;
-      CHAIN.forEach(function (n) { delete chainCaches[n][key]; });
-      Object.keys(ladderAsked).forEach(function (k) { if (k.slice(-key.length - 1) === '|' + key && !ladderThen[k]) delete ladderAsked[k]; });
+  // Step 63: the page drops the copy × fork chains the worker sent once the view has moved past them, not keeps every one
+  // seen. Rung 38's chain is 1–1.5 million objects (its [x, y] pairs); after 18 picks the page held 240 MB of them, and V8's
+  // last marking pass over that heap ran ~42 ms of the page's thread in one task (it grows with the live heap). The ladder
+  // names the chain on show on every render (chainShow); only when that changes (a new copy or fork picked) is every chain
+  // dropped but the new one on show and the one shown before it (still drawn until the new one lands). A chain landing
+  // (chainPut → chainKeep) never drops anything: a rung reading several chains at once (rung 21: every fork of its copy) or a
+  // table filling its 12 rows keeps them all while the view stays, so a render can never drop what it asks for and loop.
+  // A dropped chain's asks are forgotten (ladderAsked, unless one still waits on it), so asking again re-sends; the worker
+  // keeps every chain. With no worker nothing is dropped: chainWork fills the caches on this thread and nothing calls chainPut.
+  var chainUsed = [], chainShown = null;
+  function chainKeep(c, f) { var key = chainKey(c, f); if (key && chainUsed.indexOf(key) < 0) chainUsed.push(key); }
+  function chainShow(c, f) {
+    var key = chainKey(c, f); if (!key || key === chainShown) return;
+    var was = chainShown; chainShown = key;
+    chainUsed = chainUsed.filter(function (k) {
+      if (k === key || k === was) return true;
+      CHAIN.forEach(function (n) { delete chainCaches[n][k]; });
+      Object.keys(ladderAsked).forEach(function (a) { if (a.slice(-k.length - 1) === '|' + k && !ladderThen[a]) delete ladderAsked[a]; });
       return false;
     });
   }
