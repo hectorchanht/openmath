@@ -3,7 +3,7 @@
 // browser per run, a trace from navigation to 3 s after it; prints every main-thread task up to the first paint + 1 frame,
 // each with its parser chunk (ParseHTML start/end line), scripts, style, layout, paint, and with --profile the top
 // self-time JS / native frames from V8's sampling profiler inside each task over 8 ms.
-//   node scripts/parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--order] [--net=latencyMs,downKbps] [--after=ms] [--port=9341] [--json=out.json] [--trace=raw.json]
+//   node scripts/parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--order] [--net=latencyMs,downKbps] [--after=ms] [--port=9341] [--json=out.json] [--trace=raw.json] [--replace=A=>B] [--cats=a,b]
 // Step 55: --layouts adds every Layout over 1 ms (dirty / total objects, root), the largest after the first screen's and
 // after the first paint; --fonts adds the font / shaping work inside every Layout over 5 ms (fallback fonts' first use).
 // Step 56: --runs (implies --fonts) adds each shaping call over 0.3 ms inside those layouts and what inside it took the time;
@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 const argv = process.argv.slice(2), opt = (k, d) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
 const url = argv.find((a) => !a.startsWith('--')), CPU = +opt('cpu', 4), PROFILE = argv.includes('--profile'), FONTS = argv.includes('--fonts') || argv.includes('--runs') || argv.includes('--order'), RUNS = argv.includes('--runs'), WHY = argv.includes('--why'), port = +opt('port', 9341), jsonOut = opt('json', ''), traceOut = opt('trace', '');
-if (!url) { console.error('usage: parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--order] [--net=latencyMs,downKbps] [--after=ms] [--port=N] [--json=out.json] [--trace=raw.json]'); process.exit(2); }
+if (!url) { console.error('usage: parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--order] [--net=latencyMs,downKbps] [--after=ms] [--port=N] [--json=out.json] [--trace=raw.json] [--replace=A=>B] [--cats=a,b]'); process.exit(2); }
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'om-trace-'));
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
@@ -37,11 +37,23 @@ try {
   if (CPU > 1) await send('Emulation.setCPUThrottlingRate', { rate: CPU }, sessionId);
   // Step 59: --net=latencyMs,downKbps throttles the network (CDP Network.emulateNetworkConditions), so the HTML arrives as it does over a real link.
   const NET = opt('net', ''); if (NET) { const [lat, kbps] = NET.split(',').map(Number); await send('Network.enable', {}, sessionId); await send('Network.emulateNetworkConditions', { offline: false, latency: lat || 0, downloadThroughput: (kbps || 0) * 128, uploadThroughput: (kbps || 0) * 128 }, sessionId); }
+  // Step 60: --replace=A=>B (repeatable; A taken literally) rewrites the page's HTML as it is served (CDP Fetch), so one
+  // build's variants are traced against each other on the live host, e.g. a font stack with a family left out.
+  const REPL = argv.filter((a) => a.startsWith('--replace=')).map((a) => a.slice(10).split('=>'));
+  if (REPL.length) {
+    await send('Fetch.enable', { patterns: [{ resourceType: 'Document', requestStage: 'Response' }] }, sessionId);
+    handlers.push(async (m) => { if (m.method !== 'Fetch.requestPaused' || m.sessionId !== sessionId) return;
+      const p = m.params, b = await send('Fetch.getResponseBody', { requestId: p.requestId }, sessionId);
+      let html = b.base64Encoded ? Buffer.from(b.body, 'base64').toString('utf8') : b.body, hits = 0;
+      for (const [a, c] of REPL) { const n = html.split(a).length - 1; hits += n; html = html.split(a).join(c ?? ''); }
+      if (!hits) console.error('--replace: no match in ' + p.request.url);
+      await send('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: p.responseStatusCode || 200, responseHeaders: (p.responseHeaders || []).filter((h) => !/^content-(length|encoding)$/i.test(h.name)), body: Buffer.from(html).toString('base64') }, sessionId); });
+  }
   const events = []; let done;
   const finished = new Promise((r) => { done = r; });
   handlers.push((m) => { if (m.method === 'Tracing.dataCollected') events.push(...m.params.value); if (m.method === 'Tracing.tracingComplete') done(); });
   const cats = ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing', 'loading']
-    .concat(PROFILE ? ['disabled-by-default-v8.cpu_profiler', 'v8.execute'] : []).concat(FONTS ? ['fonts', 'blink'] : []).concat(WHY ? ['disabled-by-default-devtools.timeline.invalidationTracking'] : []);
+    .concat(PROFILE ? ['disabled-by-default-v8.cpu_profiler', 'v8.execute'] : []).concat(FONTS ? ['fonts', 'blink'] : []).concat(WHY ? ['disabled-by-default-devtools.timeline.invalidationTracking'] : []).concat(opt('cats', '').split(',').filter(Boolean));
   await send('Tracing.start', { traceConfig: { includedCategories: cats, recordMode: 'recordAsMuchAsPossible' }, transferMode: 'ReportEvents' });
   await send('Page.navigate', { url }, sessionId);
   await sleep(3000);
@@ -154,7 +166,7 @@ try {
     const outer = gf.filter((e) => !gf.some((o) => o !== e && o.ts <= e.ts && o.ts + o.dur >= e.ts + e.dur && o.dur > e.dur));
     const fsum = (a, b) => +(outer.filter((e) => e.ts >= a && e.ts < b).reduce((s, e) => s + e.dur, 0) / 1000).toFixed(1);
     const ht = es && main.find((e) => e.name === 'RunTask' && e.ph === 'X' && e.ts <= es.ts && e.ts + e.dur >= es.ts + es.dur);
-    console.log(L1 ? `order: head task ${ht ? (ht.dur / 1000).toFixed(1) : '?'} ms (its script ${es ? (es.dur / 1000).toFixed(1) : '?'}); head timers ${fired}/${heads.length} before the first layout (at ${ms(L1.ts)}, ${(L1.dur / 1000).toFixed(1)} ms, ${L1.args.beginData.totalObjects} objects); font open before it ${fsum(ph.ts, L1.ts)} ms, inside it ${fsum(L1.ts, L1.ts + L1.dur)} ms; FCP ${fcp ? ms(fcp.ts) : '?'}` : 'order: no first layout found');
+    console.log(L1 ? `order: head task ${ht ? (ht.dur / 1000).toFixed(1) : '?'} ms (its script ${es ? (es.dur / 1000).toFixed(1) : '?'}); head timers ${fired}/${heads.length} before the first layout (at ${ms(L1.ts)}, ${(L1.dur / 1000).toFixed(1)} ms, ${L1.args.beginData.totalObjects} objects); font open before it ${fsum(ph.ts, L1.ts)} ms, inside it ${fsum(L1.ts, L1.ts + L1.dur)} ms (${gf.filter((e) => e.ts >= L1.ts && e.ts <= L1.ts + L1.dur).length} look-ups, ${gf.filter((e) => e.ts >= ph.ts && e.ts < L1.ts).length} before); FCP ${fcp ? ms(fcp.ts) : '?'}` : 'order: no first layout found');
   }
   const loafLike = rows.filter((r) => r.dur > 1);
   console.log(`firstPaint at ${fp ? ms(fp.ts) : '?'} ms (cpu ${CPU}×${PROFILE ? ', profiled' : ''})`);

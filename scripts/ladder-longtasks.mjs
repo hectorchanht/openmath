@@ -14,12 +14,20 @@
 // Step 50: --cpu=N (anywhere in the arguments) runs each tab at a slow phone's CPU, Emulation.setCPUThrottlingRate rate N
 // (4 = ~4× slower main thread), set before navigation; the control task stays 120 ms of wall time (a busy loop on
 // performance.now()), so the measure stays able to see a 120 ms task at any rate.
+// Step 60: --capture=<dir> (pick mode) keeps a flight-recorder trace: Chrome tracing runs in a ring buffer through a rung's
+// clicks; when a click's window holds a task over 50 ms (longtask or long animation frame), the buffer is kept as
+// <dir>/md<N>-<k>.json (the trace events around that window, its LoAF scripts and a summary of the task: its wall and
+// thread time, and the self time inside it by event: script, GC, style, layout, paint, worker message, decode), and the
+// line `capture md N click k: …` names it. A click under 50 ms keeps nothing. --capture-ms=N moves the bar (diagnostic).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { summarizeTask } from './trace-summary.mjs';
 const argv = process.argv.slice(2), cpuArg = argv.find((a) => /^--cpu=/.test(a)), CPU = cpuArg ? +cpuArg.slice(6) : 1;
-const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--cpu=/.test(a));
+const capArg = argv.find((a) => /^--capture=/.test(a)), CAP = capArg ? capArg.slice(10) : '', capMsArg = argv.find((a) => /^--capture-ms=/.test(a)), CAP_MS = capMsArg ? +capMsArg.slice(13) : 50;
+const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|capture-ms)=/.test(a));
+if (CAP) fs.mkdirSync(CAP, { recursive: true });
 if (!(CPU >= 1)) { console.error('--cpu=N: N ≥ 1'); process.exit(2); }
 if (!base || !out || !/^(open|table|pick)$/.test(mode || '') || !mdList) { console.error('usage: ladder-longtasks.mjs <base> <out.json> open|table|pick <md,md,…> [port] [--cpu=4]'); process.exit(2); }
 const mds = mdList.split(',').filter(Boolean).map(Number), port = +(portArg || 9333);
@@ -75,6 +83,19 @@ for (const [md, P] of Object.entries(STEM)) PICKS[md] = (md === '13' ? ['#mCopyP
   .concat(['Side', 'Depth'].map((g) => `#m${P}${g} .fly`), md === '19' ? ['open:#mWigG button'] : [], ['Zoom', 'Dec'].map((g) => `#m${P}${g} .fly`),
     md === '13' ? [] : [`#m${P}CopyPick .fly`]);  // rung 19's zoom shows once a guess is in: guess first
 const results = {};
+// Step 60: the flight recorder. Tracing writes to a ring buffer (recordContinuously) read only when a click is kept;
+// otherwise the stream is closed unread. Categories: the timeline (tasks, script, style, layout, paint, worker messages,
+// decodes), V8's GC (MinorGC / MajorGC / incremental marking), the page's marks (each click is a mark: its time in the trace).
+const CATS = ['toplevel', 'devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing', 'v8', 'v8.execute', 'disabled-by-default-v8.gc', 'loading'];
+const startTrace = () => send('Tracing.start', { traceConfig: { includedCategories: CATS, recordMode: 'recordContinuously', traceBufferSizeInKb: 200000 }, transferMode: 'ReturnAsStream' });
+async function endTrace(keep) {
+  const done = new Promise((r) => { const h = (m) => { if (m.method === 'Tracing.tracingComplete') { handlers.splice(handlers.indexOf(h), 1); r(m.params.stream); } }; handlers.push(h); });
+  await send('Tracing.end'); const stream = await done;
+  if (!keep) { if (stream) await send('IO.close', { handle: stream }); return null; }
+  let txt = ''; for (;;) { const r = await send('IO.read', { handle: stream, size: 1 << 22 }); txt += r.base64Encoded ? Buffer.from(r.data, 'base64').toString('utf8') : r.data; if (r.eof) break; }
+  await send('IO.close', { handle: stream });
+  const j = JSON.parse(txt); return Array.isArray(j) ? j : j.traceEvents;
+}
 async function picks(md) {
   const T = await tab(), url = md >= 13 ? `${base}/?md=${md}&mc=1.9&mt=1.4` : `${base}/?md=${md}`, t0 = Date.now();
   await send('Page.navigate', { url }, T.sessionId);
@@ -90,21 +111,41 @@ async function picks(md) {
   }
   if (res.control < 100) throw new Error(`md ${md}: neither detector saw a 120 ms control task (saw ${res.control} ms)`);
   const tAfter = await T.ev('performance.now()');
+  if (CAP) { await startTrace(); await sleep(300); }
+  let k = 0;
   for (const sel of PICKS[md] || []) {
     const one = sel.startsWith('open:'), q = one ? sel.slice(5) : sel;
     const n = one ? 1 : await T.ev(`document.querySelectorAll(${JSON.stringify(q)}).length`);
     for (let i = 0; i < n; i++) {
-      const tc = await T.ev(`(function(){var b=document.querySelectorAll(${JSON.stringify(q)})[${i}];if(!b||b.disabled||b.offsetParent===null)return -1;var t=performance.now();b.click();return t;})()`);
+      const tc = await T.ev(`(function(){var b=document.querySelectorAll(${JSON.stringify(q)})[${i}];if(!b||b.disabled||b.offsetParent===null)return -1;var t=performance.now();performance.mark('om-pick-${k}');b.click();return t;})()`);
       if (tc < 0) { res.clicks.push({ sel: q, i, skipped: 'disabled or hidden' }); continue; }
       // Rungs 13–39: the window runs until the worker has answered (skeleton hidden, guesses drawn) and 0.6 s more, 1.2 s at least.
       const t1 = Date.now(); let ansMs = 0;
       if (md >= 13) { await sleep(50); while (Date.now() - t1 < 300000 && !(await T.ev(answered(md)))) await sleep(50); ansMs = Date.now() - t1; await sleep(600); }
       await sleep(Math.max(0, 1200 - (Date.now() - t1)));
-      res.clicks.push({ sel: q, i, url: await T.ev('location.search'), answerMs: ansMs, tc, tEnd: await T.ev('performance.now()'), text: await T.ev(text(md)) });
+      const c = { sel: q, i, k, url: await T.ev('location.search'), answerMs: ansMs, tc, tEnd: await T.ev('performance.now()'), text: await T.ev(text(md)) };
+      res.clicks.push(c);
+      // The flight recorder: this window's longest task from both detectors now (entries come in by its end); kept if over the bar.
+      if (CAP) {
+        const lt = (await T.ev('window.__lt')).filter((x) => x[0] + x[1] >= c.tc && x[0] <= c.tEnd);
+        const lf = (await T.ev('window.__loaf')).filter((x) => x[0] + x[1] >= c.tc && x[0] <= c.tEnd);
+        const worst = Math.max(0, ...lt.map((x) => x[1]), ...lf.filter((x) => x[2] > 0).map((x) => x[2] + 50));
+        if (worst > CAP_MS) {
+          const evs = await endTrace(true), mk = evs.find((e) => e.name === 'om-pick-' + k), from = mk ? mk.ts - 100000 : -Infinity, to = mk ? mk.ts + (c.tEnd - c.tc) * 1000 + 100000 : Infinity;
+          const kept = evs.filter((e) => e.ph === 'M' || (e.ts >= from && e.ts <= to));
+          const sum = summarizeTask(evs, 'om-pick-' + k, (c.tEnd - c.tc) * 1000), file = path.join(CAP, `md${md}-${k}.json`);
+          fs.writeFileSync(file, JSON.stringify({ md, k, sel: q, i, url: c.url, cpu: CPU, worst, longtasks: lt, loaf: lf, summary: sum, traceEvents: kept }));
+          c.capture = { file, worst, summary: sum };
+          console.log(`capture md ${md} click ${k} (${q} ${i}): ${worst} ms → ${file} ` + JSON.stringify(sum));
+          await startTrace(); await sleep(300);
+        }
+      }
+      k++;
     }
   }
   // Each click's longest task, read once every click is done and 2 s more (late entries in): any task that overlaps
   // its window, from the click until its window closed.
+  if (CAP) await endTrace(false);
   await sleep(2000);
   const all = (await T.ev('window.__lt')).filter((x) => x[0] >= tAfter), gaps = (await T.ev('window.__gap')).filter((x) => x[0] >= tAfter);
   const loaf = (await T.ev('window.__loaf')).filter((x) => x[0] >= tAfter), held = loaf.filter((x) => x[2] > 0).map((x) => [x[0], x[1], x[2] + 50, x[3], x[4]]);

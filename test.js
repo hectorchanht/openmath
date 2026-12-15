@@ -5215,6 +5215,39 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     }));
     ok(/if \(!f\.startsWith\(root\)/.test(cs) && /setTimeout\(next, gap\)/.test(cs) && /if \(ext !== '\.html'\) return res\.end\(body\)/.test(cs), 'chunk-serve.mjs: root guard, a gap between HTML chunks, other files in one write');
   }
+  // --- Step 60: the stray picks caught by a flight recorder; the first layout's last font look-ups named ---
+  {
+    const vm = require('vm'), cp = require('child_process'), lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8'), ps = fs.readFileSync(path.join(__dirname, 'scripts', 'parser-slice.mjs'), 'utf8');
+    // 1. --capture=<dir> / --capture-ms=N are taken out of the positional arguments anywhere; the bar is 50 ms unless moved; the dir is made.
+    const blk = lsrc.slice(lsrc.indexOf('const argv = '), lsrc.indexOf('const mds = '));
+    const parse = (args) => { const made = []; try { return Object.assign(vm.runInNewContext(blk + '; ({ CPU, CAP, CAP_MS, base, out, mode, mdList, portArg })', { process: { argv: ['node', 's'].concat(args), exit: (c) => { throw new Error('exit ' + c); } }, console: { error() {} }, fs: { mkdirSync: (d) => made.push(d) } }), { made }); } catch (e) { return e.message; } };
+    const a = parse(['--capture=/tmp/c', 'http://x', 'o.json', 'pick', '8,9', '--cpu=4', '9400']), b = parse(['http://x', 'o.json', 'pick', '29', '--capture-ms=-1', '--capture=d']), c = parse(['http://x', 'o.json', 'pick', '8']);
+    ok(a.CAP === '/tmp/c' && a.CAP_MS === 50 && a.CPU === 4 && a.base === 'http://x' && a.mdList === '8,9' && a.portArg === '9400' && a.made.join() === '/tmp/c' && b.CAP === 'd' && b.CAP_MS === -1 && b.mdList === '29' && c.CAP === '' && c.made.length === 0,
+      'ladder-longtasks --capture=<dir> (+ --capture-ms=N, 50 by default) parsed anywhere, the other arguments keep their places, the dir made only when asked: ' + JSON.stringify([a, b, c]));
+    // 2. The recorder: a ring buffer read only when kept (else the stream is closed unread), each click a mark, the same 50 ms bar
+    //    from both detectors, the kept file named per rung and click, tracing restarted after a keep and ended after the rung.
+    ok(/recordMode: 'recordContinuously'/.test(lsrc) && /transferMode: 'ReturnAsStream'/.test(lsrc) && /if \(!keep\) \{ if \(stream\) await send\('IO\.close', \{ handle: stream \}\); return null; \}/.test(lsrc) &&
+      /performance\.mark\('om-pick-\$\{k\}'\);b\.click\(\)/.test(lsrc) && /if \(worst > CAP_MS\)/.test(lsrc) && /x\[2\] \+ 50/.test(lsrc) && /`md\$\{md\}-\$\{k\}\.json`/.test(lsrc) &&
+      /'disabled-by-default-v8\.gc'/.test(lsrc) && /if \(CAP\) await endTrace\(false\);/.test(lsrc) && lsrc.split('await startTrace(); await sleep(300);').length === 3,
+      'the flight recorder: ring buffer, stream closed unread unless kept, a mark per click, the 50 ms bar on both detectors, md<N>-<k>.json, GC traced, restarted after a keep, ended per rung');
+    // 3. Its reader, run for real on a made-up trace: the longest top-level task on the mark's thread, its wall and thread time,
+    //    GC inside it, self time by event (script by file and function), every task over 50 ms; another thread's task not counted.
+    const T = (name, ts, dur, extra) => Object.assign({ name, ph: 'X', pid: 1, tid: 7, ts, dur, cat: 'devtools.timeline' }, extra || {});
+    const ev = [{ name: 'om-pick-3', ph: 'R', cat: 'blink.user_timing', pid: 1, tid: 7, ts: 1000 }, { name: 'thread_name', ph: 'M', pid: 1, tid: 7, args: { name: 'CrRendererMain' } },
+      T('RunTask', 5000, 80000, { tdur: 21000 }), T('FunctionCall', 6000, 30000, { args: { data: { url: 'https://x/mandel.js?v=1', functionName: 'step' } } }), T('MinorGC', 10000, 10000),
+      T('MajorGC', 40000, 25000), T('Layout', 70000, 5000), T('RunTask', 100000, 3000), T('RunTask', 2000, 300000, { tid: 8 }), T('RunTask', 900000, 60000, { tdur: 59000 })];
+    const run = (evs, mark, win) => { try { return JSON.parse(cp.execFileSync(process.execPath, ['--input-type=module', '-e', `import { summarizeTask } from ${JSON.stringify(path.join(__dirname, 'scripts', 'trace-summary.mjs'))}; console.log(JSON.stringify(summarizeTask(${JSON.stringify(evs)}, ${JSON.stringify(mark)}, ${win})));`], { encoding: 'utf8' })); } catch (e) { return String(e.message).slice(0, 300); } };
+    const s1 = run(ev, 'om-pick-3', 1000000), self = s1.self ? Object.fromEntries(s1.self) : {};
+    ok(s1.wallMs === 80 && s1.threadMs === 21 && s1.atMs === 4 && s1.gcMs === 35 && self['FunctionCall mandel.js step'] === 20 && self.MinorGC === 10 && self.MajorGC === 25 && self.Layout === 5 && self['(task itself)'] === 20 &&
+      JSON.stringify(s1.tasksOver50) === '[[4,80,21],[899,60,59]]',
+      'trace-summary names what is inside the longest task: wall 80 / thread 21 ms, GC 35, self time by event (script by file and function), every task over 50 ms, another thread\'s not counted: ' + JSON.stringify(s1));
+    const s2 = run(ev, 'om-pick-9', 1000000), s3 = run(ev.slice(0, 2), 'om-pick-3', 1000);
+    ok(s2.error === 'mark om-pick-9 not in the trace' && s3.error === 'no task in the window', 'trace-summary says so when the mark or the task is missing (never a silent empty summary): ' + JSON.stringify([s2, s3]));
+    // 4. The font tracer: --replace=A=>B rewrites the served HTML (CDP Fetch) and says so when nothing matched; --order counts the look-ups.
+    ok(/argv\.filter\(\(a\) => a\.startsWith\('--replace='\)\)/.test(ps) && /resourceType: 'Document', requestStage: 'Response'/.test(ps) && /if \(!hits\) console\.error\('--replace: no match in '/.test(ps) &&
+      /\[--replace=A=>B\]/.test(ps) && /look-ups, \$\{/.test(ps) && /opt\('cats', ''\)/.test(ps),
+      'the tracer takes --replace=A=>B (the served page rewritten, a miss reported), --cats=… and counts the first layout\'s font look-ups');
+  }
   // --- Step 53: the explorer's boot task split (its closure compiled with the streamed file, the ladder's first panel in a task of its own) ---
   {
     const vm = require('vm'), msrc53 = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8'), body = explorerBody();
