@@ -3,19 +3,20 @@
 // browser per run, a trace from navigation to 3 s after it; prints every main-thread task up to the first paint + 1 frame,
 // each with its parser chunk (ParseHTML start/end line), scripts, style, layout, paint, and with --profile the top
 // self-time JS / native frames from V8's sampling profiler inside each task over 8 ms.
-//   node scripts/parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--after=ms] [--port=9341] [--json=out.json]
+//   node scripts/parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--after=ms] [--port=9341] [--json=out.json] [--trace=raw.json]
 // Step 55: --layouts adds every Layout over 1 ms (dirty / total objects, root), the largest after the first screen's and
 // after the first paint; --fonts adds the font / shaping work inside every Layout over 5 ms (fallback fonts' first use).
 // Step 56: --runs (implies --fonts) adds each shaping call over 0.3 ms inside those layouts and what inside it took the time;
 // --why lists what was invalidated in the 200 ms before every Layout over 5 ms after the first paint (node and reason).
+// Step 58: --trace=raw.json writes every trace event (the page's and its images' documents) for a look of one's own.
 // Numbers: use the run WITHOUT --profile (the sampler inflates layout); --profile is diagnostic only. Needs Google Chrome; node ≥ 22.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 const argv = process.argv.slice(2), opt = (k, d) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
-const url = argv.find((a) => !a.startsWith('--')), CPU = +opt('cpu', 4), PROFILE = argv.includes('--profile'), FONTS = argv.includes('--fonts') || argv.includes('--runs'), RUNS = argv.includes('--runs'), WHY = argv.includes('--why'), port = +opt('port', 9341), jsonOut = opt('json', '');
-if (!url) { console.error('usage: parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--after=ms] [--port=N] [--json=out.json]'); process.exit(2); }
+const url = argv.find((a) => !a.startsWith('--')), CPU = +opt('cpu', 4), PROFILE = argv.includes('--profile'), FONTS = argv.includes('--fonts') || argv.includes('--runs'), RUNS = argv.includes('--runs'), WHY = argv.includes('--why'), port = +opt('port', 9341), jsonOut = opt('json', ''), traceOut = opt('trace', '');
+if (!url) { console.error('usage: parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--after=ms] [--port=N] [--json=out.json] [--trace=raw.json]'); process.exit(2); }
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'om-trace-'));
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
@@ -44,6 +45,7 @@ try {
   await send('Tracing.end');
   await finished;
   await send('Target.closeTarget', { targetId });
+  if (traceOut) fs.writeFileSync(traceOut, JSON.stringify(events));
   // The renderer main thread: the thread that ran ParseHTML.
   const ph = events.find((e) => e.name === 'ParseHTML');
   if (!ph) throw new Error('no ParseHTML in the trace');
