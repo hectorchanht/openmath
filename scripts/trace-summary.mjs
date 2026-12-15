@@ -53,3 +53,22 @@ export function threadTimes(events, marks) {
       over50: top.filter((t) => t.dur > 50000).map((t) => [ms(t.ts - m.ts), ms(t.dur), ms(t.tdur)]) };
   });
 }
+// Step 63: the collector's own pauses in a click's window. Per mark, the longest MajorGC on the mark's thread (the outermost
+// event: its phases inside are not counted again) by thread time: its kind (V8's type, e.g. 'finalize incremental marking via
+// task'), wall and thread ms, the heap before → after (MB); null when no major GC ran there. The step-62 finishing pass read
+// ~42 ms over a 155–255 MB live heap; this is how a smaller heap is shown to shorten it.
+export function majorGc(events, marks) {
+  const byName = new Map();
+  for (const e of events) if (e.cat && e.cat.includes('blink.user_timing') && !byName.has(e.name)) byName.set(e.name, e);
+  const gcs = events.filter((e) => e.ph === 'X' && typeof e.dur === 'number' && e.name === 'MajorGC');
+  const ms = (us) => +(us / 1000).toFixed(1), mb = (b) => (b == null ? null : +(b / 1048576).toFixed(1));
+  return marks.map(({ name, winUs }) => {
+    const m = byName.get(name);
+    if (!m) return { name, error: 'mark ' + name + ' not in the trace' };
+    const mine = gcs.filter((e) => e.pid === m.pid && e.tid === m.tid && e.ts + e.dur >= m.ts && e.ts <= m.ts + winUs);
+    const top = mine.filter((e) => !mine.some((o) => o !== e && o.ts <= e.ts && o.ts + o.dur >= e.ts + e.dur && (o.dur > e.dur || o.ts < e.ts)));
+    if (!top.length) return { name, gc: null, count: 0 };
+    const g = top.reduce((a, e) => ((e.tdur ?? e.dur) > (a.tdur ?? a.dur) ? e : a)), d = g.args || {};
+    return { name, count: top.length, gc: { type: d.type || null, wallMs: ms(g.dur), threadMs: ms(g.tdur ?? g.dur), beforeMB: mb(d.usedHeapSizeBefore), afterMB: mb(d.usedHeapSizeAfter) } };
+  });
+}

@@ -33,10 +33,17 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { summarizeTask, threadTimes } from './trace-summary.mjs';
+import { majorGc, summarizeTask, threadTimes } from './trace-summary.mjs';
+import { heapSummary, readSnapshot } from './heap-summary.mjs';
 const argv = process.argv.slice(2), cpuArg = argv.find((a) => /^--cpu=/.test(a)), CPU = cpuArg ? +cpuArg.slice(6) : 1;
 const capArg = argv.find((a) => /^--capture=/.test(a)), CAP = capArg ? capArg.slice(10) : '', capMsArg = argv.find((a) => /^--capture-ms=/.test(a)), CAP_MS = capMsArg ? +capMsArg.slice(13) : 50;
-const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|capture-ms)=/.test(a));
+// Step 63: --heap (pick mode) reads the page's live heap per rung: after the rung answered and again after every click, a full
+// GC first (HeapProfiler.collectGarbage), then Runtime.getHeapUsage (usedMB: the JS heap V8 marks; backingMB: typed arrays'
+// off-heap stores; embedderMB: Blink's). --snapshot=<dir> (implies --heap) also writes each rung's heap snapshot after its
+// clicks as <dir>/md<N>.heapsnapshot and names its top retainers (scripts/heap-summary.mjs: dominators, retained size).
+const HEAP = argv.includes('--heap') || argv.some((a) => /^--snapshot=/.test(a)), snapArg = argv.find((a) => /^--snapshot=/.test(a)), SNAP = snapArg ? snapArg.slice(11) : '';
+const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|capture-ms|snapshot)=/.test(a) && a !== '--heap');
+if (SNAP) fs.mkdirSync(SNAP, { recursive: true });
 if (CAP) fs.mkdirSync(CAP, { recursive: true });
 if (!(CPU >= 1)) { console.error('--cpu=N: N ≥ 1'); process.exit(2); }
 if (!base || !out || !/^(open|table|pick)$/.test(mode || '') || !mdList) { console.error('usage: ladder-longtasks.mjs <base> <out.json> open|table|pick <md,md,…> [port] [--cpu=4]'); process.exit(2); }
@@ -107,12 +114,24 @@ async function endTrace(keep) {
   await send('IO.close', { handle: stream });
   const j = JSON.parse(txt); return Array.isArray(j) ? j : j.traceEvents;
 }
+// Step 63: the live heap, after a full GC (what V8's marking has to walk), in MB.
+async function heapNow(T) {
+  await send('HeapProfiler.collectGarbage', {}, T.sessionId); await send('HeapProfiler.collectGarbage', {}, T.sessionId);
+  const u = await send('Runtime.getHeapUsage', {}, T.sessionId), mb = (b) => (b == null ? null : +(b / 1048576).toFixed(1));
+  return { usedMB: mb(u.usedSize), totalMB: mb(u.totalSize), embedderMB: mb(u.embedderHeapUsedSize), backingMB: mb(u.backingStorageSize) };
+}
+async function snapshot(T, file) {
+  const fd = fs.openSync(file, 'w'), h = (m) => { if (m.sessionId === T.sessionId && m.method === 'HeapProfiler.addHeapSnapshotChunk') fs.writeSync(fd, m.params.chunk); };
+  handlers.push(h);
+  try { await send('HeapProfiler.takeHeapSnapshot', { reportProgress: false, captureNumericValue: false }, T.sessionId); } finally { handlers.splice(handlers.indexOf(h), 1); fs.closeSync(fd); }
+}
 async function picks(md) {
   const T = await tab(), url = md >= 13 ? `${base}/?md=${md}&mc=1.9&mt=1.4` : `${base}/?md=${md}`, t0 = Date.now();
   await send('Page.navigate', { url }, T.sessionId);
   while (Date.now() - t0 < 300000 && !(await T.ev(answered(md)))) await sleep(50);
   await sleep(1500);
   const res = { md, url, cpu: CPU, clicks: [] };
+  if (HEAP) { await send('HeapProfiler.enable', {}, T.sessionId); res.heapOpen = await heapNow(T); }
   // Control: a 120 ms busy task on the page must show up (longtask entry or timer gap), or the measure is blind (fails loudly).
   const seen = async (t0) => Math.max(0, ...(await T.ev('window.__lt.concat(window.__loaf.map(function(x){return [x[0],x[2]>0?x[2]+50:0];}))')).filter((x) => x[0] >= t0 - 5).map((x) => x[1]));
   res.control = 0;
@@ -152,6 +171,8 @@ async function picks(md) {
         const worst = Math.max(0, ...lt.map((x) => x[1]), ...lf.filter((x) => x[2] > 0).map((x) => x[2] + 50));
         const evs = await endTrace(true), winUs = (c.tEnd - c.tc) * 1000, tt = threadTimes(evs, [{ name: 'om-pick-' + k, winUs }])[0];
         if (tt.error) c.threadError = tt.error; else Object.assign(c, { wallMs: tt.wallMs, pageMs: tt.pageMs, offCpuMs: tt.offCpuMs, over50: tt.over50 });
+        // Step 63: the longest major GC in this click's window (its kind, wall and thread ms, heap before → after).
+        const mg = majorGc(evs, [{ name: 'om-pick-' + k, winUs }])[0]; if (mg.gc) c.majorGc = mg.gc;
         const byThread = c.pageMs > CAP_MS;
         if (byThread || worst > CAP_MS) {
           const mk = evs.find((e) => e.name === 'om-pick-' + k), from = mk ? mk.ts - 100000 : -Infinity, to = mk ? mk.ts + winUs + 100000 : Infinity;
@@ -190,11 +211,18 @@ async function picks(md) {
   res.maxLongTask = Math.max(0, ...res.clicks.map((c) => c.maxLongTask || 0));
   res.maxPageMs = Math.max(0, ...res.clicks.map((c) => c.pageMs || 0));
   res.overWall = res.clicks.filter((c) => c.maxLongTask > 50 || c.wallMs > 50).length; res.overPage = res.clicks.filter((c) => c.pageMs > 50).length;
+  res.majorGcs = res.clicks.filter((c) => c.majorGc).map((c) => [c.k, c.majorGc.type, c.majorGc.wallMs, c.majorGc.threadMs, c.majorGc.beforeMB, c.majorGc.afterMB]);
+  res.maxMajorGcMs = Math.max(0, ...res.clicks.map((c) => (c.majorGc ? c.majorGc.threadMs : 0)));
   res.over40 = res.clicks.filter((c) => c.pageMs > 40).map((c) => [c.k, c.sel + ' ' + c.i, c.wallMs, c.pageMs]); res.kept = res.clicks.filter((c) => c.capture).length;
   res.errors = T.errs;
+  if (HEAP) {
+    res.heapAfter = await heapNow(T);
+    if (SNAP) { const file = path.join(SNAP, `md${md}.heapsnapshot`); await snapshot(T, file); res.snapshot = file; res.retainers = heapSummary(readSnapshot(fs.readFileSync(file))); }
+    console.log(`heap md ${md}: open ${JSON.stringify(res.heapOpen)} → after ${res.clicks.length} clicks ${JSON.stringify(res.heapAfter)}` + (res.retainers ? ' top retainers ' + JSON.stringify(res.retainers.top.slice(0, 8)) : ''));
+  }
   await send('Target.closeTarget', { targetId: T.targetId });
   results[md] = res;
-  console.log(md, JSON.stringify({ control: res.control, clicks: res.clicks.length, skipped: res.clicks.filter((c) => c.skipped).length, maxLongTask: res.maxLongTask, maxGap: res.maxGap, controlWallMs: res.controlWallMs, controlPageMs: res.controlPageMs, overWall: res.overWall, overPage: res.overPage, maxPageMs: res.maxPageMs, over40: res.over40, kept: res.kept, threadErrors: res.threadErrors, worst: res.clicks.filter((c) => c.maxLongTask > 50 || c.wallMs > 50).map((c) => c.url + ' ' + c.maxLongTask + ' (trace ' + c.wallMs + ' wall / ' + c.pageMs + ' thread)'), errors: res.errors }));
+  console.log(md, JSON.stringify({ control: res.control, clicks: res.clicks.length, skipped: res.clicks.filter((c) => c.skipped).length, maxLongTask: res.maxLongTask, maxGap: res.maxGap, controlWallMs: res.controlWallMs, controlPageMs: res.controlPageMs, overWall: res.overWall, overPage: res.overPage, maxPageMs: res.maxPageMs, over40: res.over40, kept: res.kept, maxMajorGcMs: res.maxMajorGcMs, threadErrors: res.threadErrors, worst: res.clicks.filter((c) => c.maxLongTask > 50 || c.wallMs > 50).map((c) => c.url + ' ' + c.maxLongTask + ' (trace ' + c.wallMs + ' wall / ' + c.pageMs + ' thread)'), errors: res.errors }));
   fs.writeFileSync(out, JSON.stringify(results, null, 1));
 }
 async function one(md) {

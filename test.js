@@ -4509,13 +4509,19 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       vm.createContext(ctx6); vm.runInContext(msrc, ctx6);
       const M6 = ctx6.OpenMathMandel, pairs = [];
       M6.COPY_LIST.forEach((c) => M6.FORK_LIST.forEach((f) => pairs.push([c, f])));
-      let calls = 0;
-      const rowLanded = () => { calls++; pairs.forEach((p) => { if (!M6.chainReady(28, p[0], p[1])) M6.chainAsk(28, p[0], p[1], rowLanded); }); };
+      // As explorer.js' tables do: a row is read once it lands and kept in the table's own list (rows[i]); only rows still
+      // empty are asked again. Step 63: the page keeps two chains (on show + last landed), so a row is read in its callback.
+      let calls = 0, sent6 = 0;
+      const rows = pairs.map(() => null);
+      const rowLanded = () => { calls++; pairs.forEach((p, i) => { if (!rows[i] && M6.chainReady(28, p[0], p[1])) rows[i] = M6.wiggleFine(p[0], p[1]); }); pairs.forEach((p, i) => { if (!rows[i]) M6.chainAsk(28, p[0], p[1], rowLanded); }); };
+      M6.chainShow(pairs[0][0], pairs[0][1]);
       pairs.forEach((p) => M6.chainAsk(28, p[0], p[1], rowLanded));
       for (let i = 0; i < 3; i++) pairs.forEach((p) => M6.chainAsk(28, p[0], p[1], rowLanded));
       const posted6 = queue.length;
-      while (queue.length) queue.shift()();
-      ok(posted6 === 12 && calls === 12 && pairs.every((p) => M6.chainReady(28, p[0], p[1])), `rung 28's 12 rows re-asked on every reply: 12 requests posted, the row callback once per landing (${calls} calls)`);
+      while (queue.length && sent6 < 100) { sent6++; queue.shift()(); }
+      const held6 = M6.chainHeld();
+      ok(posted6 === 12 && sent6 === 12 && calls === 12 && rows.every((r) => r && r.slim) && held6.length === 2 && M6.chainReady(28, pairs[0][0], pairs[0][1]) && M6.chainReady(28, pairs[11][0], pairs[11][1]),
+        `rung 28's 12 rows re-asked on every reply: 12 requests posted, the row callback once per landing (${calls} calls), every row read as it landed, the page left holding the chain on show and the last landed (${held6.length})`);
     }
     // No silent stall: with no Worker, or a worker that fails, chainAsk works the rung out on this thread (the full objects).
     for (const kind of ['none', 'fails']) {
@@ -5297,6 +5303,80 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       /if \(\(!\(res\.controlWallMs >= 100 && res\.controlPageMs >= 50\)\)\) throw|if \(!\(res\.controlWallMs >= 100 && res\.controlPageMs >= 50\)\) throw/.test(lsrc) && lsrc.split('const control = (evs) =>').length === 2 && /const evs = await endTrace\(true\); control\(evs\);/.test(lsrc) &&
       /\n        \}\n        await startTrace\(\); await sleep\(300\);\n      \}/.test(lsrc) && /res\.over40 = /.test(lsrc),
       'ladder-longtasks pick --capture: the control read from the recorder (blind = fails), each click cut, read and kept by its thread time or the detectors, summarized by thread when the thread clock fired, restarted every click');
+  }
+  // --- Step 63: a smaller live heap (the page keeps the chain on show and the last one landed, not every one seen) ---
+  {
+    const vm = require('vm'), cp = require('child_process'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8'), lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
+    // 1. The heap reader, run for real on a made-up snapshot: dominators over every edge but weak ones, retained sizes, the
+    //    largest retainer's parts by the edge it holds them by, self size per class; the byte reader = JSON.parse.
+    const S = ['', '(root)', 'Window', 'Object', 'Array', 'cache', 'other', 'a', 'b', 'shared', 'w', 'say "hi" \\ 日'];
+    const NF = 6, nd = (t, name, id, self, ec) => [t, S.indexOf(name), id, self, ec, 0];
+    // 0 root → 1 Window; Window.cache → 2, Window.other → 3; cache.a → 4 (100), cache.b → 5 (50); other.shared → 5; other ⇢ 4 and ⇢ 6 weak only
+    const nodes = [nd(9, '(root)', 1, 0, 1), nd(3, 'Window', 3, 10, 2), nd(3, 'Object', 5, 5, 2), nd(3, 'Object', 7, 7, 3), nd(3, 'Array', 9, 100, 0), nd(3, 'Array', 11, 50, 0), nd(3, 'Array', 13, 999, 0)].flat();
+    const edges = [[1, 0, 1], [2, S.indexOf('cache'), 2], [2, S.indexOf('other'), 3], [2, S.indexOf('a'), 4], [2, S.indexOf('b'), 5], [2, S.indexOf('shared'), 5], [6, S.indexOf('w'), 4], [6, S.indexOf('w'), 6]].map(([t, n, to]) => [t, n, to * NF]).flat();
+    const snap = { snapshot: { meta: { node_fields: ['type', 'name', 'id', 'self_size', 'edge_count', 'detachedness'], node_types: [['hidden', 'array', 'string', 'object', 'code', 'closure', 'regexp', 'number', 'native', 'synthetic'], 'string', 'number', 'number', 'number', 'number'],
+      edge_fields: ['type', 'name_or_index', 'to_node'], edge_types: [['context', 'element', 'property', 'internal', 'hidden', 'shortcut', 'weak'], 'string_or_number', 'node'] }, node_count: 7, edge_count: 8 }, nodes, edges, strings: S };
+    const big = JSON.parse(JSON.stringify(snap)); big.nodes = big.nodes.map((v, i) => (i % NF === 3 ? v * 10486 : v));  // sizes in 0.01 MB
+    const hs = path.join(__dirname, 'scripts', 'heap-summary.mjs');
+    let r = null;
+    try { r = JSON.parse(cp.execFileSync(process.execPath, ['--input-type=module', '-e', `import { heapSummary, readSnapshot } from ${JSON.stringify(hs)}; const s = ${JSON.stringify(JSON.stringify(big))};
+      const b = readSnapshot(Buffer.from(s)), j = JSON.parse(s);
+      console.log(JSON.stringify({ sum: heapSummary(b, 10), same: b.nodes instanceof Uint32Array && b.edges instanceof Uint32Array && JSON.stringify([...b.nodes]) === JSON.stringify(j.nodes) && JSON.stringify([...b.edges]) === JSON.stringify(j.edges) && JSON.stringify(b.strings) === JSON.stringify(j.strings) && b.snapshot.node_count === 7,
+        short: (() => { try { readSnapshot(Buffer.from(s.replace('"node_count":7', '"node_count":8'))); return 'read'; } catch (e) { return e.message; } })() }));`], { encoding: 'utf8' })); } catch (e) { r = String(e.message).slice(0, 400); }
+    const sum = r && r.sum, top = sum ? Object.fromEntries(sum.top.map((t) => [t.node + ' ' + t.retainedMB, t.path])) : {};
+    ok(sum && sum.reachable === 6 && sum.nodes === 7 && sum.totalMB === 1.72 && sum.top.map((t) => t.node + ' ' + t.retainedMB).join() === 'Window 1.72,Object 1.05,Array 1,Array 0.5,Object 0.07' &&
+      top['Object 1.05'] === '[0] › cache' && top['Array 1'] === '[0] › cache › a' && top['Array 0.5'] === '[0] › (Object).b',
+      'heap-summary: retained sizes from the dominator tree (the array two objects hold is the Window\'s, a weak edge holds nothing alive, a node held only weakly is not counted), largest first, each with its path: ' + JSON.stringify(sum && sum.top));
+    ok(sum && JSON.stringify(sum.parts) === '[["cache",1.05],["(Object).b",0.5],["other",0.07]]' && JSON.stringify(sum.byClass.slice(0, 2)) === '[["Array",1.5,2],["Object",0.12,2]]',
+      'heap-summary: the largest retainer\'s parts by the edge it holds them by (a part held through another object named by that edge), self size and count per class: ' + JSON.stringify(sum && [sum.parts, sum.byClass]));
+    ok(r && r.same === true && /read 7 of 8|read 42 of 48|of 48 numbers/.test(r.short),
+      'heap-summary readSnapshot: nodes and edges read from the bytes into typed arrays = JSON.parse, strings with quotes, backslashes and CJK kept; a count the arrays do not hold is an error, never a short read: ' + JSON.stringify(r && r.short));
+    // 2. The page: with a worker, chainPut keeps the chain on show (chainShow, from the ladder's render) and the last one landed;
+    //    any other is deleted from every chain cache (limit and rung 19's wiggle alike) and its ask forgotten, so asking again
+    //    re-sends to the worker. A stand-in Worker (vm) answers with filed caches; the inbox files a reply at once.
+    const posted = [];
+    class W { constructor() { W.last = this; } postMessage(m) { posted.push(m.c.n); } }
+    const pctx = { setTimeout, Worker: W }; vm.createContext(pctx); vm.runInContext(msrc, pctx);
+    const P = pctx.OpenMathMandel, f = M.FORK_LIST[0], [A, B, C] = M.COPY_LIST, kf = M.copyKey(f), K = (c) => M.copyKey(c) + '|' + kf, noop = () => {};
+    const answer = (c) => W.last.onmessage({ data: { md: 38, c, f, S: { slim: true, c, f, caches: { wiggle: { tag: 'w' + c.n }, limit: { tag: 'l' + c.n } } } } });
+    const has = (c) => P.limitReady(c, f) && P.nearReady(19, c, f), none = (c) => !P.limitReady(c, f) && !P.nearReady(19, c, f);
+    P.chainShow(A, f); P.chainAsk(38, A, f, noop); P.chainAsk(38, A, f, noop);
+    const once = posted.join();
+    answer(A); P.chainAsk(38, B, f, noop); answer(B);
+    const held1 = P.chainHeld().join(';'), both = has(A) && has(B);
+    P.chainAsk(38, C, f, noop); answer(C);
+    const held2 = P.chainHeld().join(';'), dropB = none(B) && has(A) && has(C);
+    P.chainAsk(38, A, f, noop); const quiet = posted.join();
+    P.chainAsk(38, B, f, noop); const again = posted.join();
+    P.chainShow(C, f);
+    const held3 = P.chainHeld().join(';'), dropA = none(A) && has(C);
+    ok(once === '7' && both && held1 === [K(A), K(B)].join(';') && dropB && held2 === [K(A), K(C)].join(';') && quiet === '7,5,15' && again === '7,5,15,5' && dropA && held3 === K(C),
+      'chainPut keeps the chain on show and the last one landed: a third landing drops the one between from every chain cache (limit and wiggle), asking for it again re-sends to the worker, the one on show is never re-sent, a new chain on show drops the old: ' + JSON.stringify([once, held1, held2, quiet, again, held3]));
+    // With no worker nothing is dropped: chainWork fills the caches on this thread and only chainPut (a worker's reply) calls chainKeep.
+    ok(msrc.split('chainKeep(c, f);').length === 2 && /CHAIN\.forEach\(function \(n\) \{ if \(n in S\.caches && !\(key in chainCaches\[n\]\)\) chainCaches\[n\]\[key\] = S\.caches\[n\]; \}\);\n    chainKeep\(c, f\);/.test(msrc) &&
+      /if \(md >= 19\) chainShow\(copyNow\(\), forkNow\(\)\);/.test(msrc) && /function ladderState\(\) \{\n      if \(!pick\) pick = firstPick\(md\);\n      if \(md >= 19\) chainShow/.test(msrc) &&
+      /if \(k\.slice\(-key\.length - 1\) === '\|' \+ key && !ladderThen\[k\]\) delete ladderAsked\[k\];/.test(msrc),
+      'mandel.js: only chainPut marks a chain landed, the ladder names the chain on show on every render (rungs 19–39), an ask still waited on is never forgotten');
+    // 2b. The collector's pauses per click (trace-summary majorGc), run for real: the outermost MajorGC on the mark's thread by
+    //     thread time (its phases not counted again), its kind and heap before → after; another thread's or one past the window
+    //     not counted; none = null; a missing mark named.
+    const G = (name, ts, dur, extra) => Object.assign({ name, ph: 'X', pid: 1, tid: 7, ts, dur, cat: 'disabled-by-default-v8.gc' }, extra || {});
+    const gev = [{ name: 'om-pick-1', ph: 'R', cat: 'blink.user_timing', pid: 1, tid: 7, ts: 1000 }, { name: 'om-pick-2', ph: 'R', cat: 'blink.user_timing', pid: 1, tid: 7, ts: 5000000 },
+      G('MajorGC', 2000, 30000, { tdur: 12000, args: { type: 'finalize incremental marking via task', usedHeapSizeBefore: 69206016, usedHeapSizeAfter: 68157440 } }), G('MajorGC', 2100, 29000, { tdur: 11900 }),
+      G('MajorGC', 40000, 20000, { tdur: 19000, args: { type: 'incremental marking step' } }), G('MajorGC', 50000, 90000, { tid: 9, tdur: 90000 }), G('MajorGC', 2000000, 90000, { tdur: 90000 })];
+    let g = null;
+    try { g = JSON.parse(cp.execFileSync(process.execPath, ['--input-type=module', '-e', `import { majorGc } from ${JSON.stringify(path.join(__dirname, 'scripts', 'trace-summary.mjs'))}; console.log(JSON.stringify(majorGc(${JSON.stringify(gev)}, [{ name: 'om-pick-1', winUs: 1000000 }, { name: 'om-pick-2', winUs: 1000000 }, { name: 'om-pick-3', winUs: 1000 }])));`], { encoding: 'utf8' })); } catch (e) { g = String(e.message).slice(0, 300); }
+    ok(g && g[0] && g[0].count === 2 && JSON.stringify(g[0].gc) === '{"type":"incremental marking step","wallMs":20,"threadMs":19,"beforeMB":null,"afterMB":null}' && g[1].count === 0 && g[1].gc === null && g[2].error === 'mark om-pick-3 not in the trace',
+      'trace-summary majorGc: the longest major GC in a click\'s window by thread time (19 of 20 ms, not the 30 ms one with 12 of thread), nested ones once, another thread\'s and one past the window not counted, none = null: ' + JSON.stringify(g));
+    ok(/const mg = majorGc\(evs, \[\{ name: 'om-pick-' \+ k, winUs \}\]\)\[0\]; if \(mg\.gc\) c\.majorGc = mg\.gc;/.test(lsrc) && /res\.maxMajorGcMs = /.test(lsrc),
+      'ladder-longtasks pick --capture: every click\'s longest major GC read from its own cut of the trace, the rung line names the longest (maxMajorGcMs)');
+    // 3. The measure: --heap reads the live heap per rung after a full GC (open and after every click), --snapshot=<dir> writes
+    //    each rung's snapshot and names its top retainers; both parsed anywhere, the other arguments keep their places.
+    ok(/const HEAP = argv\.includes\('--heap'\) \|\| argv\.some\(\(a\) => \/\^--snapshot=\/\.test\(a\)\)/.test(lsrc) && /a !== '--heap'\);/.test(lsrc) && /\^--\(cpu\|capture\|capture-ms\|snapshot\)=/.test(lsrc) &&
+      /await send\('HeapProfiler\.collectGarbage', \{\}, T\.sessionId\);/.test(lsrc) && /send\('Runtime\.getHeapUsage', \{\}, T\.sessionId\)/.test(lsrc) &&
+      /if \(HEAP\) \{ await send\('HeapProfiler\.enable', \{\}, T\.sessionId\); res\.heapOpen = await heapNow\(T\); \}/.test(lsrc) && /res\.heapAfter = await heapNow\(T\);/.test(lsrc) &&
+      /res\.retainers = heapSummary\(readSnapshot\(fs\.readFileSync\(file\)\)\);/.test(lsrc) && /HeapProfiler\.addHeapSnapshotChunk/.test(lsrc),
+      'ladder-longtasks pick --heap / --snapshot=<dir>: the live heap after a full GC on open and after the clicks, the snapshot streamed to a file and read as bytes, its top retainers named');
   }
   // --- Step 53: the explorer's boot task split (its closure compiled with the streamed file, the ladder's first panel in a task of its own) ---
   {
