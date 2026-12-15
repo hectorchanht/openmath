@@ -23,3 +23,26 @@ export function summarizeTask(events, mark, winUs) {
     gcMs: +(gc / 1000).toFixed(1), self: [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, d]) => [k, +(d / 1000).toFixed(1)]),
     tasksOver50: top.filter((t) => t.dur > 50000).map((t) => [+((t.ts - m.ts) / 1000).toFixed(1), +(t.dur / 1000).toFixed(1), t.tdur != null ? +(t.tdur / 1000).toFixed(1) : null]) };
 }
+// Step 61: the pick measure's own thread clock (ladder-longtasks.mjs pick, a light trace through every rung). Per mark (a
+// click, or the control task), the top-level tasks on the mark's thread inside its window: the longest by wall time (dur)
+// and the longest by thread time (tdur). Chrome's CPU throttle spins on the thread (measured at 4×: a fixed loop 52 → 166 ms
+// wall, 164 ms thread), so tdur is the page's time on the slow phone and dur − tdur the thread off the CPU (the host).
+// pageMs is the longest task's thread time: a click counts against the page when it is over 50 ms.
+export function threadTimes(events, marks) {
+  const byName = new Map();
+  for (const e of events) if (e.cat && e.cat.includes('blink.user_timing') && !byName.has(e.name)) byName.set(e.name, e);
+  const runs = events.filter((e) => e.ph === 'X' && typeof e.dur === 'number' && /^(RunTask|ThreadControllerImpl::RunTask)$/.test(e.name));
+  return marks.map(({ name, winUs }) => {
+    const m = byName.get(name);
+    if (!m) return { name, error: 'mark ' + name + ' not in the trace' };
+    const tasks = runs.filter((e) => e.pid === m.pid && e.tid === m.tid && e.ts + e.dur >= m.ts && e.ts <= m.ts + winUs);
+    const top = tasks.filter((t) => !tasks.some((o) => o !== t && o.ts <= t.ts && o.ts + o.dur >= t.ts + t.dur && o.dur > t.dur));
+    if (!top.length) return { name, error: 'no task in the window' };
+    // Chrome leaves tdur out of a task that took no thread time (seen on 1 µs tasks); a longer task without it is an error.
+    if (top.some((t) => t.tdur == null && t.dur > 1000)) return { name, error: 'a task over 1 ms without thread time (tdur)' };
+    for (const t of top) if (t.tdur == null) t.tdur = 0;
+    const w = top.reduce((a, t) => (t.dur > a.dur ? t : a)), p = top.reduce((a, t) => (t.tdur > a.tdur ? t : a)), ms = (us) => +(us / 1000).toFixed(1);
+    return { name, tasks: top.length, wallMs: ms(w.dur), wallThreadMs: ms(w.tdur), pageMs: ms(p.tdur), offCpuMs: ms(w.dur - w.tdur),
+      over50: top.filter((t) => t.dur > 50000).map((t) => [ms(t.ts - m.ts), ms(t.dur), ms(t.tdur)]) };
+  });
+}

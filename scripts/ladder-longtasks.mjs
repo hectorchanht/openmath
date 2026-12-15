@@ -19,11 +19,16 @@
 // <dir>/md<N>-<k>.json (the trace events around that window, its LoAF scripts and a summary of the task: its wall and
 // thread time, and the self time inside it by event: script, GC, style, layout, paint, worker message, decode), and the
 // line `capture md N click k: …` names it. A click under 50 ms keeps nothing. --capture-ms=N moves the bar (diagnostic).
+// Step 61: the thread clock. Without --capture, pick mode runs a light trace (toplevel + the page's marks) through each
+// rung and reads every click's main-thread tasks from it: wallMs (the longest task's wall time), pageMs (the longest
+// thread time, tdur: the page's own time, the CPU throttle's spin included) and offCpuMs. A click counts against the page
+// when pageMs is over 50 ms; one over 50 ms of wall time only is the host's. The 120 ms control task must read as ≥ 100 ms
+// of wall with ≥ 50 ms of thread time in it (the host may hold part of it), or the clock is blind (fails loudly). With --capture, a kept click's summary gives its pageMs.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { summarizeTask } from './trace-summary.mjs';
+import { summarizeTask, threadTimes } from './trace-summary.mjs';
 const argv = process.argv.slice(2), cpuArg = argv.find((a) => /^--cpu=/.test(a)), CPU = cpuArg ? +cpuArg.slice(6) : 1;
 const capArg = argv.find((a) => /^--capture=/.test(a)), CAP = capArg ? capArg.slice(10) : '', capMsArg = argv.find((a) => /^--capture-ms=/.test(a)), CAP_MS = capMsArg ? +capMsArg.slice(13) : 50;
 const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|capture-ms)=/.test(a));
@@ -87,7 +92,8 @@ const results = {};
 // otherwise the stream is closed unread. Categories: the timeline (tasks, script, style, layout, paint, worker messages,
 // decodes), V8's GC (MinorGC / MajorGC / incremental marking), the page's marks (each click is a mark: its time in the trace).
 const CATS = ['toplevel', 'devtools.timeline', 'disabled-by-default-devtools.timeline', 'disabled-by-default-devtools.timeline.frame', 'blink.user_timing', 'v8', 'v8.execute', 'disabled-by-default-v8.gc', 'loading'];
-const startTrace = () => send('Tracing.start', { traceConfig: { includedCategories: CATS, recordMode: 'recordContinuously', traceBufferSizeInKb: 200000 }, transferMode: 'ReturnAsStream' });
+const LIGHT = ['toplevel', 'blink.user_timing'];
+const startTrace = (cats = CATS) => send('Tracing.start', { traceConfig: { includedCategories: cats, recordMode: 'recordContinuously', traceBufferSizeInKb: 200000 }, transferMode: 'ReturnAsStream' });
 async function endTrace(keep) {
   const done = new Promise((r) => { const h = (m) => { if (m.method === 'Tracing.tracingComplete') { handlers.splice(handlers.indexOf(h), 1); r(m.params.stream); } }; handlers.push(h); });
   await send('Tracing.end'); const stream = await done;
@@ -105,8 +111,9 @@ async function picks(md) {
   // Control: a 120 ms busy task on the page must show up (longtask entry or timer gap), or the measure is blind (fails loudly).
   const seen = async (t0) => Math.max(0, ...(await T.ev('window.__lt.concat(window.__loaf.map(function(x){return [x[0],x[2]>0?x[2]+50:0];}))')).filter((x) => x[0] >= t0 - 5).map((x) => x[1]));
   res.control = 0;
+  if (!CAP) { await startTrace(LIGHT); await sleep(300); }
   for (let a = 0; a < 3 && !(res.control >= 100); a++) {
-    const tk = await T.ev(`(function(){var t=performance.now();setTimeout(function(){var e=performance.now()+120;while(performance.now()<e);},0);return t;})()`);
+    const tk = await T.ev(`(function(){var t=performance.now();performance.mark('om-control-${a}');setTimeout(function(){var e=performance.now()+120;while(performance.now()<e);},0);return t;})()`);
     for (let w = 0; w < 20 && !(res.control >= 100); w++) { await sleep(100); res.control = await seen(tk); }
   }
   if (res.control < 100) throw new Error(`md ${md}: neither detector saw a 120 ms control task (saw ${res.control} ms)`);
@@ -140,8 +147,21 @@ async function picks(md) {
           await startTrace(); await sleep(300);
         }
       }
+      if (c.capture && c.capture.summary.threadMs != null) Object.assign(c, { wallMs: c.capture.summary.wallMs, pageMs: c.capture.summary.threadMs, offCpuMs: c.capture.summary.offCpuMs });
       k++;
     }
+  }
+  // Step 61: the thread clock, read once per rung: the control first (it must read as the page's), then every click.
+  if (!CAP) {
+    const evs = await endTrace(true), ctl = threadTimes(evs, [0, 1, 2].map((a) => ({ name: 'om-control-' + a, winUs: 2500000 }))).filter((r) => !r.error);
+    // The control is 120 ms of wall time (a loop on performance.now()), so the host's share of it is off the CPU: the clock
+    // must see it as a task of ≥ 100 ms wall and read ≥ 50 ms of thread time in it, or it is blind.
+    const cw = ctl.reduce((a, r) => (r.wallMs > (a ? a.wallMs : 0) ? r : a), null);
+    res.controlWallMs = cw ? cw.wallMs : 0; res.controlPageMs = cw ? cw.wallThreadMs : 0;
+    if (!(res.controlWallMs >= 100 && res.controlPageMs >= 50)) throw new Error(`md ${md}: the thread clock read the 120 ms control task as ${res.controlWallMs} ms wall, ${res.controlPageMs} ms of thread time (blind)`);
+    const live = res.clicks.filter((c) => !c.skipped), tt = threadTimes(evs, live.map((c) => ({ name: 'om-pick-' + c.k, winUs: (c.tEnd - c.tc) * 1000 })));
+    live.forEach((c, j) => { const r = tt[j]; if (r.error) c.threadError = r.error; else Object.assign(c, { wallMs: r.wallMs, pageMs: r.pageMs, offCpuMs: r.offCpuMs, over50: r.over50 }); });
+    res.threadErrors = live.filter((c) => c.threadError).map((c) => c.k + ': ' + c.threadError);
   }
   // Each click's longest task, read once every click is done and 2 s more (late entries in): any task that overlaps
   // its window, from the click until its window closed.
@@ -155,10 +175,12 @@ async function picks(md) {
   for (const c of res.clicks) if (!c.skipped) { c.longTask = inWin(all, c); c.loafTask = inWin(held, c, 2); c.gap = inWin(gaps, c); c.maxLongTask = Math.max(c.longTask, c.loafTask); }
   res.longTasksAfterControl = all; res.heldFrames = held; res.maxGap = Math.max(0, ...res.clicks.map((c) => c.gap || 0));
   res.maxLongTask = Math.max(0, ...res.clicks.map((c) => c.maxLongTask || 0));
+  res.maxPageMs = Math.max(0, ...res.clicks.map((c) => c.pageMs || 0));
+  res.overWall = res.clicks.filter((c) => c.maxLongTask > 50 || c.wallMs > 50).length; res.overPage = res.clicks.filter((c) => c.pageMs > 50).length;
   res.errors = T.errs;
   await send('Target.closeTarget', { targetId: T.targetId });
   results[md] = res;
-  console.log(md, JSON.stringify({ control: res.control, clicks: res.clicks.length, skipped: res.clicks.filter((c) => c.skipped).length, maxLongTask: res.maxLongTask, maxGap: res.maxGap, worst: res.clicks.filter((c) => c.maxLongTask > 50).map((c) => c.url + ' ' + c.maxLongTask), errors: res.errors }));
+  console.log(md, JSON.stringify({ control: res.control, clicks: res.clicks.length, skipped: res.clicks.filter((c) => c.skipped).length, maxLongTask: res.maxLongTask, maxGap: res.maxGap, controlWallMs: res.controlWallMs, controlPageMs: res.controlPageMs, overWall: res.overWall, overPage: res.overPage, maxPageMs: res.maxPageMs, threadErrors: res.threadErrors, worst: res.clicks.filter((c) => c.maxLongTask > 50 || c.wallMs > 50).map((c) => c.url + ' ' + c.maxLongTask + ' (trace ' + c.wallMs + ' wall / ' + c.pageMs + ' thread)'), errors: res.errors }));
   fs.writeFileSync(out, JSON.stringify(results, null, 1));
 }
 async function one(md) {
