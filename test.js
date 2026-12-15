@@ -5227,7 +5227,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     // 2. The recorder: a ring buffer read only when kept (else the stream is closed unread), each click a mark, the same 50 ms bar
     //    from both detectors, the kept file named per rung and click, tracing restarted after a keep and ended after the rung.
     ok(/recordMode: 'recordContinuously'/.test(lsrc) && /transferMode: 'ReturnAsStream'/.test(lsrc) && /if \(!keep\) \{ if \(stream\) await send\('IO\.close', \{ handle: stream \}\); return null; \}/.test(lsrc) &&
-      /performance\.mark\('om-pick-\$\{k\}'\);b\.click\(\)/.test(lsrc) && /if \(worst > CAP_MS\)/.test(lsrc) && /x\[2\] \+ 50/.test(lsrc) && /`md\$\{md\}-\$\{k\}\.json`/.test(lsrc) &&
+      /performance\.mark\('om-pick-\$\{k\}'\);b\.click\(\)/.test(lsrc) && /if \(byThread \|\| worst > CAP_MS\)/.test(lsrc) && /x\[2\] \+ 50/.test(lsrc) && /`md\$\{md\}-\$\{k\}\.json`/.test(lsrc) &&
       /'disabled-by-default-v8\.gc'/.test(lsrc) && /if \(CAP\) await endTrace\(false\);/.test(lsrc) && lsrc.split('await startTrace(); await sleep(300);').length === 3,
       'the flight recorder: ring buffer, stream closed unread unless kept, a mark per click, the 50 ms bar on both detectors, md<N>-<k>.json, GC traced, restarted after a keep, ended per rung');
     // 3. Its reader, run for real on a made-up trace: the longest top-level task on the mark's thread, its wall and thread time,
@@ -5266,10 +5266,37 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       'threadTimes: a 1 µs task without tdur reads 0, a longer one is an error, a missing mark is named, each mark on its own thread (never a silent zero): ' + JSON.stringify(r && r.slice && r.slice(1)));
     // 2. The pick measure: a light trace (toplevel + marks) through each rung when not capturing, the control marked and
     //    seen as ≥ 100 ms of wall with ≥ 50 ms of thread time in it (else it throws: a blind clock), a click against the page only past 50 ms of thread time.
-    ok(/const LIGHT = \['toplevel', 'blink\.user_timing'\];/.test(lsrc) && /if \(!CAP\) \{ await startTrace\(LIGHT\); await sleep\(300\); \}/.test(lsrc) && /performance\.mark\('om-control-\$\{a\}'\);setTimeout/.test(lsrc) &&
+    ok(/const LIGHT = \['toplevel', 'blink\.user_timing'\];/.test(lsrc) && /await startTrace\(CAP \? CATS : LIGHT\); await sleep\(300\);/.test(lsrc) && /performance\.mark\('om-control-\$\{a\}'\);setTimeout/.test(lsrc) &&
       /if \(!\(res\.controlWallMs >= 100 && res\.controlPageMs >= 50\)\) throw new Error/.test(lsrc) && /res\.overPage = res\.clicks\.filter\(\(c\) => c\.pageMs > 50\)\.length/.test(lsrc) && /threadTimes\(evs, live\.map\(\(c\) => \(\{ name: 'om-pick-' \+ c\.k, winUs: \(c\.tEnd - c\.tc\) \* 1000 \}\)\)\)/.test(lsrc) &&
-      /res\.threadErrors = /.test(lsrc) && /pageMs: c\.capture\.summary\.threadMs/.test(lsrc),
+      /res\.threadErrors = /.test(lsrc) && /Object\.assign\(c, \{ wallMs: tt\.wallMs, pageMs: tt\.pageMs, offCpuMs: tt\.offCpuMs/.test(lsrc),
       'ladder-longtasks pick: the light trace per rung, the control read as thread time or the run fails, pageMs per click from its own window, over 50 ms of thread time = the page\'s, errors listed');
+  }
+  // --- Step 62: the flight recorder keyed on the thread clock (a click kept by its thread time, not only by the detectors) ---
+  {
+    const cp = require('child_process'), lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
+    // 1. The reader, run for real: by = 'thread' summarizes the task with the most thread time (a 70 ms wall task with 14 ms of
+    //    thread and a 47 ms wall one with 46 ms of thread: 'wall' names the first, 'thread' the second); GC counted once
+    //    (a MajorGC holding its own phases), named with its kind and the heap before → after.
+    const T = (name, ts, dur, extra) => Object.assign({ name, ph: 'X', pid: 1, tid: 7, ts, dur, cat: 'devtools.timeline' }, extra || {});
+    const ev = [{ name: 'om-pick-4', ph: 'R', cat: 'blink.user_timing', pid: 1, tid: 7, ts: 1000 },
+      T('RunTask', 2000, 70000, { tdur: 14000 }), T('FunctionCall', 3000, 10000, { args: { data: { url: 'https://x/mandel.js', functionName: 'step' } } }),
+      T('RunTask', 100000, 47000, { tdur: 46000 }), T('MajorGC', 100500, 46000, { args: { type: 'finalize incremental marking via task', usedHeapSizeBefore: 177279252, usedHeapSizeAfter: 162385640 } }),
+      T('V8.GC_MC_MARK', 100500, 40000), T('V8.GCReachTransitiveClosureWithEmbedder', 100600, 39000), T('V8.GC_MC_EVACUATE', 141000, 4000)];
+    const run = (by) => { try { return JSON.parse(cp.execFileSync(process.execPath, ['--input-type=module', '-e', `import { summarizeTask } from ${JSON.stringify(path.join(__dirname, 'scripts', 'trace-summary.mjs'))}; console.log(JSON.stringify(summarizeTask(${JSON.stringify(ev)}, 'om-pick-4', 1000000${by ? ", '" + by + "'" : ''})));`], { encoding: 'utf8' })); } catch (e) { return String(e.message).slice(0, 300); } };
+    const w = run(''), t = run('thread'), self = t.self ? Object.fromEntries(t.self) : {};
+    ok(w.by === 'wall' && w.wallMs === 70 && w.threadMs === 14 && t.by === 'thread' && t.wallMs === 47 && t.threadMs === 46 && t.atMs === 99,
+      'trace-summary by thread: the task with the most thread time (47 wall / 46 thread), not the longest by wall (70 / 14): ' + JSON.stringify([w.wallMs, w.threadMs, t.wallMs, t.threadMs]));
+    ok(t.gcMs === 46 && JSON.stringify(t.gcEvents) === '[["MajorGC (finalize incremental marking via task)",46,169.1,154.9]]' && self['V8.GCReachTransitiveClosureWithEmbedder'] === 39,
+      'trace-summary counts a GC once (its phases inside it not added again), names its kind and heap MB before → after, the phase\'s self time kept: ' + JSON.stringify([t.gcMs, t.gcEvents]));
+    // 2. The recorder: the full trace from before the control (the control read from it, or the run fails), cut after every
+    //    click, the click's thread time read from that buffer (threadTimes on its own mark and window) and kept over the bar
+    //    by either clock; the summary by thread when the thread clock fired; tracing restarted after every click.
+    ok(/await startTrace\(CAP \? CATS : LIGHT\); await sleep\(300\);/.test(lsrc) && /if \(CAP\) \{ control\(await endTrace\(true\)\); await startTrace\(\); await sleep\(300\); \}/.test(lsrc) &&
+      /const evs = await endTrace\(true\), winUs = \(c\.tEnd - c\.tc\) \* 1000, tt = threadTimes\(evs, \[\{ name: 'om-pick-' \+ k, winUs \}\]\)\[0\];/.test(lsrc) &&
+      /const byThread = c\.pageMs > CAP_MS;/.test(lsrc) && /if \(byThread \|\| worst > CAP_MS\) \{/.test(lsrc) && /summarizeTask\(evs, 'om-pick-' \+ k, winUs, byThread \? 'thread' : 'wall'\)/.test(lsrc) &&
+      /if \(\(!\(res\.controlWallMs >= 100 && res\.controlPageMs >= 50\)\)\) throw|if \(!\(res\.controlWallMs >= 100 && res\.controlPageMs >= 50\)\) throw/.test(lsrc) && lsrc.split('const control = (evs) =>').length === 2 && /const evs = await endTrace\(true\); control\(evs\);/.test(lsrc) &&
+      /\n        \}\n        await startTrace\(\); await sleep\(300\);\n      \}/.test(lsrc) && /res\.over40 = /.test(lsrc),
+      'ladder-longtasks pick --capture: the control read from the recorder (blind = fails), each click cut, read and kept by its thread time or the detectors, summarized by thread when the thread clock fired, restarted every click');
   }
   // --- Step 53: the explorer's boot task split (its closure compiled with the streamed file, the ladder's first panel in a task of its own) ---
   {

@@ -1,13 +1,15 @@
 // Step 60: the flight recorder's reader (scripts/ladder-longtasks.mjs --capture); no browser here, so test.js checks it.
 // What is inside a long task: its wall time (dur) and the thread's own CPU time (tdur; Chrome's CPU throttle keeps the thread
 // busy, so a busy task's tdur is close to its dur at any rate; a tdur well under dur means the thread was off the CPU), and self time by event name inside it.
-export function summarizeTask(events, mark, winUs) {
+// Step 62: by = 'thread' summarizes the task with the most thread time (tdur) instead of the longest by wall time: the one a
+// thread-time trigger kept (they differ when the host held a short task off the CPU).
+export function summarizeTask(events, mark, winUs, by = 'wall') {
   const m = events.find((e) => e.name === mark && e.cat && e.cat.includes('blink.user_timing'));
   if (!m) return { error: 'mark ' + mark + ' not in the trace' };
   const main = events.filter((e) => e.pid === m.pid && e.tid === m.tid && e.ph === 'X' && typeof e.dur === 'number');
   const tasks = main.filter((e) => /^(RunTask|ThreadControllerImpl::RunTask)$/.test(e.name) && e.ts + e.dur >= m.ts && e.ts <= m.ts + winUs).sort((a, b) => b.dur - a.dur);
   const top = tasks.filter((t) => !tasks.some((o) => o !== t && o.ts <= t.ts && o.ts + o.dur >= t.ts + t.dur && o.dur > t.dur));
-  const T = top[0];
+  const T = by === 'thread' ? top.reduce((a, t) => (a && (a.tdur || 0) >= (t.tdur || 0) ? a : t), null) : top[0];
   if (!T) return { error: 'no task in the window' };
   const inner = main.filter((e) => e !== T && e.ts >= T.ts && e.ts + e.dur <= T.ts + T.dur).sort((a, b) => a.ts - b.ts || b.dur - a.dur);
   const self = new Map(), stack = [];
@@ -17,10 +19,15 @@ export function summarizeTask(events, mark, winUs) {
   close(Infinity);
   const kidsTop = inner.filter((e) => !inner.some((o) => o !== e && o.ts <= e.ts && o.ts + o.dur >= e.ts + e.dur && o.dur > e.dur)).reduce((a, e) => a + e.dur, 0);
   self.set('(task itself)', T.dur - kidsTop);
-  const gc = inner.filter((e) => /GC|Scavenge|MarkCompact|Mark|Sweep/i.test(e.name)).reduce((a, e) => a + e.dur, 0);
-  return { atMs: +((T.ts - m.ts) / 1000).toFixed(1), wallMs: +(T.dur / 1000).toFixed(1), threadMs: T.tdur != null ? +(T.tdur / 1000).toFixed(1) : null,
+  // Step 62: GC counted once — only the outermost GC events (a MajorGC holds V8.GCFinalizeMC, V8.GC_MC_MARK, … inside it),
+  // each named with its kind and the heap before → after (MB) when V8 gives them.
+  const gcAll = inner.filter((e) => /GC|Scavenge|MarkCompact|Mark|Sweep/i.test(e.name));
+  const gcTop = gcAll.filter((e) => !gcAll.some((o) => o !== e && o.ts <= e.ts && o.ts + o.dur >= e.ts + e.dur && (o.dur > e.dur || o.ts < e.ts)));
+  const gc = gcTop.reduce((a, e) => a + e.dur, 0), mb = (b) => +(b / 1048576).toFixed(1);
+  const gcEvents = gcTop.map((e) => { const d = e.args || {}; return [e.name + (d.type ? ' (' + d.type + ')' : ''), +(e.dur / 1000).toFixed(1)].concat(d.usedHeapSizeBefore != null ? [mb(d.usedHeapSizeBefore), mb(d.usedHeapSizeAfter)] : []); });
+  return { by, atMs: +((T.ts - m.ts) / 1000).toFixed(1), wallMs: +(T.dur / 1000).toFixed(1), threadMs: T.tdur != null ? +(T.tdur / 1000).toFixed(1) : null,
     offCpuMs: T.tdur != null ? +((T.dur - T.tdur) / 1000).toFixed(1) : null,
-    gcMs: +(gc / 1000).toFixed(1), self: [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, d]) => [k, +(d / 1000).toFixed(1)]),
+    gcMs: +(gc / 1000).toFixed(1), gcEvents, self: [...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, d]) => [k, +(d / 1000).toFixed(1)]),
     tasksOver50: top.filter((t) => t.dur > 50000).map((t) => [+((t.ts - m.ts) / 1000).toFixed(1), +(t.dur / 1000).toFixed(1), t.tdur != null ? +(t.tdur / 1000).toFixed(1) : null]) };
 }
 // Step 61: the pick measure's own thread clock (ladder-longtasks.mjs pick, a light trace through every rung). Per mark (a

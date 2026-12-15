@@ -24,6 +24,11 @@
 // thread time, tdur: the page's own time, the CPU throttle's spin included) and offCpuMs. A click counts against the page
 // when pageMs is over 50 ms; one over 50 ms of wall time only is the host's. The 120 ms control task must read as ≥ 100 ms
 // of wall with ≥ 50 ms of thread time in it (the host may hold part of it), or the clock is blind (fails loudly). With --capture, a kept click's summary gives its pageMs.
+// Step 62: the recorder keyed on the thread clock. With --capture the full trace runs from before the control (the control
+// read from it as above, or the run fails) and is cut after every click: the ring buffer then holds that click's window only,
+// is read, and the click's thread time (threadTimes: the RunTask tdur on the mark's thread) is the trigger beside the two
+// detectors — kept when pageMs or the detectors' worst is over --capture-ms (a 51.6 ms task neither longtask nor LoAF named
+// is caught by its tdur). The kept file's summary is of the task with the most thread time when the thread clock fired.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -111,14 +116,21 @@ async function picks(md) {
   // Control: a 120 ms busy task on the page must show up (longtask entry or timer gap), or the measure is blind (fails loudly).
   const seen = async (t0) => Math.max(0, ...(await T.ev('window.__lt.concat(window.__loaf.map(function(x){return [x[0],x[2]>0?x[2]+50:0];}))')).filter((x) => x[0] >= t0 - 5).map((x) => x[1]));
   res.control = 0;
-  if (!CAP) { await startTrace(LIGHT); await sleep(300); }
+  await startTrace(CAP ? CATS : LIGHT); await sleep(300);
   for (let a = 0; a < 3 && !(res.control >= 100); a++) {
     const tk = await T.ev(`(function(){var t=performance.now();performance.mark('om-control-${a}');setTimeout(function(){var e=performance.now()+120;while(performance.now()<e);},0);return t;})()`);
     for (let w = 0; w < 20 && !(res.control >= 100); w++) { await sleep(100); res.control = await seen(tk); }
   }
   if (res.control < 100) throw new Error(`md ${md}: neither detector saw a 120 ms control task (saw ${res.control} ms)`);
   const tAfter = await T.ev('performance.now()');
-  if (CAP) { await startTrace(); await sleep(300); }
+  // The control, read from the trace: ≥ 100 ms of wall with ≥ 50 ms of thread time, or the clock is blind (fails loudly).
+  const control = (evs) => {
+    const ctl = threadTimes(evs, [0, 1, 2].map((a) => ({ name: 'om-control-' + a, winUs: 2500000 }))).filter((r) => !r.error);
+    const cw = ctl.reduce((a, r) => (r.wallMs > (a ? a.wallMs : 0) ? r : a), null);
+    res.controlWallMs = cw ? cw.wallMs : 0; res.controlPageMs = cw ? cw.wallThreadMs : 0;
+    if (!(res.controlWallMs >= 100 && res.controlPageMs >= 50)) throw new Error(`md ${md}: the thread clock read the 120 ms control task as ${res.controlWallMs} ms wall, ${res.controlPageMs} ms of thread time (blind)`);
+  };
+  if (CAP) { control(await endTrace(true)); await startTrace(); await sleep(300); }
   let k = 0;
   for (const sel of PICKS[md] || []) {
     const one = sel.startsWith('open:'), q = one ? sel.slice(5) : sel;
@@ -132,37 +144,38 @@ async function picks(md) {
       await sleep(Math.max(0, 1200 - (Date.now() - t1)));
       const c = { sel: q, i, k, url: await T.ev('location.search'), answerMs: ansMs, tc, tEnd: await T.ev('performance.now()'), text: await T.ev(text(md)) };
       res.clicks.push(c);
-      // The flight recorder: this window's longest task from both detectors now (entries come in by its end); kept if over the bar.
+      // The flight recorder: this window's longest task from both detectors now (entries come in by its end), and its thread
+      // time from the buffer itself (cut here, so it holds this click's window); kept if either is over the bar.
       if (CAP) {
         const lt = (await T.ev('window.__lt')).filter((x) => x[0] + x[1] >= c.tc && x[0] <= c.tEnd);
         const lf = (await T.ev('window.__loaf')).filter((x) => x[0] + x[1] >= c.tc && x[0] <= c.tEnd);
         const worst = Math.max(0, ...lt.map((x) => x[1]), ...lf.filter((x) => x[2] > 0).map((x) => x[2] + 50));
-        if (worst > CAP_MS) {
-          const evs = await endTrace(true), mk = evs.find((e) => e.name === 'om-pick-' + k), from = mk ? mk.ts - 100000 : -Infinity, to = mk ? mk.ts + (c.tEnd - c.tc) * 1000 + 100000 : Infinity;
+        const evs = await endTrace(true), winUs = (c.tEnd - c.tc) * 1000, tt = threadTimes(evs, [{ name: 'om-pick-' + k, winUs }])[0];
+        if (tt.error) c.threadError = tt.error; else Object.assign(c, { wallMs: tt.wallMs, pageMs: tt.pageMs, offCpuMs: tt.offCpuMs, over50: tt.over50 });
+        const byThread = c.pageMs > CAP_MS;
+        if (byThread || worst > CAP_MS) {
+          const mk = evs.find((e) => e.name === 'om-pick-' + k), from = mk ? mk.ts - 100000 : -Infinity, to = mk ? mk.ts + winUs + 100000 : Infinity;
           const kept = evs.filter((e) => e.ph === 'M' || (e.ts >= from && e.ts <= to));
-          const sum = summarizeTask(evs, 'om-pick-' + k, (c.tEnd - c.tc) * 1000), file = path.join(CAP, `md${md}-${k}.json`);
-          fs.writeFileSync(file, JSON.stringify({ md, k, sel: q, i, url: c.url, cpu: CPU, worst, longtasks: lt, loaf: lf, summary: sum, traceEvents: kept }));
-          c.capture = { file, worst, summary: sum };
-          console.log(`capture md ${md} click ${k} (${q} ${i}): ${worst} ms → ${file} ` + JSON.stringify(sum));
-          await startTrace(); await sleep(300);
+          const sum = summarizeTask(evs, 'om-pick-' + k, winUs, byThread ? 'thread' : 'wall'), file = path.join(CAP, `md${md}-${k}.json`);
+          const trigger = (byThread ? ['thread ' + c.pageMs] : []).concat(worst > CAP_MS ? ['detector ' + worst] : []).join(' + ');
+          fs.writeFileSync(file, JSON.stringify({ md, k, sel: q, i, url: c.url, cpu: CPU, worst, trigger, thread: tt, longtasks: lt, loaf: lf, summary: sum, traceEvents: kept }));
+          c.capture = { file, worst, trigger, summary: sum };
+          console.log(`capture md ${md} click ${k} (${q} ${i}): ${trigger} ms → ${file} ` + JSON.stringify(sum));
         }
+        await startTrace(); await sleep(300);
       }
-      if (c.capture && c.capture.summary.threadMs != null) Object.assign(c, { wallMs: c.capture.summary.wallMs, pageMs: c.capture.summary.threadMs, offCpuMs: c.capture.summary.offCpuMs });
       k++;
     }
   }
   // Step 61: the thread clock, read once per rung: the control first (it must read as the page's), then every click.
   if (!CAP) {
-    const evs = await endTrace(true), ctl = threadTimes(evs, [0, 1, 2].map((a) => ({ name: 'om-control-' + a, winUs: 2500000 }))).filter((r) => !r.error);
     // The control is 120 ms of wall time (a loop on performance.now()), so the host's share of it is off the CPU: the clock
     // must see it as a task of ≥ 100 ms wall and read ≥ 50 ms of thread time in it, or it is blind.
-    const cw = ctl.reduce((a, r) => (r.wallMs > (a ? a.wallMs : 0) ? r : a), null);
-    res.controlWallMs = cw ? cw.wallMs : 0; res.controlPageMs = cw ? cw.wallThreadMs : 0;
-    if (!(res.controlWallMs >= 100 && res.controlPageMs >= 50)) throw new Error(`md ${md}: the thread clock read the 120 ms control task as ${res.controlWallMs} ms wall, ${res.controlPageMs} ms of thread time (blind)`);
+    const evs = await endTrace(true); control(evs);
     const live = res.clicks.filter((c) => !c.skipped), tt = threadTimes(evs, live.map((c) => ({ name: 'om-pick-' + c.k, winUs: (c.tEnd - c.tc) * 1000 })));
     live.forEach((c, j) => { const r = tt[j]; if (r.error) c.threadError = r.error; else Object.assign(c, { wallMs: r.wallMs, pageMs: r.pageMs, offCpuMs: r.offCpuMs, over50: r.over50 }); });
-    res.threadErrors = live.filter((c) => c.threadError).map((c) => c.k + ': ' + c.threadError);
   }
+  res.threadErrors = res.clicks.filter((c) => c.threadError).map((c) => c.k + ': ' + c.threadError);
   // Each click's longest task, read once every click is done and 2 s more (late entries in): any task that overlaps
   // its window, from the click until its window closed.
   if (CAP) await endTrace(false);
@@ -177,10 +190,11 @@ async function picks(md) {
   res.maxLongTask = Math.max(0, ...res.clicks.map((c) => c.maxLongTask || 0));
   res.maxPageMs = Math.max(0, ...res.clicks.map((c) => c.pageMs || 0));
   res.overWall = res.clicks.filter((c) => c.maxLongTask > 50 || c.wallMs > 50).length; res.overPage = res.clicks.filter((c) => c.pageMs > 50).length;
+  res.over40 = res.clicks.filter((c) => c.pageMs > 40).map((c) => [c.k, c.sel + ' ' + c.i, c.wallMs, c.pageMs]); res.kept = res.clicks.filter((c) => c.capture).length;
   res.errors = T.errs;
   await send('Target.closeTarget', { targetId: T.targetId });
   results[md] = res;
-  console.log(md, JSON.stringify({ control: res.control, clicks: res.clicks.length, skipped: res.clicks.filter((c) => c.skipped).length, maxLongTask: res.maxLongTask, maxGap: res.maxGap, controlWallMs: res.controlWallMs, controlPageMs: res.controlPageMs, overWall: res.overWall, overPage: res.overPage, maxPageMs: res.maxPageMs, threadErrors: res.threadErrors, worst: res.clicks.filter((c) => c.maxLongTask > 50 || c.wallMs > 50).map((c) => c.url + ' ' + c.maxLongTask + ' (trace ' + c.wallMs + ' wall / ' + c.pageMs + ' thread)'), errors: res.errors }));
+  console.log(md, JSON.stringify({ control: res.control, clicks: res.clicks.length, skipped: res.clicks.filter((c) => c.skipped).length, maxLongTask: res.maxLongTask, maxGap: res.maxGap, controlWallMs: res.controlWallMs, controlPageMs: res.controlPageMs, overWall: res.overWall, overPage: res.overPage, maxPageMs: res.maxPageMs, over40: res.over40, kept: res.kept, threadErrors: res.threadErrors, worst: res.clicks.filter((c) => c.maxLongTask > 50 || c.wallMs > 50).map((c) => c.url + ' ' + c.maxLongTask + ' (trace ' + c.wallMs + ' wall / ' + c.pageMs + ' thread)'), errors: res.errors }));
   fs.writeFileSync(out, JSON.stringify(results, null, 1));
 }
 async function one(md) {
