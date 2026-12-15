@@ -5189,25 +5189,28 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       'the tracer takes --order (head timers before the first layout, the font open before / inside it, the head task) and --net=latency,kbps, both in its usage lines');
     // 2. chunk-serve.mjs, run for real: the HTML arrives in chunks with a gap between them (the network's way; a server that writes the
     //    page at once let the head's timers always run first), other files whole, nothing outside its root served.
-    const os = require('os'), cp = require('child_process'), http = require('http');
+    const os = require('os'), cp = require('child_process');
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'om-chunk-')), page = '<!DOCTYPE html>' + 'x'.repeat(40000);
     fs.writeFileSync(path.join(root, 'index.html'), page); fs.writeFileSync(path.join(root, 'a.js'), 'y'.repeat(40000));
     const port = 18000 + (process.pid % 1000);
+    // The client runs in a child process of its own: this process's event loop is shared with the other async checks, and a busy
+    // callback there would let the chunks pile up and read as one (the arrival times are the client's, so it must be free to read).
+    const client = `const http=require('http'),[port,...paths]=process.argv.slice(1);(async()=>{const out=[];for(const u of paths)out.push(await new Promise((res)=>{const t0=Date.now(),at=[];let body='';http.get({host:'127.0.0.1',port:+port,path:u},(r)=>{r.setEncoding('utf8');r.on('data',(d)=>{at.push(Date.now()-t0);body+=d;});r.on('end',()=>res({code:r.statusCode,type:r.headers['content-type'],len:body.length,head:body.slice(0,15),at}));}).on('error',(e)=>res({code:0,err:e.message,at}));}));console.log(JSON.stringify(out));})();`;
     asyncChecks.push(new Promise((done) => {
       const srv = cp.spawn(process.execPath, [path.join(__dirname, 'scripts', 'chunk-serve.mjs'), '--port=' + port, '--chunk=10000', '--gap=60', '--root=' + root], { stdio: ['ignore', 'pipe', 'ignore'] });
-      const get = (u) => new Promise((res) => { const t0 = Date.now(), at = []; let body = '';
-        http.get({ host: '127.0.0.1', port, path: u }, (r) => { r.setEncoding('utf8'); r.on('data', (d) => { at.push(Date.now() - t0); body += d; }); r.on('end', () => res({ code: r.statusCode, type: r.headers['content-type'], body, at })); }).on('error', (e) => res({ code: 0, err: e.message, at })); });
       let fin = false; const end = (msg) => { if (fin) return; fin = true; srv.kill(); fs.rmSync(root, { recursive: true, force: true }); if (msg) ok(false, msg); done(); };
-      // The 8 s clock starts once the sync checks have let go of the event loop (they run for minutes; the server answered long before).
-      setImmediate(() => setTimeout(() => end('chunk-serve did not answer within 8 s'), 8000));
-      srv.stdout.once('data', async () => {
-        const h = await get('/'), j = await get('/a.js'), out = await get('/../' + path.basename(__dirname) + '/test.js'), miss = await get('/none.html');
-        const spread = h.at.length ? h.at[h.at.length - 1] - h.at[0] : 0;
-        ok(h.code === 200 && /^text\/html/.test(h.type) && h.body === page && h.at.length >= 4 && spread >= 150,
-          'chunk-serve sends the HTML whole but in pieces spread over time (' + h.at.length + ' reads over ' + spread + ' ms; 4 chunks of 10,000 bytes, 60 ms apart)');
-        ok(j.code === 200 && /^text\/javascript/.test(j.type) && j.body.length === 40000 && out.code === 404 && miss.code === 404,
-          'chunk-serve: other files whole, nothing outside its root, a missing file 404: ' + JSON.stringify([j.code, j.body && j.body.length, out.code, miss.code]));
-        end();
+      // The 20 s clock starts once the sync checks have let go of the event loop (they run for minutes; the server answered long before).
+      setImmediate(() => setTimeout(() => end('chunk-serve did not answer within 20 s'), 20000));
+      srv.stdout.once('data', () => {
+        cp.execFile(process.execPath, ['-e', client, String(port), '/', '/a.js', '/../' + path.basename(__dirname) + '/test.js', '/none.html'], { encoding: 'utf8', timeout: 15000 }, (err, stdout) => {
+          let r = null; try { r = JSON.parse(stdout); } catch (e) { return end('chunk-serve client gave no answer: ' + (err && err.message) + ' ' + String(stdout).slice(0, 200)); }
+          const [h, j, out, miss] = r, spread = h.at.length ? h.at[h.at.length - 1] - h.at[0] : 0;
+          ok(h.code === 200 && /^text\/html/.test(h.type) && h.len === page.length && h.head === page.slice(0, 15) && h.at.length >= 4 && spread >= 150,
+            'chunk-serve sends the HTML whole but in pieces spread over time (' + h.at.length + ' reads over ' + spread + ' ms; 4 chunks of 10,000 bytes, 60 ms apart)');
+          ok(j.code === 200 && /^text\/javascript/.test(j.type) && j.len === 40000 && out.code === 404 && miss.code === 404,
+            'chunk-serve: other files whole, nothing outside its root, a missing file 404: ' + JSON.stringify([j.code, j.len, out.code, miss.code]));
+          end();
+        });
       });
     }));
     ok(/if \(!f\.startsWith\(root\)/.test(cs) && /setTimeout\(next, gap\)/.test(cs) && /if \(ext !== '\.html'\) return res\.end\(body\)/.test(cs), 'chunk-serve.mjs: root guard, a gap between HTML chunks, other files in one write');
