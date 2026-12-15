@@ -3,20 +3,21 @@
 // browser per run, a trace from navigation to 3 s after it; prints every main-thread task up to the first paint + 1 frame,
 // each with its parser chunk (ParseHTML start/end line), scripts, style, layout, paint, and with --profile the top
 // self-time JS / native frames from V8's sampling profiler inside each task over 8 ms.
-//   node scripts/parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--after=ms] [--port=9341] [--json=out.json] [--trace=raw.json]
+//   node scripts/parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--order] [--net=latencyMs,downKbps] [--after=ms] [--port=9341] [--json=out.json] [--trace=raw.json]
 // Step 55: --layouts adds every Layout over 1 ms (dirty / total objects, root), the largest after the first screen's and
 // after the first paint; --fonts adds the font / shaping work inside every Layout over 5 ms (fallback fonts' first use).
 // Step 56: --runs (implies --fonts) adds each shaping call over 0.3 ms inside those layouts and what inside it took the time;
 // --why lists what was invalidated in the 200 ms before every Layout over 5 ms after the first paint (node and reason).
 // Step 58: --trace=raw.json writes every trace event (the page's and its images' documents) for a look of one's own.
+// Step 59: --order counts whether the head's 0 ms timers ran before the first layout, and the font open before / inside it.
 // Numbers: use the run WITHOUT --profile (the sampler inflates layout); --profile is diagnostic only. Needs Google Chrome; node ≥ 22.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 const argv = process.argv.slice(2), opt = (k, d) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); return a ? a.slice(k.length + 3) : d; };
-const url = argv.find((a) => !a.startsWith('--')), CPU = +opt('cpu', 4), PROFILE = argv.includes('--profile'), FONTS = argv.includes('--fonts') || argv.includes('--runs'), RUNS = argv.includes('--runs'), WHY = argv.includes('--why'), port = +opt('port', 9341), jsonOut = opt('json', ''), traceOut = opt('trace', '');
-if (!url) { console.error('usage: parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--after=ms] [--port=N] [--json=out.json] [--trace=raw.json]'); process.exit(2); }
+const url = argv.find((a) => !a.startsWith('--')), CPU = +opt('cpu', 4), PROFILE = argv.includes('--profile'), FONTS = argv.includes('--fonts') || argv.includes('--runs') || argv.includes('--order'), RUNS = argv.includes('--runs'), WHY = argv.includes('--why'), port = +opt('port', 9341), jsonOut = opt('json', ''), traceOut = opt('trace', '');
+if (!url) { console.error('usage: parser-slice.mjs <url> [--cpu=4] [--profile] [--layouts] [--fonts] [--runs] [--why] [--order] [--net=latencyMs,downKbps] [--after=ms] [--port=N] [--json=out.json] [--trace=raw.json]'); process.exit(2); }
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'om-trace-'));
 const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', 'about:blank'], { stdio: 'ignore' });
@@ -34,6 +35,8 @@ try {
   await send('Page.enable', {}, sessionId);
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, sessionId);
   if (CPU > 1) await send('Emulation.setCPUThrottlingRate', { rate: CPU }, sessionId);
+  // Step 59: --net=latencyMs,downKbps throttles the network (CDP Network.emulateNetworkConditions), so the HTML arrives as it does over a real link.
+  const NET = opt('net', ''); if (NET) { const [lat, kbps] = NET.split(',').map(Number); await send('Network.enable', {}, sessionId); await send('Network.emulateNetworkConditions', { offline: false, latency: lat || 0, downloadThroughput: (kbps || 0) * 128, uploadThroughput: (kbps || 0) * 128 }, sessionId); }
   const events = []; let done;
   const finished = new Promise((r) => { done = r; });
   handlers.push((m) => { if (m.method === 'Tracing.dataCollected') events.push(...m.params.value); if (m.method === 'Tracing.tracingComplete') done(); });
@@ -134,6 +137,24 @@ try {
     const near = (t) => main.filter((e) => e.name === 'Layout' && e.ph === 'X' && e.ts >= t && e.ts < t + 150000 && e.args?.beginData?.dirtyObjects !== e.args?.beginData?.totalObjects).sort((a, b) => b.dur - a.dur)[0];
     let LL = null; for (const e of invs) if ((LL = near(e.ts))) break;
     console.log(`late layout (STATUS enters): ${LL ? (LL.dur / 1000).toFixed(1) + ' ms at ' + ms(LL.ts) + ', dirty ' + LL.args?.beginData?.dirtyObjects + '/' + LL.args?.beginData?.totalObjects : 'none'}`);
+  }
+  // Step 59: --order, the question the live site raised: did the head's 0 ms timers (the font opens queued before the body is
+  // read) run before the page's first layout (the first Layout with over 10 objects)? Prints how many of them, the font
+  // work (FontCache::GetFontPlatformData, outermost only) before that layout and inside it, and the first paint.
+  if (argv.includes('--order')) {
+    const fr = ph.args?.beginData?.frame;
+    const L1 = main.filter((e) => e.name === 'Layout' && e.ph === 'X' && e.ts > ph.ts && (e.args?.beginData?.totalObjects || 0) > 10 && (!fr || e.args?.beginData?.frame === fr)).sort((a, b) => a.ts - b.ts)[0];
+    const zero = main.filter((e) => e.name === 'TimerInstall' && e.args?.data?.timeout === 0 && e.args?.data?.frame === fr).sort((a, b) => a.ts - b.ts);
+    const es = zero[0] && main.find((e) => e.name === 'EvaluateScript' && e.ph === 'X' && e.ts <= zero[0].ts && e.ts + e.dur >= zero[0].ts);
+    const heads = (es ? zero.filter((e) => e.ts >= es.ts && e.ts <= es.ts + es.dur) : []).map((e) => e.args.data.timerId);
+    const fired = main.filter((e) => e.name === 'TimerFire' && heads.includes(e.args?.data?.timerId) && L1 && e.ts < L1.ts).length;
+    // (heads: the 0 ms timers the first script to set any installed — the head's; FCP: firstContentfulPaint)
+    const fcp = events.find((e) => e.name === 'firstContentfulPaint' && e.ts > ph.ts);
+    const gf = main.filter((e) => e.name === 'FontCache::GetFontPlatformData' && e.ph === 'X');
+    const outer = gf.filter((e) => !gf.some((o) => o !== e && o.ts <= e.ts && o.ts + o.dur >= e.ts + e.dur && o.dur > e.dur));
+    const fsum = (a, b) => +(outer.filter((e) => e.ts >= a && e.ts < b).reduce((s, e) => s + e.dur, 0) / 1000).toFixed(1);
+    const ht = es && main.find((e) => e.name === 'RunTask' && e.ph === 'X' && e.ts <= es.ts && e.ts + e.dur >= es.ts + es.dur);
+    console.log(L1 ? `order: head task ${ht ? (ht.dur / 1000).toFixed(1) : '?'} ms (its script ${es ? (es.dur / 1000).toFixed(1) : '?'}); head timers ${fired}/${heads.length} before the first layout (at ${ms(L1.ts)}, ${(L1.dur / 1000).toFixed(1)} ms, ${L1.args.beginData.totalObjects} objects); font open before it ${fsum(ph.ts, L1.ts)} ms, inside it ${fsum(L1.ts, L1.ts + L1.dur)} ms; FCP ${fcp ? ms(fcp.ts) : '?'}` : 'order: no first layout found');
   }
   const loafLike = rows.filter((r) => r.dur > 1);
   console.log(`firstPaint at ${fp ? ms(fp.ts) : '?'} ms (cpu ${CPU}×${PROFILE ? ', profiled' : ''})`);
