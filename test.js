@@ -2,6 +2,8 @@
 // the math (Mandelbrot + Julia + Sierpinski + Koch + tree + fern + the depth ladders: counts, box-counting, the z orbit and squaring's spin), the no-stretch view, zoom anchoring, URL = state, and the page wiring + STATUS truth.
 'use strict';
 const fs = require('fs');
+// Step 73: a flat ray (Float64Array x0, y0, x1, y1, …) compared as the [x, y] pairs it was made from (JSON.stringify's replacer).
+const flatPairs = (k, v) => (ArrayBuffer.isView(v) ? Array.from({ length: v.length >> 1 }, (_, i) => [v[2 * i], v[2 * i + 1]]) : v);
 const path = require('path');
 const M = require('./mandel.js');
 const R = require('./rule.js');
@@ -7158,7 +7160,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       else if (g !== null && !a.some((x) => /<tr/.test(x[1]))) bad.push(tag + ' table not drawn');
     }
     // what the picture reads (mandel.js: R20 = RT.R, RT.circle, RT.Q.Ep.rays, RT.Q.rays64) and the row the table keeps
-    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    const same = (x, y) => JSON.stringify(x, flatPairs) === JSON.stringify(y, flatPairs);
     // step 72: the picture draws the same points (rayTrace, the 4×-canvas cut at several sizes) from the flat rays as from the pairs
     const drawnSame = (F, R, P) => [1e-4, 1e-3, 1e-2, 0.1, 10].every((far) => F.length === R.length && F.every((ry, i) => { const a = [], b = []; M.rayTrace(ry, P, far, (x, y, n) => a.push(x, y, n)); M.rayTrace(R[i], P, far, (x, y, n) => b.push(x, y, n)); return a.length === b.length && a.every((v, j) => Object.is(v, b[j])); }));
     if (!['point', 'circles', 'choices', 'reads', 'order', 'changed'].every((k) => same(V[k], Q[k])) || !same(V.rays64, M.rayFlats(Q.rays64)) || !same(V.Ep.rays, M.rayFlats(Q.Ep.rays)) || !drawnSame(V.rays64, Q.rays64, Q.point) || !drawnSame(V.Ep.rays, Q.Ep.rays, Q.point) || !same(V.S.X.C, Q.S.X.C) ||
@@ -7178,7 +7180,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const S38 = P.chainSlim(A, f, 38), S37 = P.chainSlim(A, f, 37), back = P.unpackGraph(structuredClone(S38.pack)).root.limit;
     const P2ctx = { setTimeout: () => 0 }; vm.createContext(P2ctx); vm.runInContext(msrc, P2ctx); const P2 = P2ctx.OpenMathMandel;
     P2.chainPut(A, f, { slim: true, c: A, f, pack: P.chainSlim(A, f, 38).pack });
-    ok(S38.names.join() === 'limit' && back.view === true && back.rays64.length === 1 && Object.prototype.toString.call(back.rays64[0]) === '[object Float64Array]' && Array.from(back.rays64[0]).join() === '0,1,2,3' && !('Ru' in back) && !('Et' in back) && back.R.top === undefined && back.R.mrays[0][0][1] === 5 &&
+    ok(S38.names.join() === 'limit' && back.view === true && back.rays64.length === 1 && Object.prototype.toString.call(back.rays64[0]) === '[object Float64Array]' && Array.from(back.rays64[0]).join() === '0,1,2,3' && !('Ru' in back) && !('Et' in back) && back.R.top === undefined && Object.prototype.toString.call(back.R.mrays[0]) === '[object Float64Array]' && back.R.mrays[0][1] === 5 &&
       S37.names.join() === 'ruler' && P.chainSlim(A, f, 27).names.join() === 'wiggle' && P2.limitReady(A, f) && P2.wiggleLimit(A, f).view === true && !P2.chainReady(37, A, f) &&
       /chainWhole\('limit', key\);\n    var Li = wiggleLimit\(c, f\);/.test(msrc) &&
       /if \(own && VIEW_KEEP\[own\] && key in chainCaches\[own\]\) caches\[own\] = viewKeep\(own, chainCaches\[own\]\[key\]\);/.test(msrc),
@@ -7228,7 +7230,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     }
     return 'unresolved';
   };
-  const at = (Q, p) => p.split('.').reduce((v, k) => (v == null ? v : v[k]), Q), same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const at = (Q, p) => p.split('.').reduce((v, k) => (v == null ? v : v[k]), Q), same = (x, y) => JSON.stringify(x, flatPairs) === JSON.stringify(y, flatPairs);
   const count = (o) => { const seen = new Set(), st = [o]; while (st.length) { const x = st.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x); for (const k in x) st.push(x[k]); } return seen; };
   for (const md of Object.keys(RUNGS).map(Number)) {
     const [fn, lk, own, alias, ids, pic] = RUNGS[md], n = M.CHAIN_RUNGS[md], bad = [], sizes = [];
@@ -7340,7 +7342,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     }
     return 'unresolved';
   };
-  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const same = (x, y) => JSON.stringify(x, flatPairs) === JSON.stringify(y, flatPairs);
   const count = (o) => { const seen = new Set(), st = [o]; while (st.length) { const x = st.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x); for (const k in x) st.push(x[k]); } return seen; };
   for (const md of Object.keys(RUNGS).map(Number)) {
     const [fn, lk, own, alias, ids0, circ] = RUNGS[md], n = M.CHAIN_RUNGS[md], bad = [], sizes = [];
@@ -7456,17 +7458,17 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
 // drops it and works the entry out whole; the ladder view, worker and record measure are wired to it.
 {
   const vm = require('vm'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8'), wsrc = fs.readFileSync(path.join(__dirname, 'both-worker.js'), 'utf8');
-  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const same = (x, y) => JSON.stringify(x, flatPairs) === JSON.stringify(y, flatPairs);
   const REC39 = ['R.mrays', 'R.point', 'R.size', 'R.turn', 'circles.*.mcuts', 'circles.*.mcuts2', 'circles.*.r'];
   const at = (Q, p) => p.split('.').reduce((v, k) => (v == null ? v : k === '*' ? v : Array.isArray(v) && k !== 'length' ? v.map((x) => x[k]) : v[k]), Q);
   const count = (o) => { const seen = new Set(), st = [o]; while (st.length) { const x = st.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x); for (const k in x) st.push(x[k]); } return seen; };
-  const bad = [], sizes = [];
+  const bad = [], sizes = [], weigh = (set) => [...set].reduce((a, o) => a + (ArrayBuffer.isView(o) ? o.length >> 1 : 1), 0);  // step 73: a flat ray weighs its points
   for (const c of M.COPY_LIST) for (const f of M.FORK_LIST) {
     const X = M.wiggleReach(c, f), V = M.viewKeep('reach39', X), W = M.viewKeep('reach', X), tag = c.n + '/' + f.n;
     REC39.forEach((p) => { if (at(X, p) === undefined || !same(at(V, p), at(X, p))) bad.push(tag + ' ' + p); });
     const kept = count(V), wide = count(W), all = count(X);
-    if (V.view !== 39 || 'S' in V || [...kept].some((o) => all.has(o)) || kept.size * 2 > wide.size) bad.push(tag + ' not a small, unshared projection: ' + kept.size + ' of ' + wide.size);
-    sizes.push(tag + ' ' + kept.size + '/' + wide.size);
+    if (V.view !== 39 || 'S' in V || [...kept].some((o) => all.has(o)) || weigh(kept) * 2 > weigh(wide)) bad.push(tag + ' not a small, unshared projection: ' + weigh(kept) + ' of ' + weigh(wide));
+    sizes.push(tag + ' ' + weigh(kept) + '/' + weigh(wide));
   }
   ok(bad.length === 0 && /reach39: 'R\.mrays R\.point R\.size R\.turn circles\.\*\.mcuts circles\.\*\.mcuts2 circles\.\*\.r'/.test(msrc),
     'rung 39: VIEW_KEEP.reach39 keeps every path its view reads of rung 24\'s entry, the same values, no S, view: 39, sharing no object, under half of rung 24\'s own projection (' + sizes.slice(-3).join(', ') + ' …)' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
@@ -7561,9 +7563,9 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const V = M.viewKeep('limit', Q), ctx = { setTimeout: () => 0 }; vm.createContext(ctx); vm.runInContext(msrc, ctx); const P = ctx.OpenMathMandel;
     P.chainPut(c, f, { slim: true, c, f, caches: { limit: Q } });
     const back = M.unpackGraph(structuredClone(P.chainSlim(c, f, 38).pack)).root.limit;
-    ok(V.rays64.every(isF) && Array.from(V.rays64[0]).join() === '0,1,2,3' && isF(V.Ep.rays[0]) && Array.isArray(V.R.mrays[0][0]) && Q.rays64[0][0].join() === '0,1' &&
-      back.rays64.every(isF) && Array.from(back.rays64[1]).join() === '4,5' && isF(back.Ep.rays[0]) && /var VIEW_FLAT = \{ limit: 'rays64 Ep\.rays' \};/.test(msrc),
-      'viewKeep(\'limit\') carries rays64 and Ep.rays flat (VIEW_FLAT; R.mrays and the source untouched), and they cross packGraph flat');
+    ok(V.rays64.every(isF) && Array.from(V.rays64[0]).join() === '0,1,2,3' && isF(V.Ep.rays[0]) && isF(V.R.mrays[0]) && Array.isArray(Q.R.mrays[0][0]) && Q.rays64[0][0].join() === '0,1' &&
+      back.rays64.every(isF) && Array.from(back.rays64[1]).join() === '4,5' && isF(back.Ep.rays[0]) && /limit: 'rays64 Ep\.rays R\.mrays'/.test(msrc),
+      'viewKeep(\'limit\') carries rays64, Ep.rays and (step 73) R.mrays flat (VIEW_FLAT; the source untouched), and they cross packGraph flat');
   }
   // the picture reads every ray through rayTrace (rung 20's rays and every predicted set), no [x, y] read of its own
   const dl = msrc.slice(msrc.indexOf('var draw20 = function'), msrc.indexOf("[[R20o, '#f5a623'], [R20i, '#f2f0ea']]"));
@@ -7579,6 +7581,48 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(!/\b(ry|z)\[(i|0|1)\]/.test(rf), 'rayFlat reads each pair with .at(), no keyed load');
   }
   ok(/typeof v!=='object'\|\|ArrayBuffer\.isView\(v\)\)return v;/.test(lsrc), 'ladder-longtasks record hands a flat ray back unwrapped (a typed array refuses a Proxy as this)');
+}
+
+// Step 73: every rung's view projection carries its ray lists flat (VIEW_FLAT: R.mrays, which every rung 20–39 draws, and each
+// predicted set the picture draws), not rung 38's alone. Measured (open 20,…,37 --heap --snapshot, step 72's page): the ray
+// lists were the largest part of most rungs' open heap (rungs 23, 24, 26: 2.12 MB of 3.4; 37: rays32 2.34 of 4.2).
+{
+  const M = require(path.join(__dirname, 'mandel.js')), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8'), esrc = fs.readFileSync(path.join(__dirname, 'explorer.js'), 'utf8');
+  const FN = { rate: 'wiggleRate', log: 'wiggleLog', start: 'wiggleStart', second: 'wiggleSecond', reach: 'wiggleReach', third: 'wiggleThird', past: 'wigglePast', whole: 'wiggleWhole', fine: 'wiggleFine', leave: 'wiggleLeave',
+    sign: 'wiggleSign', curve: 'wiggleCurve', finer: 'wiggleFiner', solved: 'wiggleSolved', fourth: 'wiggleFourth', eta: 'wiggleEta', eps: 'wiggleEps', ruler: 'wiggleRuler', limit: 'wiggleLimit', reach39: 'wiggleReach' };
+  // what the picture draws of each rung's entry (mandel.js pred20 and R20.mrays), as paths into the entry
+  const DRAWN = { rate: 'mrays', log: 'R.mrays', start: 'R.mrays rays.bend', second: 'R.mrays rays.first rays.cross', reach: 'R.mrays S.rays.first S.rays.cross', third: 'R.mrays S.rays.cross rays.cross3',
+    past: 'R.mrays T.rays.cross3 T.rays.solved', whole: 'R.mrays T.rays.solved rays.whole', fine: 'R.mrays rays', leave: 'R.mrays T.rays.solved F.rays', sign: 'R.mrays rays moved', curve: 'R.mrays G.rays G.moved',
+    finer: 'R.mrays rays moved', solved: 'R.mrays Fr.rays rays', fourth: 'R.mrays Sv.rays rays', eta: 'R.mrays Fo.rays rays', eps: 'R.mrays Et.rays rays', ruler: 'R.mrays Ep.rays rays32', limit: 'R.mrays Ep.rays rays64', reach39: 'R.mrays' };
+  const at = (Q, p) => p.split('.').reduce((v, k) => (v == null ? v : v[k]), Q), isF = (a) => Object.prototype.toString.call(a) === '[object Float64Array]';
+  const tr = (ry, P, far) => { const o = []; M.rayTrace(ry, P, far, (x, y, n) => o.push(x, y, n)); return o.join(); };
+  const names = Object.keys(M.VIEW_KEEP), bad = [];
+  ok(names.every((n) => DRAWN[n] && M.VIEW_FLAT && M.VIEW_FLAT[n] && DRAWN[n].split(' ').every((p) => M.VIEW_FLAT[n].split(' ').includes(p))),
+    'VIEW_FLAT names a flat list for every VIEW_KEEP view (' + names.length + '), every ray set its picture draws among them');
+  let rays = 0;
+  for (const n of names) for (const c of M.COPY_LIST) for (const f of M.FORK_LIST) {
+    const Q = M[FN[n]](c, f), V = M.viewKeep(n, Q), P = Q.R ? Q.R.point : Q.point, tag = n + ' ' + c.n + '/' + f.n;
+    for (const p of DRAWN[n].split(' ')) {
+      const a = at(Q, p), b = at(V, p);
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) { bad.push(tag + ' ' + p + ' missing'); continue; }
+      a.forEach((ry, i) => { rays++; if (!isF(b[i]) || M.rayPts(b[i]) !== ry.length || ![1e-3, 0.1, 10].every((far) => tr(ry, P, far) === tr(b[i], P, far))) bad.push(tag + ' ' + p + '.' + i); });
+      if (!Array.isArray(a[0][0])) bad.push(tag + ' ' + p + ' source flattened');
+    }
+  }
+  ok(bad.length === 0 && rays > 1000, 'every rung 20–39 view, all 12 copy × fork: each drawn ray crosses as a Float64Array, rayPts counts its points, and rayTrace draws the same points from it as from the source pairs at three cuts (' + rays + ' rays; the source untouched)' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
+  ok(M.rayPts([[1, 2], [3, 4], [5, 6]]) === 3 && M.rayPts(new Float64Array([1, 2, 3, 4, 5, 6])) === 3 && M.rayPts([]) === 0 && M.rayPts(new Float64Array(0)) === 0, 'rayPts: the points a ray holds, either form');
+  ok(/np=F\.rays\.map\(M\.rayPts\)/.test(esrc) && /cp=F\.R\.mrays\.map\(M\.rayPts\)/.test(esrc) && !/F\.rays\.map\(function\(r\)\{return r\.length;\}\)/.test(esrc), 'rung 28\'s panel counts each ray\'s points with rayPts (a flat ray\'s length is twice its points)');
+  // the flat rays cross the seam packed (packGraph f64) and land flat; the worker's own pairs keep their double elements
+  {
+    const c = { k: 3, n: 7 }, f = { k: 1, n: 2 }, back = M.unpackGraph(structuredClone(M.chainSlim(c, f, 37).pack)).root.ruler;
+    ok(back.view === true && back.rays32.every(isF) && back.Ep.rays.every(isF) && back.R.mrays.every(isF), 'chainSlim(c, f, 37) carries rung 37\'s rays32, Ep.rays and R.mrays flat through packGraph');
+    const code = `const M = require(${JSON.stringify(path.join(__dirname, 'mandel.js'))}), c = { k: 3, n: 7 }, f = { k: 1, n: 2 };
+      const E = { reach: M.wiggleReach(c, f), sign: M.wiggleSign(c, f), ruler: M.wiggleRuler(c, f) };
+      const pairs = [].concat(...E.reach.R.mrays, ...E.reach.S.rays.cross, ...E.sign.moved, ...E.sign.rays, ...E.ruler.rays32, ...E.ruler.Ep.rays), dbl = () => pairs.filter((q) => %HasDoubleElements(q)).length, before = dbl();
+      M.viewKeep('reach', E.reach); M.viewKeep('reach39', E.reach); M.viewKeep('sign', E.sign); M.viewKeep('ruler', E.ruler); console.log(JSON.stringify({ n: pairs.length, before, after: dbl() }));`;
+    let r = {}; try { r = JSON.parse(require('child_process').execFileSync(process.execPath, ['--allow-natives-syntax', '-e', code], { encoding: 'utf8' })); } catch (e) { r = { err: e.message.slice(0, 200) }; }
+    ok(r.n > 1000 && r.before === r.n && r.after === r.before, 'viewKeep of rungs 24, 30, 37 (and rung 39\'s reach39) flattens the rays and leaves every source [x, y] pair with double elements (' + r.before + ' of ' + r.n + ' before, ' + r.after + ' after)' + (r.err ? ': ' + r.err : ''));
+  }
 }
 
 Promise.all(asyncChecks).then(() => {
