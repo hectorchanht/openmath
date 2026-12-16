@@ -7388,6 +7388,22 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(wrong.length === 0 && /var R = md === 20 && chainReady\(20, copyNow\(\), forkNow\(\)\) && wiggleRate\(copyNow\(\), forkNow\(\)\);/.test(msrc) && /FORK_LIST\.every\(function \(f\) \{ return chainReady\(21, copyNow\(\), f\); \}\)/.test(msrc),
       'rungs 20–27: the guess handler and the ladder view each check the rung\'s own entry (rung 21: every fork\'s log)' + (wrong.length ? '; wrong on ' + wrong.join(',') : ''));
   }
+  // The copy leaves the source's [x, y] pairs as V8 made them (double elements): viewKeep / rowKeep read an array's elements with
+  // .at(), as packGraph does (step 45). A keyed load there turned every pair of rung 24's rays into object elements in the
+  // worker, before rung 39 was worked out (chainAsk(24) is asked first): rung 39 answered in 41–45 s, not 18–20 s (live A/B).
+  {
+    const code = `const fs = require('fs'), vm = require('vm'), ctx = { setTimeout: () => 0 }; vm.createContext(ctx); vm.runInContext(fs.readFileSync(${JSON.stringify(path.join(__dirname, 'mandel.js'))}, 'utf8'), ctx);
+      const P = ctx.OpenMathMandel, c = { k: 3, n: 7 }, f = { k: 1, n: 2 }, X = P.wiggleReach(c, f), pairs = [];
+      const walk = (v, d) => { if (!Array.isArray(v) || d > 6) return; if (v.length === 2 && typeof v[0] === 'number') { pairs.push(v); return; } v.forEach((x) => walk(x, d + 1)); };
+      walk(X.S.rays.cross, 0); walk(X.S.rays.first, 0); walk(X.R.mrays, 0);
+      const dbl = () => pairs.filter((q) => %HasDoubleElements(q)).length, before = dbl();
+      const V = P.viewKeep('reach', X); P.viewKeep('reach', X); P.rowKeep('reach', X);
+      const holes = P.viewKeep('rate', { mrays: [[1, 2], , [3, 4, 5]], X: { C: { hi: [1, 2], lo: [3, 4] } } });
+      console.log(JSON.stringify({ n: pairs.length, before, after: dbl(), hole: !(1 in holes.mrays) && holes.mrays.length === 3 && holes.mrays[2].join() === '3,4,5' && holes.mrays[0].join() === '1,2' }));`;
+    let r = {}; try { r = JSON.parse(require('child_process').execFileSync(process.execPath, ['--allow-natives-syntax', '-e', code], { encoding: 'utf8' })); } catch (e) { r = { err: e.message.slice(0, 200) }; }
+    ok(r.n > 1000 && r.before > 1000 && r.after === r.before && r.hole === true && /var a0 = v\.length === 2 \? v\.at\(0\) : null, a1 = v\.length === 2 \? v\.at\(1\) : null;\n      if \(typeof a0 === 'number' && typeof a1 === 'number'\) \{ if \(\(n\.k \+= 2\)/.test(msrc),
+      'viewKeep / rowKeep leave rung 24\'s [x, y] pairs with double elements (' + r.before + ' of ' + r.n + ' before, ' + r.after + ' after; step 69\'s keyed copy turned them all), holes kept' + (r.err ? ': ' + r.err : ''));
+  }
   // The measure: record waits for a 12-row table only where the rung has one, and counts each landed entry's objects beside the ones read.
   const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
   ok(/Date\.now\(\) - t1 > 5000 && !\(await T\.ev\(`!!document\.querySelector\('#mRung\$\{md\} tbody tr'\)`\)\)\) break;/.test(lsrc) && /res\.all = await T\.ev\('window\.__recAll'\)/.test(lsrc) && !/__rec/.test(msrc),

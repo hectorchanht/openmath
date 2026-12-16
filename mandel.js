@@ -3931,17 +3931,32 @@
     both: 'at choices.right ms.* order.early order.late rung38 worst'
   };
   var ROW_LEAF_MAX = 256;
+  // Step 70: an array's elements are read with .at(), never v[i], as packGraph does (step 45). In the worker, rung 24's
+  // projection is copied before rung 39 is worked out (chainAsk(24) is asked first); a keyed load here on every [x, y] pair
+  // of rung 24's rays made wiggleBoth's own later work slow (rung 39 answered in 41–45 s, not 18–20 s; its 64-a-level
+  // predicted rays 11.8 s, not 3.5–4.1). Holes stay holes.
   function rowCopy(v, n) {
     if (v === null || typeof v !== 'object') return v;
-    var o = Array.isArray(v) ? [] : {}, ks = Object.keys(v);
-    if ((n.k += ks.length) > (n.max || ROW_LEAF_MAX)) throw new Error('rowKeep: a leaf of ' + n.name + ' holds over ' + ROW_LEAF_MAX + ' values');
-    ks.forEach(function (k) { o[k] = rowCopy(v[k], n); });
-    return o;
+    var max = n.max || ROW_LEAF_MAX, i;
+    if (Array.isArray(v)) {
+      var a0 = v.length === 2 ? v.at(0) : null, a1 = v.length === 2 ? v.at(1) : null;
+      if (typeof a0 === 'number' && typeof a1 === 'number') { if ((n.k += 2) > max) throw new Error('rowKeep: a leaf of ' + n.name + ' holds over ' + ROW_LEAF_MAX + ' values'); return [a0, a1]; }
+      var o = new Array(v.length), m = 0;
+      for (i = 0; i < v.length; i++) if (i in v) m++;
+      if ((n.k += m) > max) throw new Error('rowKeep: a leaf of ' + n.name + ' holds over ' + ROW_LEAF_MAX + ' values');
+      for (i = 0; i < v.length; i++) if (i in v) o[i] = rowCopy(v.at(i), n);
+      return o;
+    }
+    var d = {}, ks = Object.keys(v);
+    if ((n.k += ks.length) > max) throw new Error('rowKeep: a leaf of ' + n.name + ' holds over ' + ROW_LEAF_MAX + ' values');
+    ks.forEach(function (k) { d[k] = rowCopy(v[k], n); });
+    return d;
   }
   function rowPath(s, d, segs, i, n, max) {
     var k = segs[i], keys = k === '*' ? Object.keys(s) : (k in s ? [k] : []);
+    var at = k === '*' && Array.isArray(s);  // step 70: an element by .at() (see rowCopy); a named key ('length') as is
     keys.forEach(function (key) {
-      var v = s[key];
+      var v = at ? s.at(+key) : s[key];
       if (i === segs.length - 1 || v === null || typeof v !== 'object') { d[key] = rowCopy(v, { k: 0, name: n + ' ' + segs.join('.'), max: max }); return; }
       if (!d.hasOwnProperty(key) || d[key] === null || typeof d[key] !== 'object') d[key] = Array.isArray(v) ? new Array(v.length) : {};
       rowPath(v, d[key], segs, i + 1, n, max);
