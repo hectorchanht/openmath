@@ -3669,6 +3669,11 @@
         p: C.order ? C.order.p : null, mono: C.order ? C.order.mono : null, ds: C.ds, d: C.d, was: C.was, err: C.err, pts: C.pts }; }) };
   }
   function bothPut(c, f, S) { c = copyState(c); f = forkState(f); if (c && f) bothCache[copyKey(c) + '|' + copyKey(f)] = S; }
+  // Step 67: a rung-39 reply from the worker. Live (rung 39, a copy picked after its table filled) the page held all 13 bothSlim
+  // results (15.7 MB of 54) while the view read one: bothCache sat outside the chain drop. Landing it names its copy × fork
+  // as held (chainKeep), so rowKeep / chainShow / chainFlush let it go once no reader holds it, never on landing. With no
+  // worker nothing lands here (bothPut is called on this thread) and nothing is dropped.
+  function bothLand(c, f, S) { bothPut(c, f, S); chainKeep(c, f); }
   // Rungs 28–38 (step 44): the chain in the worker too. Each rung's copy × fork is the chain wiggle → … → that rung
   // (wiggleFine … wiggleLimit), up to ~12 s on 1/9 · 8/63's 1/4 fork. The worker works it out and posts chainSlim: every
   // chain cache entry it holds for that copy × fork (wiggle … limit), packed (packGraph below) with shared parts kept
@@ -3788,10 +3793,13 @@
   }
   function unpackGraph(P) { var U = unpackStart(P); unpackStep(U, Infinity); return unpackEnd(U); }
   // Every chain entry the worker holds for c × f, packed: { slim, c, f, names, pack }. chainPut unpacks it.
-  function chainSlim(c, f) {
+  // Step 67: asked for rung md, only the entries up to md's own (CHAIN_RUNGS[md]) cross: what that rung reads. Live, rung 39's
+  // view (it reads rung 24's entry) picked a copy its table had worked out to the limit, and the reply carried rungs 25–38
+  // too: 23 MB of a 38 MB heap nothing read. A higher rung asks for its own entry and gets the rest then. No md: every entry.
+  function chainSlim(c, f, md) {
     var key = chainKey(c, f); if (!key) return null;
-    var caches = {};
-    CHAIN.forEach(function (n) { if (key in chainCaches[n]) caches[n] = chainCaches[n][key]; });
+    var caches = {}, top = md !== undefined && CHAIN_RUNGS[md] ? CHAIN.indexOf(CHAIN_RUNGS[md]) : CHAIN.length - 1;
+    CHAIN.forEach(function (n, i) { if (i <= top && key in chainCaches[n]) caches[n] = chainCaches[n][key]; });
     return { slim: true, c: copyState(c), f: forkState(f), names: Object.keys(caches), pack: packGraph(caches) };
   }
   // The buffers a chainSlim result can hand over without a copy (postMessage's transfer list).
@@ -3829,8 +3837,11 @@
   // it: in a task of its own after that render, never on landing.
   var chainUsed = [], chainShown = null, chainWas = null, chainAlso = [], chainSpent = [], chainFlushing = false;
   function chainKeep(c, f) { var key = chainKey(c, f); if (key && chainUsed.indexOf(key) < 0) chainUsed.push(key); }
+  // Step 67: rung 39's own result (bothCache, the worker's bothSlim) is keyed by the same copy × fork and goes with it: a
+  // reply lands through bothLand (chainKeep), so a kept row, a view moved on and the flush drop it the way they drop a chain.
   function chainDrop(k) {
     CHAIN.forEach(function (n) { delete chainCaches[n][k]; });
+    delete bothCache[k];
     Object.keys(ladderAsked).forEach(function (a) { if (a.slice(-k.length - 1) === '|' + k && !ladderThen[a]) delete ladderAsked[a]; });
   }
   function chainShow(c, f, forks) {
@@ -3969,7 +3980,7 @@
         S.G = unpackEnd(U); S.U = null;
       }
       ladderInbox.shift();
-      if (d.wake) wakePut(d.W); else if (d.near) nearPut(d.N); else if (d.S) chainPut(d.c, d.f, d.S); else bothPut(d.c, d.f, d.B);
+      if (d.wake) wakePut(d.W); else if (d.near) nearPut(d.N); else if (d.S) chainPut(d.c, d.f, d.S); else bothLand(d.c, d.f, d.B);
       ladderDone();
       if (ladderInbox.length && unpackNow() >= until) { setTimeout(ladderDrain, 0); return; }
     }
@@ -4247,7 +4258,7 @@
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, chainKeep: chainKeep, chainShow: chainShow, chainHeld: chainHeld, chainReads: chainReads, chainFlush: chainFlush, ROW_KEEP: ROW_KEEP, rowKeep: rowKeep, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothLand: bothLand, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, chainKeep: chainKeep, chainShow: chainShow, chainHeld: chainHeld, chainReads: chainReads, chainFlush: chainFlush, ROW_KEEP: ROW_KEEP, rowKeep: rowKeep, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
     COPY_HOME: COPY_HOME, TUNE_HOME: TUNE_HOME, TIP_HOME: TIP_HOME, NEAR_HOME: NEAR_HOME, copyHome: copyHome, tuneHome: tuneHome, tipHome: tipHome, forkHome: forkHome, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, REACH_HOME: REACH_HOME, reachHome: reachHome, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,

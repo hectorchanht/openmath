@@ -4,7 +4,7 @@
 // (wiggleFine … wiggleLimit): up to ~12 s. The page asks (mandel.js bothAsk / chainAsk) and this posts back, in the order
 // asked, numbers and rays only:
 //   { c, f }      → { c, f, B: bothSlim(wiggleBoth) }
-//   { md, c, f }  → { md, c, f, S: chainSlim } after chainWork(md) (md 20–38: every chain entry for that copy × fork,
+//   { md, c, f }  → { md, c, f, S: chainSlim } after chainWork(md) (md 20–38: the chain entries up to rung md for that copy × fork,
 //                   packed into two transferred buffers; mandel.js chainPut unpacks it)
 //   { near, c, t } → { near, c, t, N: nearSlim } after nearWork(near) (step 46, rungs 13–19: the entries that rung's panel
 //                   reads for that copy × angle or fork, packed the same way; mandel.js nearPut unpacks it)
@@ -16,6 +16,6 @@ self.onmessage = function (e) {
   var M = self.OpenMathMandel, d = e.data, c = d.c, f = d.f;
   if (d.wake !== undefined) { M.wakeWork(d.wake, d.m); var W = M.wakeSlim(d.wake, d.m); self.postMessage({ wake: d.wake, m: d.m, W: W }, M.chainTransfer(W)); }
   else if (d.near !== undefined) { M.nearWork(d.near, c, d.t); var N = M.nearSlim(d.near, c, d.t); self.postMessage({ near: d.near, c: c, t: d.t, N: N }, M.chainTransfer(N)); }
-  else if (d.md !== undefined) { M.chainWork(d.md, c, f); var S = M.chainSlim(c, f); self.postMessage({ md: d.md, c: c, f: f, S: S }, M.chainTransfer(S)); }
+  else if (d.md !== undefined) { M.chainWork(d.md, c, f); var S = M.chainSlim(c, f, d.md); self.postMessage({ md: d.md, c: c, f: f, S: S }, M.chainTransfer(S)); }
   else self.postMessage({ c: c, f: f, B: M.bothSlim(M.wiggleBoth(c, f)) });
 };

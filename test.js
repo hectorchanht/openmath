@@ -5358,11 +5358,11 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       quiet === settled && again === settled + ',15/2' && drop3 && held3 === K(B),
       'a chain landing drops nothing (a render reading three chains at once settles after 3 replies), a new chain on show drops all but it and the one shown before (limit and wiggle alike), a dropped one is re-sent when asked, a kept one is not: ' + JSON.stringify([once, settled, rounds, held1, held2, again, held3]));
     // With no worker nothing is dropped: chainWork fills the caches on this thread and only chainPut (a worker's reply) calls chainKeep.
-    ok(msrc.split('chainKeep(c, f);').length === 2 && /CHAIN\.forEach\(function \(n\) \{ if \(n in S\.caches && !\(key in chainCaches\[n\]\)\) chainCaches\[n\]\[key\] = S\.caches\[n\]; \}\);\n    chainKeep\(c, f\);/.test(msrc) &&
+    ok(msrc.split('chainKeep(c, f);').length === 3 && /function bothLand\(c, f, S\) \{ bothPut\(c, f, S\); chainKeep\(c, f\); \}/.test(msrc) && /CHAIN\.forEach\(function \(n\) \{ if \(n in S\.caches && !\(key in chainCaches\[n\]\)\) chainCaches\[n\]\[key\] = S\.caches\[n\]; \}\);\n    chainKeep\(c, f\);/.test(msrc) &&
       /function chainKeep\(c, f\) \{ var key = chainKey\(c, f\); if \(key && chainUsed\.indexOf\(key\) < 0\) chainUsed\.push\(key\); \}/.test(msrc) && msrc.split('delete chainCaches[n][k]').length === 2 &&
       /if \(md >= 19\) chainShow\(copyNow\(\), forkNow\(\), md === 21 \? FORK_LIST : null\);/.test(msrc) && /function ladderState\(\) \{\n      if \(!pick\) pick = firstPick\(md\);\n      if \(md >= 19\) chainShow/.test(msrc) &&
       /if \(a\.slice\(-k\.length - 1\) === '\|' \+ k && !ladderThen\[a\]\) delete ladderAsked\[a\];/.test(msrc),
-      'mandel.js: only chainPut marks a chain landed and a landing drops nothing, only chainShow (and step 65\'s chainFlush, a task after a row is kept) drops, the ladder names the chain on show on every render (rungs 19–39), an ask still waited on is never forgotten');
+      'mandel.js: only chainPut (and step 67\'s bothLand, a rung-39 reply) marks a chain landed and a landing drops nothing, only chainShow (and step 65\'s chainFlush, a task after a row is kept) drops, the ladder names the chain on show on every render (rungs 19–39), an ask still waited on is never forgotten');
     // 2b. The collector's pauses per click (trace-summary majorGc), run for real: the outermost MajorGC on the mark's thread by
     //     thread time (its phases not counted again), its kind and heap before → after; another thread's or one past the window
     //     not counted; none = null; a missing mark named.
@@ -6977,6 +6977,67 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(/if \(chainWas && chainUsed\.indexOf\(key\) >= 0\) chainLater\(\);/.test(msrc) &&
     /chainFlushing = false;\n    if \(chainWas && chainUsed\.indexOf\(chainShown\) >= 0\) \{ if \(chainWas !== chainShown && chainAlso\.indexOf\(chainWas\) < 0\) chainSpent\.push\(chainWas\); chainWas = null; \}/.test(msrc),
     'mandel.js: chainShow queues chainFlush once the chain on show has landed; the flush lets the one shown before go unless the view reads it');
+}
+
+// --- Step 67: rung 39's own results go the way chains go ---
+// Live (rung 39, a copy picked after its table filled: table --heap --snapshot) the page held 53.9 MB against 29.2 with the
+// table full: bothCache 15.7 MB (all 13 bothSlim results; the view read one) sat outside the chain drop, and the new copy's
+// chain came with every rung up to 38 (25 MB) though rung 39's view reads rung 24's entry only. A rung-39 reply now lands
+// through bothLand (chainKeep), and chainDrop deletes its bothCache entry: a kept row, a view moved on and the flush let it go.
+{
+  const vm = require('vm'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8');
+  const make = () => {
+    const posted = [], tasks = [];
+    class W { constructor() { W.last = this; } postMessage(m) { posted.push((m.md === undefined ? 39 : m.md) + ':' + m.c.n + '/' + m.f.n); } }
+    const ctx = { setTimeout: (fn) => { tasks.push(fn); return tasks.length; }, Worker: W }; vm.createContext(ctx); vm.runInContext(msrc, ctx);
+    const P = ctx.OpenMathMandel, run = () => { let n = 0; while (tasks.length && n++ < 1000) tasks.shift()(); return n; };
+    const both = (c, g) => W.last.onmessage({ data: { c, f: g, B: { slim: true, c, f: g, at: 1, choices: { right: 'under' }, ms: { 16: 1, 64: 2 }, order: { early: 1, late: 2 }, rung38: 0.1, worst: 0.01 } } });
+    const chain = (md, c, g) => W.last.onmessage({ data: { md, c, f: g, S: { slim: true, c, f: g, caches: { wiggle: { tag: 'w' }, reach: { tag: 'r' } } } } });
+    return { P, posted, tasks, run, both, chain };
+  };
+  const K = (c, g) => M.copyKey(c) + '|' + M.copyKey(g), all = [];
+  M.COPY_LIST.forEach((c) => M.FORK_LIST.forEach((g) => all.push([c, g])));
+  const [A, B] = M.COPY_LIST, f = M.FORK_LIST[0];
+  // 1. Rung 39 as the ladder runs it: the view on A × f asks its result and rung 24's entry; the table keeps each ready row
+  //    and asks the rest. Full table + flush: only A × f's result and chain held. B picked: A stays while B is on its way,
+  //    B's landing drops nothing (its callback's render queues the one task), that task drops A's result and chain; a rest asks nothing.
+  {
+    const { P, posted, tasks, run, both, chain } = make(), rows = all.map(() => null);
+    const render = (c) => { P.chainShow(c, f); if (!P.bothReady(c, f)) P.bothAsk(c, f, () => render(c)); if (!P.chainReady(24, c, f)) P.chainAsk(24, c, f, () => render(c)); };
+    const fill = () => { all.forEach(([c, g], i) => { if (!rows[i] && P.bothReady(c, g)) rows[i] = P.rowKeep('both', P.wiggleBoth(c, g), c, g); }); all.forEach(([c, g], i) => { if (!rows[i]) P.bothAsk(c, g, fill); }); };
+    render(A); both(A, f); chain(24, A, f); run();
+    fill(); let replies = 0; while (replies < 60 && rows.some((r) => !r)) { const i = rows.findIndex((r) => !r); both(all[i][0], all[i][1]); replies++; }
+    const heldFull = P.chainHeld().length, flushes = run(), heldTable = P.chainHeld().join(), boths = all.filter(([c, g]) => P.bothReady(c, g)).length;
+    render(B); const askedB = posted.slice(-2).join(), waiting = P.chainHeld().slice().sort().join(), bothAWaiting = P.bothReady(A, f);
+    both(B, f); chain(24, B, f); const landed = P.chainHeld().slice().sort().join(), queuedOnLanding = tasks.length;
+    render(B); run(); const held = P.chainHeld().join(), p0 = posted.length; render(B); run(); const quiet = posted.length === p0;
+    ok(replies === 11 && rows.every(Boolean) && heldFull === 12 && flushes >= 1 && heldTable === K(A, f) && boths === 1 &&
+      askedB === '39:' + B.n + '/' + f.n + ',24:' + B.n + '/' + f.n && waiting === K(A, f) && bothAWaiting && landed === [K(A, f), K(B, f)].sort().join() && queuedOnLanding === 1 &&
+      held === K(B, f) && !P.bothReady(A, f) && P.bothReady(B, f) && P.chainReady(24, B, f) && !P.chainReady(24, A, f) && quiet,
+      'rung 39: a full table lets each row\'s result go once its row is kept (12 held → 1: the view\'s), a new copy keeps the old one until its own has landed and been drawn, then one task drops it (result and chain), a rest asks nothing: ' + JSON.stringify([replies, heldFull, flushes, heldTable, boths, askedB, waiting, bothAWaiting, landed, queuedOnLanding, held, P.bothReady(A, f), P.bothReady(B, f), P.chainReady(24, B, f), P.chainReady(24, A, f), quiet]));
+  }
+  // 2. No worker: bothPut on this thread holds nothing, a kept row and a view move drop nothing and queue no task.
+  {
+    const tasks = [], ctx = { setTimeout: (fn) => tasks.push(fn) }; vm.createContext(ctx); vm.runInContext(msrc, ctx);
+    const P = ctx.OpenMathMandel; P.bothPut(A, f, { slim: true, worst: 0 }); P.chainShow(A, f); P.rowKeep('both', { worst: 0 }, A, f); P.chainShow(B, f);
+    ok(tasks.length === 0 && P.chainHeld().length === 0 && P.bothReady(A, f), 'with no worker a rung-39 result is never dropped and no task is queued');
+  }
+  // 3. The source: a worker's rung-39 reply lands through bothLand (chainKeep), and chainDrop deletes its bothCache entry.
+  ok(/else if \(d\.S\) chainPut\(d\.c, d\.f, d\.S\); else bothLand\(d\.c, d\.f, d\.B\);/.test(msrc) && /function bothLand\(c, f, S\) \{ bothPut\(c, f, S\); chainKeep\(c, f\); \}/.test(msrc) &&
+    /CHAIN\.forEach\(function \(n\) \{ delete chainCaches\[n\]\[k\]; \}\);\n    delete bothCache\[k\];/.test(msrc),
+    'mandel.js: a rung-39 reply is held like a chain (bothLand → chainKeep) and dropped with it (chainDrop → bothCache)');
+  // 4. The worker's chain reply for rung md carries the entries up to md's own, no higher (rung 39's view asks rung 24 and
+  //    must not get rungs 25–38 a table worked out); with no md every entry, as before.
+  {
+    const ctx = { setTimeout: () => 0 }; vm.createContext(ctx); vm.runInContext(msrc, ctx); const P = ctx.OpenMathMandel;
+    P.chainPut(A, f, { slim: true, c: A, f, caches: { wiggle: { t: 'w' }, rate: { t: 'r' }, reach: { t: 'x' }, third: { t: '3' }, limit: { t: 'l' } } });
+    const n24 = P.chainSlim(A, f, 24).names.join(), n25 = P.chainSlim(A, f, 25).names.join(), n38 = P.chainSlim(A, f, 38).names.join(), nAll = P.chainSlim(A, f).names.join();
+    const back = P.unpackGraph(structuredClone(P.chainSlim(A, f, 24).pack)).root;
+    const wsrc = fs.readFileSync(path.join(__dirname, 'both-worker.js'), 'utf8');
+    ok(n24 === 'wiggle,rate,reach' && n25 === 'wiggle,rate,reach,third' && n38 === 'wiggle,rate,reach,third,limit' && nAll === n38 && back.reach.t === 'x' && !('limit' in back) &&
+      /M\.chainWork\(d\.md, c, f\); var S = M\.chainSlim\(c, f, d\.md\);/.test(wsrc),
+      'the worker sends a rung only the chain up to it (rung 24: wiggle … reach, not rung 25–38\'s entries), every entry with no rung named: ' + JSON.stringify([n24, n25, n38, nAll]));
+  }
 }
 
 Promise.all(asyncChecks).then(() => {
