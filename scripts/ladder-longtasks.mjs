@@ -10,6 +10,7 @@
 //     every copy again; the window runs until the worker answers (skeleton hidden) + 0.6 s, 1.2 s at least
 //   node scripts/ladder-longtasks.mjs <base url> <out.json> table 28,29,…  [port]
 //     guess, wait for the 12-row table, panel text with the table, the longest task while it filled (4 tabs at once)
+//     step 64: --heap adds the live heap open / table full / view moved on (another copy picked); --snapshot=<dir> its retainers
 // Each rung opens on 1/9 · 8/63's 1/4 fork (mc=1.9&mt=1.4), the slowest copy × fork. Needs Google Chrome; node ≥ 22.
 // Step 50: --cpu=N (anywhere in the arguments) runs each tab at a slow phone's CPU, Emulation.setCPUThrottlingRate rate N
 // (4 = ~4× slower main thread), set before navigation; the control task stays 120 ms of wall time (a busy loop on
@@ -232,6 +233,7 @@ async function one(md) {
   let ok = false;
   while (Date.now() - t0 < 300000) { if (await T.ev(answered(md))) { ok = true; break; } await sleep(50); }
   const res = { md, url, cpu: CPU, answered: ok, tAnswerMs: Date.now() - t0 };
+  if (HEAP && mode === 'table') { await send('HeapProfiler.enable', {}, T.sessionId); res.heapOpen = await heapNow(T); }
   if (mode === 'open') {
     await sleep(Math.max(1500, 3000 - (Date.now() - t0)));
     res.longtasks = await T.ev('window.__lt');
@@ -249,6 +251,18 @@ async function one(md) {
     await sleep(500);
     res.table = await T.ev(text(md));
     const lt = await T.ev('window.__lt'); res.maxLongTaskWhileTable = Math.max(0, ...lt.map((x) => x[1])); res.longTasksOver200 = lt.filter((x) => x[1] > 200).length;
+    // Step 64: --heap (table mode): the live heap after a full GC with the rung open (before the guess), with its 12-row
+    // table full, and once the view has moved past it (another copy picked, its chain landed: the page's chainShow has
+    // dropped every chain but the two on show, so what is left of the 12 is what the table's rows keep). --snapshot=<dir>
+    // writes that last heap as <dir>/table-md<N>.heapsnapshot and names its top retainers.
+    if (HEAP) {
+      res.heapTable = await heapNow(T);
+      const moved = await T.ev(`(function(){var b=[].slice.call(document.querySelectorAll('#m${STEM[md]}CopyPick .fly')).filter(function(x){return x.getAttribute('aria-pressed')!=='true'&&!x.disabled&&x.offsetParent!==null;})[0];if(b)b.click();return !!b;})()`);
+      if (moved) { const t2 = Date.now(); await sleep(50); while (Date.now() - t2 < 300000 && !(await T.ev(answered(md)))) await sleep(50); await sleep(1000); }
+      res.heapMoved = moved ? await heapNow(T) : null;
+      if (SNAP && moved) { const file = path.join(SNAP, `table-md${md}.heapsnapshot`); await snapshot(T, file); res.snapshot = file; res.retainers = heapSummary(readSnapshot(fs.readFileSync(file))); }
+      console.log(`heap md ${md}: open ${JSON.stringify(res.heapOpen)} → table ${JSON.stringify(res.heapTable)} → moved ${JSON.stringify(res.heapMoved)}` + (res.retainers ? ' top retainers ' + JSON.stringify(res.retainers.top.slice(0, 8)) : ''));
+    }
   }
   res.errors = T.errs;
   await send('Target.closeTarget', { targetId: T.targetId });

@@ -4613,9 +4613,9 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     });
     ok(missW.length === 0, 'rungs 20–27 each show a skeleton (rung 28\'s markup, one bar per choice) while their entry is out, the panel hidden' + (missW.length ? ': ' + missW.map((x) => x[0]).join(',') : ''));
     const T45 = [['log', 21, 'wiggleLog'], ['start', 22, 'wiggleStart'], ['second', 23, 'wiggleSecond'], ['reach', 24, 'wiggleReach'], ['third', 25, 'wiggleThird'], ['past', 26, 'wigglePast'], ['whole', 27, 'wiggleWhole']];
-    const missT = T45.filter(([n, md, fn]) => page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i]&&M.chainReady(${md},p[0],p[1]))${n}Rows[i]=M.${fn}(p[0],p[1]);});`) < 0 || page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i])M.chainAsk(${md},p[0],p[1],${n}RowLanded);});}`) < 0 || new RegExp(n + 'Timer').test(page));
+    const missT = T45.filter(([n, md, fn]) => page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i]&&M.chainReady(${md},p[0],p[1]))${n}Rows[i]=M.rowKeep('${n}',M.${fn}(p[0],p[1]));});`) < 0 || page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i])M.chainAsk(${md},p[0],p[1],${n}RowLanded);});}`) < 0 || new RegExp(n + 'Timer').test(page));
     // every M.wiggle*( call on the page sits behind a *Ready( check on the same row
-    const calls = page.match(/M\.wiggle[A-Za-z]*\(/g) || [], guarded = page.match(/M\.[a-zA-Z]*Ready\([^)]*\)\)[a-zA-Z]*Rows\[i\]=M\.wiggle[A-Za-z]*\(/g) || [];
+    const calls = page.match(/M\.wiggle[A-Za-z]*\(/g) || [], guarded = page.match(/M\.[a-zA-Z]*Ready\([^)]*\)\)[a-zA-Z]*Rows\[i\]=M\.rowKeep\('[a-z]+',M\.wiggle[A-Za-z]*\(/g) || [];
     ok(missT.length === 0 && !/setTimeout\(function\(\)\{[a-z]*Rows\[/.test(page) && calls.length === guarded.length,
       `rungs 21–27's 12-row tables ask the worker per row (chainAsk) and read a row only once it is filed; no setTimeout works the chain out on the page (${guarded.length} of ${calls.length} M.wiggle* calls guarded)` + (missT.length ? ': ' + missT.map((x) => x[0]).join(',') : ''));
     // Packing must not touch what it packs: V8 turned every [x, y] pair packGraph read with v[i] from double to object
@@ -6777,6 +6777,55 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   }
   const jw = M.normalize({ x: 0, y: 0, z: 1, j: 1, cx: 1e9, cy: -1e9 });
   ok(M.parseState(M.serializeState(jw)).cx === jw.cx, 'a clamped Julia c round-trips through the URL');
+}
+
+// --- Step 64: the ladder's 12-row tables keep only what they print ---
+// Each table row used to be the rung's whole result, which holds its chain: rung 38's full table pinned 12 chains (237 of
+// 337 MB after the view moved on). explorer.js now files M.rowKeep(name, result): the leaf paths ROW_KEEP names, copied by
+// value. The seam: every table, run from explorer.js' own source in a vm on all 12 rows, prints the same EN and 繁中 text
+// from the kept rows as from the whole results; a kept row shares no object with its result and is small.
+{
+  const vm = require('vm'), esrc = fs.readFileSync(path.join(__dirname, 'explorer.js'), 'utf8');
+  const TABLES = [['log', 'wiggleLog', 'logTable'], ['start', 'wiggleStart', 'startTable'], ['second', 'wiggleSecond', 'secondTable'], ['reach', 'wiggleReach', 'reachTable'],
+    ['third', 'wiggleThird', 'thirdTable'], ['past', 'wigglePast', 'pastTable'], ['whole', 'wiggleWhole', 'wholeTable'], ['fine', 'wiggleFine', 'fineTable'], ['leave', 'wiggleLeave', 'leaveTable'],
+    ['sign', 'wiggleSign', 'signTable'], ['curve', 'wiggleCurve', 'curveTable'], ['finer', 'wiggleFiner', 'finerTable'], ['solved', 'wiggleSolved', 'solvedTable'], ['fourth', 'wiggleFourth', 'fourthTable'],
+    ['eta', 'wiggleEta', 'etaTable'], ['eps', 'wiggleEps', 'epsTable'], ['ruler', 'wiggleRuler', 'rulerTable'], ['limit', 'wiggleLimit', 'limitAll'], ['both', 'wiggleBoth', 'bothAll']];
+  // A top-level `function name(…){…}` or one-line `var name=…;` of explorer.js, by name.
+  const defOf = (name) => {
+    let i = esrc.indexOf('\nfunction ' + name + '(');
+    if (i >= 0) { i++; let d = 0, j = esrc.indexOf('{', i); for (; j < esrc.length; j++) { if (esrc[j] === '{') d++; else if (esrc[j] === '}' && --d === 0) break; } return esrc.slice(i, j + 1); }
+    i = esrc.indexOf('\nvar ' + name + '='); return i >= 0 ? esrc.slice(i + 1, esrc.indexOf('\n', i + 1)) : null;
+  };
+  // Run one table function as the page does once its 12 rows are in (each name it reads that explorer.js defines is
+  // pulled in; the rest are its elements, stand-ins that keep innerHTML and put()'s text); returns what it printed.
+  const runTable = ([n, , fn], MM, zh) => {
+    const defs = new Set([fn]), els = new Set();
+    for (let t = 0; t < 80; t++) {
+      const code = [...defs].map(defOf).join('\n') + `\nvar ${n}Rows=null;function ${n}RowLanded(){}\n` + [...els].map((e) => `var ${e}=__el();`).join('') + `\n${fn}(__K);`;
+      const ctx = { M: MM, window: { __zh: zh }, ex: { ladder: () => ({ md: 0 }) }, __el: () => ({ innerHTML: '', textContent: '', dataset: {} }), __K: { c: M.COPY_LIST[0], f: M.FORK_LIST[2], guess: 'x' } };
+      try { vm.runInNewContext(code, ctx); return [...els].sort().map((e) => [e, ctx[e].innerHTML, ctx[e].dataset.en, ctx[e].dataset.zh, ctx[e].textContent]); }
+      catch (e) { const m = /^(\w+) is not defined/.exec(e.message); if (!m) return 'threw: ' + e.message; (defOf(m[1]) ? defs : els).add(m[1]); }
+    }
+    return 'unresolved';
+  };
+  const whole = Object.create(M); whole.rowKeep = (n, Q) => Q;
+  const shares = (k, Q) => { const seen = []; const walk = (a, b) => { if (!a || typeof a !== 'object') return; if (a === b) seen.push(1); Object.keys(a).forEach((key) => walk(a[key], b && typeof b === 'object' ? b[key] : undefined)); }; walk(k, Q); return seen.length; };
+  const page = readPage(), bad = [], small = [];
+  for (const T of TABLES) {
+    const [n, wfn, fn] = T, rows = [];
+    M.COPY_LIST.forEach((c) => M.FORK_LIST.forEach((f) => rows.push(M[wfn](c, f))));
+    const a = [false, true].map((zh) => runTable(T, whole, zh)), b = [false, true].map((zh) => runTable(T, M, zh));
+    const filled = Array.isArray(a[0]) && a[0].some((x) => /<tr/.test(x[1])) && a[0].some((x) => x[2] && /All 12|12 /.test(x[2]));
+    const kept = rows.map((Q) => M.rowKeep(n, Q)), bytes = JSON.stringify(kept).length;
+    small.push(n + ' ' + bytes);
+    if (!filled || JSON.stringify(a) !== JSON.stringify(b) || kept.some((K, i) => shares(K, rows[i]) || K === rows[i]) || bytes > 20000
+      || page.indexOf(`${n}Rows[i]=M.rowKeep('${n}',M.${wfn}(p[0],p[1]))`) < 0) bad.push(n + (filled ? '' : ' (table not filled: ' + String(a[0]).slice(0, 120) + ')'));
+  }
+  ok(bad.length === 0 && Object.keys(M.ROW_KEEP).length === 19, 'every 12-row table (rungs 21–39) files M.rowKeep(name, result) and prints the same EN and 繁中 text from the kept rows as from the whole results; a kept row shares no object with its result (' + small.join(', ') + ' bytes for 12)' + (bad.length ? ': ' + bad.join(', ') : ''));
+  ok(M.rowKeep('log', null) === null && M.rowKeep('limit', undefined) === undefined, 'a row not yet worked out stays null');
+  let threw = ''; try { M.rowKeep('limit', { reads: { 8: { 28: { right: new Array(1000).fill(0) } } } }); } catch (e) { threw = e.message; }
+  let none = ''; try { M.rowKeep('nope', {}); } catch (e) { none = e.message; }
+  ok(/holds over 256 values/.test(threw) && /no table nope/.test(none), 'a kept leaf that is a whole chain (over 256 values) or a table rowKeep does not know throws, never pins it quietly: ' + threw + ' / ' + none);
 }
 
 Promise.all(asyncChecks).then(() => {

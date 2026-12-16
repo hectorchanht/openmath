@@ -3828,6 +3828,58 @@
     });
   }
   function chainHeld() { return chainUsed.slice(); }
+  // Step 64: the ladder's 12-row tables keep only what they print. Each row used to be the rung's whole result (rung 38's
+  // wiggleLimit(c, f) holds its ruler, rays and the chain under them), so a full table pinned 12 chains whatever chainShow
+  // dropped: rung 38's heap stayed 337 MB after the view moved on, 237 MB of it limitRows. A row is now the projection its
+  // <tr> and the table's summary line read (the "keep the projection, not the source" pattern): ROW_KEEP names, per table,
+  // the leaf paths read (a '*' is every key or index), measured by running each table on all 12 rows behind a recording
+  // Proxy; test.js renders every table both ways and checks the text is the same. rowKeep copies each leaf by value (a leaf
+  // over ROW_LEAF_MAX values throws: a path that names a chain fails loudly instead of pinning it again).
+  var ROW_KEEP = {
+    log: 'climb drift predicted ratio',
+    start: 'a.measured a.predicted first rest.*',
+    second: 'big firstBig range.*',
+    reach: 'dReach edgeSize f.n first.reach first.toEdge second.reach second.toEdge',
+    third: 'dReach f.n second.reach second.toEdge third.reach third.toEdge wall.third worst',
+    past: 'circles.length edge edgeSize f.n solved.reach solved.toEdge within worst worstBefore worstPast',
+    whole: 'f.n far.stretch far.turn reach.hops.reach reach.hops.toEdge reach.ray.reach reach.ray.toEdge reach.solved.reach reach.solved.toEdge reach.whole.toEdge self worst.hops worst.whole',
+    fine: 'c.k c.n choices.right coarse.first.reach coarse.first.toEdge coarse.solved.reach coarse.solved.toEdge f.n fine.first.reach fine.first.toEdge fine.solved.reach fine.solved.toEdge move.first move.hops move.ray move.second move.solved move.third move.whole noise rate.climb.coarse rate.climb.fine rate.ratio.coarse rate.ratio.fine rate.slope.coarse rate.slope.fine worst.coarse.whole worst.fine.whole',
+    leave: 'f.n measured.reach measured.toEdge off predicted.reach predicted.toEdge worst.meas worst.pred',
+    sign: 'f.n measured.reach measured.toEdge of off predicted.reach predicted.toEdge signs was.reach was.toEdge wasOff',
+    curve: 'f.n measured.reach measured.toEdge of off predicted.reach predicted.toEdge signs was.reach was.toEdge wasOff',
+    finer: 'chord.walk chord.whole f.n measured.reach measured.toEdge of off predicted.reach predicted.toEdge ruler signs walk.reach walk.toEdge',
+    solved: 'closer f.n left measured.reach measured.toEdge moved.reach moved.toEdge of ofSign off predicted.reach predicted.toEdge signs',
+    fourth: 'choices.right closer epsRatio etaRatio f.n left measured.reach measured.toEdge of ofSign off predicted.reach predicted.toEdge shrinks signs third.reach third.toEdge',
+    eta: 'choices.right closer epsRatio f.n fourth.reach fourth.toEdge left measured.reach measured.toEdge of ofSign off predicted.reach predicted.toEdge seriesMiss shrinks signs',
+    eps: 'choices.right f.n left measured.reach measured.toEdge of ofSign off predicted.reach predicted.toEdge seriesMiss signs was worst',
+    ruler: 'choices.right measured.*.reach measured.*.toEdge move predicted.reach predicted.toEdge worst.*',
+    limit: 'c.k c.n changed.* changed.length f.n move order.early order.late order.mono order.of reads.*.*.right',
+    both: 'at choices.right ms.* order.early order.late rung38 worst'
+  };
+  var ROW_LEAF_MAX = 256;
+  function rowCopy(v, n) {
+    if (v === null || typeof v !== 'object') return v;
+    var o = Array.isArray(v) ? [] : {}, ks = Object.keys(v);
+    if ((n.k += ks.length) > ROW_LEAF_MAX) throw new Error('rowKeep: a leaf of ' + n.name + ' holds over ' + ROW_LEAF_MAX + ' values');
+    ks.forEach(function (k) { o[k] = rowCopy(v[k], n); });
+    return o;
+  }
+  function rowPath(s, d, segs, i, n) {
+    var k = segs[i], keys = k === '*' ? Object.keys(s) : (k in s ? [k] : []);
+    keys.forEach(function (key) {
+      var v = s[key];
+      if (i === segs.length - 1 || v === null || typeof v !== 'object') { d[key] = rowCopy(v, { k: 0, name: n + ' ' + segs.join('.') }); return; }
+      if (!d.hasOwnProperty(key) || d[key] === null || typeof d[key] !== 'object') d[key] = Array.isArray(v) ? new Array(v.length) : {};
+      rowPath(v, d[key], segs, i + 1, n);
+    });
+  }
+  function rowKeep(name, Q) {
+    if (!Q || typeof Q !== 'object') return Q;
+    var P = ROW_KEEP[name]; if (!P) throw new Error('rowKeep: no table ' + name);
+    var d = {};
+    P.split(' ').forEach(function (p) { rowPath(Q, d, p.split('.'), 0, name); });
+    return d;
+  }
   // Rungs 13–19 (step 46): each rung's own work in the worker too. Opening one worked pairing (~140 ms for any copy) and its
   // stretch of the chain out on the page's thread (0.14–0.53 s on 1/9 · 8/63's 1/4 fork). Each rung names the caches its
   // panel reads (rung 16 its copy's fork and the big set's junction beside it, rung 17 the Julia set's arms and rung 16's);
@@ -4162,7 +4214,7 @@
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, chainKeep: chainKeep, chainShow: chainShow, chainHeld: chainHeld, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, chainKeep: chainKeep, chainShow: chainShow, chainHeld: chainHeld, ROW_KEEP: ROW_KEEP, rowKeep: rowKeep, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
     COPY_HOME: COPY_HOME, TUNE_HOME: TUNE_HOME, TIP_HOME: TIP_HOME, NEAR_HOME: NEAR_HOME, copyHome: copyHome, tuneHome: tuneHome, tipHome: tipHome, forkHome: forkHome, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, REACH_HOME: REACH_HOME, reachHome: reachHome, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,
