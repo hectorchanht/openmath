@@ -4327,8 +4327,10 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   for (const bad of [[{ k: 1, n: 3 }, { k: 1, n: 3 }], [{ k: 3, n: 7 }, { k: 2, n: 5 }]])
     ok(M.wiggleBoth(bad[0], bad[1]) === null, 'forks not offered are refused by rung 39: ' + JSON.stringify(bad));
   // The page ↔ worker seam: bothSlim is numbers and rays only (survives structured clone), and carries what the page reads.
+  // Step 72: its rays cross flat (one Float64Array a ray, x0, y0, x1, y1, …): the same numbers as the [x, y] pairs worked out here.
+  const sameFlat = (F, R) => Array.isArray(F) && F.length === R.length && F.every((a, i) => Object.prototype.toString.call(a) === '[object Float64Array]' && a.length === 2 * R[i].length && R[i].every((z, j) => Object.is(a[2 * j], z[0]) && Object.is(a[2 * j + 1], z[1])));
   const S0 = M.bothSlim(rows[0]), cl = structuredClone(S0);
-  ok(JSON.stringify(cl) === JSON.stringify(S0) && S0.slim && M.bothSlim(S0) === S0 && S0.rays64 === rows[0].rays64 && S0.rays16 === rows[0].pred[16].rays && S0.worst === rows[0].worst && S0.choices.right === rows[0].choices.right && S0.C.lo.join() === rows[0].S.X.C.lo.join() &&
+  ok(JSON.stringify(cl) === JSON.stringify(S0) && S0.slim && M.bothSlim(S0) === S0 && sameFlat(S0.rays64, rows[0].rays64) && sameFlat(S0.rays16, rows[0].pred[16].rays) && S0.worst === rows[0].worst && S0.choices.right === rows[0].choices.right && S0.C.lo.join() === rows[0].S.X.C.lo.join() &&
     S0.circles.every((C, i) => C.d === rows[0].circles[i].d && C.was === rows[0].circles[i].was && C.g === rows[0].circles[i].g && C.p === (rows[0].circles[i].order ? rows[0].circles[i].order.p : null)), 'bothSlim survives structured clone and carries the numbers, rays and verdict the page reads');
   // The worker itself, run in node with a stand-in importScripts: it posts bothSlim(wiggleBoth) for the copy × fork asked.
   const vm = require('vm'), wsrc = fs.readFileSync(path.join(__dirname, 'both-worker.js'), 'utf8'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8');
@@ -7148,7 +7150,9 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     }
     // what the picture reads (mandel.js: R20 = RT.R, RT.circle, RT.Q.Ep.rays, RT.Q.rays64) and the row the table keeps
     const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
-    if (!['rays64', 'point', 'circles', 'choices', 'reads', 'order', 'changed'].every((k) => same(V[k], Q[k])) || !same(V.Ep.rays, Q.Ep.rays) || !same(V.S.X.C, Q.S.X.C) ||
+    // step 72: the picture draws the same points (rayTrace, the 4×-canvas cut at several sizes) from the flat rays as from the pairs
+    const drawnSame = (F, R, P) => [1e-4, 1e-3, 1e-2, 0.1, 10].every((far) => F.length === R.length && F.every((ry, i) => { const a = [], b = []; M.rayTrace(ry, P, far, (x, y, n) => a.push(x, y, n)); M.rayTrace(R[i], P, far, (x, y, n) => b.push(x, y, n)); return a.length === b.length && a.every((v, j) => Object.is(v, b[j])); }));
+    if (!['point', 'circles', 'choices', 'reads', 'order', 'changed'].every((k) => same(V[k], Q[k])) || !same(V.rays64, M.rayFlats(Q.rays64)) || !same(V.Ep.rays, M.rayFlats(Q.Ep.rays)) || !drawnSame(V.rays64, Q.rays64, Q.point) || !drawnSame(V.Ep.rays, Q.Ep.rays, Q.point) || !same(V.S.X.C, Q.S.X.C) ||
       !['mrays', 'point', 'size', 'turn', 'decades'].every((k) => same(V.R[k], Q.R[k])) || !same(M.rowKeep('limit', V), M.rowKeep('limit', Q))) bad.push(tag + ' paths differ');
     const all = count(Q), kept = count(V);
     if (V.view !== true || [...kept].some((o) => all.has(o)) || 'Ru' in V || 'Et' in V || 'F' in V || 'T' in V || kept.size * 4 > all.size) bad.push(tag + ' not a small, unshared projection: ' + kept.size + ' of ' + all.size);
@@ -7165,7 +7169,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const S38 = P.chainSlim(A, f, 38), S37 = P.chainSlim(A, f, 37), back = P.unpackGraph(structuredClone(S38.pack)).root.limit;
     const P2ctx = { setTimeout: () => 0 }; vm.createContext(P2ctx); vm.runInContext(msrc, P2ctx); const P2 = P2ctx.OpenMathMandel;
     P2.chainPut(A, f, { slim: true, c: A, f, pack: P.chainSlim(A, f, 38).pack });
-    ok(S38.names.join() === 'limit' && back.view === true && JSON.stringify(back.rays64) === JSON.stringify(Q.rays64) && !('Ru' in back) && !('Et' in back) && back.R.top === undefined && back.R.mrays[0][0][1] === 5 &&
+    ok(S38.names.join() === 'limit' && back.view === true && back.rays64.length === 1 && Object.prototype.toString.call(back.rays64[0]) === '[object Float64Array]' && Array.from(back.rays64[0]).join() === '0,1,2,3' && !('Ru' in back) && !('Et' in back) && back.R.top === undefined && back.R.mrays[0][0][1] === 5 &&
       S37.names.join() === 'ruler' && P.chainSlim(A, f, 27).names.join() === 'wiggle' && P2.limitReady(A, f) && P2.wiggleLimit(A, f).view === true && !P2.chainReady(37, A, f) &&
       /chainWhole\('limit', key\);\n    var Li = wiggleLimit\(c, f\);/.test(msrc) &&
       /if \(own && VIEW_KEEP\[own\] && key in chainCaches\[own\]\) caches\[own\] = viewKeep\(own, chainCaches\[own\]\[key\]\);/.test(msrc),
@@ -7484,7 +7488,10 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   // rung 39's own answer stays whole: its view reads every ray (drawn to 4× the canvas at any zoom), the circles and the summary
   {
     const B = M.bothSlim(M.wiggleBoth(M.COPY_LIST[0], M.FORK_LIST[0])), n = count(B).size, rays = count(B.rays16).size + count(B.rays64).size;
-    ok(B && rays / n > 0.95 && Array.isArray(B.rays64) && Array.isArray(B.rays16), 'rung 39\'s own answer keeps rays16 and rays64 whole (' + rays + ' of its ' + n + ' objects): its picture reads every ray');
+    // step 72: each ray is one Float64Array now, so the rays are a few objects holding every point (pts: the points they hold)
+    const isF = (a) => Object.prototype.toString.call(a) === '[object Float64Array]', pts = (rs) => rs.reduce((t, a) => t + a.length / 2, 0), W = M.wiggleBoth(M.COPY_LIST[0], M.FORK_LIST[0]);
+    ok(B && B.rays64.every(isF) && B.rays16.every(isF) && pts(B.rays64) === W.rays64.reduce((t, r) => t + r.length, 0) && pts(B.rays16) === W.pred[16].rays.reduce((t, r) => t + r.length, 0),
+      'rung 39\'s own answer keeps rays16 and rays64 whole, every point (' + pts(B.rays64) + ' + ' + pts(B.rays16) + ' points, one Float64Array a ray): its picture reads every ray');
   }
   // the worker copies reach39 before it works rung 39 out (bothReachAsk is asked first): the source's [x, y] pairs keep their double elements (step 70's lesson)
   {
@@ -7500,6 +7507,69 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
   ok(msrc.includes(lsrc.match(/const BOTH_ANCHOR = '([^\n]*)';/)[1]) && /window\.__rec\(\{ both: S \}\)\.both/.test(lsrc) && msrc.includes(lsrc.match(/const REC_ANCHOR = '([^\n]*)';/)[1]) && !/__rec/.test(msrc),
     'ladder-longtasks record: bothLand\'s anchor is in mandel.js too, rung 39\'s answer is wrapped as entry "both" in flight; mandel.js ships no __rec');
+}
+
+// --- Step 72: the ladder's rays cross the seam as flat lists of numbers ---
+// Measured (open 38,39 --heap --snapshot on step 71's page): rung 38 open 7.0 MB, its 64-a-level rays 4.68 (137,950 small
+// [x, y] arrays); rung 39 4.9 MB, its rays64 2.84 (each pair's numbers boxed by the structured clone). rayFlat makes one
+// Float64Array a ray (x0, y0, x1, y1, …): bothSlim's rays16 / rays64 and rung 38's projection (VIEW_FLAT: rays64, Ep.rays)
+// cross that way; packGraph carries a Float64Array (op f64); bothTransfer hands its buffers over; rayTrace draws either form.
+{
+  const vm = require('vm'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8'), wsrc = fs.readFileSync(path.join(__dirname, 'both-worker.js'), 'utf8');
+  const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
+  const isF = (a) => Object.prototype.toString.call(a) === '[object Float64Array]';
+  // rayFlat: the same numbers (−0, NaN kept), a flat ray handed back as is; rayTrace: the same calls from both forms
+  const pr = [[1, -0], [NaN, 2.5], [3, 4], [-1e-300, 1e300]], fl = M.rayFlat(pr);
+  ok(isF(fl) && fl.length === 8 && Object.is(fl[1], -0) && Number.isNaN(fl[2]) && fl[7] === 1e300 && M.rayFlat(fl) === fl && M.rayFlat([]).length === 0 && M.rayFlats(null) === null,
+    'rayFlat: one Float64Array a ray, x0, y0, x1, y1, … (−0, NaN, extremes kept); a flat ray is handed back as is');
+  const tr = (ry, P, far) => { const o = []; M.rayTrace(ry, P, far, (x, y, n) => o.push(x, y, n)); return o; };
+  const ray = Array.from({ length: 40 }, (_, i) => [Math.cos(i) * (40 - i), Math.sin(i) * (40 - i)]), cuts = [0.5, 5, 20, 39.5, 100];
+  ok(cuts.every((far) => { const a = tr(ray, [0, 0], far), b = tr(M.rayFlat(ray), [0, 0], far); return a.length && a.length === b.length && a.every((v, j) => Object.is(v, b[j])) && a[2] === 0; }) &&
+    tr(ray, [0, 0], 20)[0] === ray[ray.findLastIndex((z) => Math.hypot(z[0], z[1]) > 20)][0] && tr(ray, [0, 0], 20).length === 3 * (40 - ray.findLastIndex((z) => Math.hypot(z[0], z[1]) > 20)),
+    'rayTrace draws the same points from a flat ray as from its pairs, from the last point past the 4×-canvas cut inward (n from 0)');
+  // packGraph carries a Float64Array as its own (unpacked as a Float64Array, its numbers kept, a shared one kept shared)
+  const f1 = new Float64Array([1, -0, NaN, Infinity]), G = M.unpackGraph(structuredClone(M.packGraph({ a: [f1, f1], b: [[1, 2]], c: 3 }))).root;
+  ok(isF(G.a[0]) && G.a[0] === G.a[1] && G.a[0].length === 4 && Object.is(G.a[0][1], -0) && Number.isNaN(G.a[0][2]) && G.a[0][3] === Infinity && G.b[0].join() === '1,2' && G.c === 3 &&
+    (() => { try { M.packGraph({ x: new Int32Array(2) }); return false; } catch (e) { return /cannot carry/.test(e.message); } })(),
+    'packGraph carries a Float64Array (op f64) and unpackGraph gives back its own Float64Array, shared kept shared; another typed array throws');
+  // bothTransfer: the flat rays' buffers (fresh copies, not the worker's pairs); the worker posts them as its transfer list
+  const c = { k: 3, n: 7 }, f = { k: 1, n: 2 }, Bw = M.wiggleBoth(c, f), S = M.bothSlim(Bw), T = M.bothTransfer(S);
+  ok(T.length === S.rays16.length + S.rays64.length && T.every((b) => b instanceof ArrayBuffer) && S.rays64.every((a, i) => T.includes(a.buffer) && a !== Bw.rays64[i]) && M.bothTransfer(null).length === 0 &&
+    /else \{ var B = M\.bothSlim\(M\.wiggleBoth\(c, f\)\); self\.postMessage\(\{ c: c, f: f, B: B \}, M\.bothTransfer\(B\)\); \}/.test(wsrc),
+    'bothTransfer lists the flat rays\' buffers (' + T.length + '), and both-worker.js posts rung 39\'s answer with them transferred (no copy)');
+  {
+    const posted = [], ctx = { setTimeout, structuredClone };
+    ctx.self = ctx; ctx.postMessage = (m, t) => posted.push([structuredClone(m, { transfer: t || [] }), (t || []).length]);
+    ctx.importScripts = () => vm.runInContext(msrc, ctx);
+    vm.createContext(ctx); vm.runInContext(wsrc, ctx); ctx.onmessage({ data: { c, f } });
+    const B = posted[0] && posted[0][0].B;
+    ok(posted.length === 1 && posted[0][1] === T.length && B.rays64.every(isF) && B.rays64.every((a, i) => a.length === S.rays64[i].length && a.every((v, j) => Object.is(v, S.rays64[i][j]))),
+      'the worker\'s rung-39 reply survives its transfer: every flat ray lands whole (' + (posted[0] ? posted[0][1] : 0) + ' buffers)');
+  }
+  // rung 38's projection carries rays64 and Ep.rays flat; the page files the packed reply with them flat
+  {
+    const Q = { c, f, choices: { right: 'stand' }, rays64: [[[0, 1], [2, 3]], [[4, 5]]], Ep: { rays: [[[6, 7]]] }, R: { mrays: [[[8, 9]]], point: [1, 2] } };
+    const V = M.viewKeep('limit', Q), ctx = { setTimeout: () => 0 }; vm.createContext(ctx); vm.runInContext(msrc, ctx); const P = ctx.OpenMathMandel;
+    P.chainPut(c, f, { slim: true, c, f, caches: { limit: Q } });
+    const back = M.unpackGraph(structuredClone(P.chainSlim(c, f, 38).pack)).root.limit;
+    ok(V.rays64.every(isF) && Array.from(V.rays64[0]).join() === '0,1,2,3' && isF(V.Ep.rays[0]) && Array.isArray(V.R.mrays[0][0]) && Q.rays64[0][0].join() === '0,1' &&
+      back.rays64.every(isF) && Array.from(back.rays64[1]).join() === '4,5' && isF(back.Ep.rays[0]) && /var VIEW_FLAT = \{ limit: 'rays64 Ep\.rays' \};/.test(msrc),
+      'viewKeep(\'limit\') carries rays64 and Ep.rays flat (VIEW_FLAT; R.mrays and the source untouched), and they cross packGraph flat');
+  }
+  // the picture reads every ray through rayTrace (rung 20's rays and every predicted set), no [x, y] read of its own
+  const dl = msrc.slice(msrc.indexOf('var draw20 = function'), msrc.indexOf("[[R20o, '#f5a623'], [R20i, '#f2f0ea']]"));
+  ok((dl.match(/rayTrace\(ry, P20, far20, draw20\);/g) || []).length === 2 && !/ry\[n0\]|ry\.slice\(s0\)/.test(dl), 'the ladder picture draws R.mrays and every predicted ray set through rayTrace (either form, the same 4×-canvas cut)');
+  // flattening touches no pair: the worker's own rays keep their double elements (steps 45, 70)
+  {
+    const code = `const M = require(${JSON.stringify(path.join(__dirname, 'mandel.js'))}), c = { k: 3, n: 7 }, f = { k: 1, n: 2 }, B = M.wiggleBoth(c, f), L = M.wiggleLimit(c, f);
+      const pairs = [].concat(...B.rays64, ...B.pred[16].rays, ...L.rays64, ...L.Ep.rays), dbl = () => pairs.filter((q) => %HasDoubleElements(q)).length, before = dbl();
+      M.bothSlim(B); M.viewKeep('limit', L); console.log(JSON.stringify({ n: pairs.length, before, after: dbl() }));`;
+    let r = {}; try { r = JSON.parse(require('child_process').execFileSync(process.execPath, ['--allow-natives-syntax', '-e', code], { encoding: 'utf8' })); } catch (e) { r = { err: e.message.slice(0, 200) }; }
+    ok(r.n > 1000 && r.before === r.n && r.after === r.before, 'bothSlim and viewKeep(\'limit\') flatten the rays and leave every [x, y] pair with double elements (' + r.before + ' of ' + r.n + ' before, ' + r.after + ' after)' + (r.err ? ': ' + r.err : ''));
+    const rf = msrc.slice(msrc.indexOf('function rayFlat('), msrc.indexOf('function rayFlats('));
+    ok(!/\b(ry|z)\[(i|0|1)\]/.test(rf), 'rayFlat reads each pair with .at(), no keyed load');
+  }
+  ok(/typeof v!=='object'\|\|ArrayBuffer\.isView\(v\)\)return v;/.test(lsrc), 'ladder-longtasks record hands a flat ray back unwrapped (a typed array refuses a Proxy as this)');
 }
 
 Promise.all(asyncChecks).then(() => {
