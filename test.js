@@ -5449,6 +5449,49 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       /window\.addEventListener\('resize', size\)/.test(msrc53) && (msrc53.match(/\bsize\(true\)/g) || []).length === 1,
       'only the boot calls size(true); a resize event (or any other caller) still redraws the overlay');
   }
+  // --- Step 74: the explorer's full-resolution pass writes one strip of rows, not a whole-canvas buffer held by the pending frame ---
+  {
+    const vm = require('vm'), msrc74 = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8');
+    // Run mount's real render on a stub canvas (120 × 100 device px): every frame queued and run, every putImageData
+    // composited into a full picture (both its 3- and 7-argument forms), every createImageData's size kept.
+    const paint = (src, search, inc) => {
+      const frames = [], sizes = [], cw = 120, ch = 100, pic = new Uint8ClampedArray(cw * ch * 4);
+      let clock = 0, puts = 0;
+      const ctx2d = (name) => new Proxy({}, { get: (t, k) => { if (k in t) return t[k];
+        if (k === 'createImageData') return (w, h) => { if (name === 'canvas') sizes.push([w, h]); return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; };
+        if (k === 'getImageData') return (a, b, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) });
+        if (k === 'putImageData' && name === 'canvas') return (img, dx, dy, sx = 0, sy = 0, sw = img.width, sh = img.height) => { puts++;
+          for (let y = sy; y < sy + sh; y++) for (let x = sx; x < sx + sw; x++) for (let i = 0; i < 4; i++) pic[((dy + y) * cw + dx + x) * 4 + i] = img.data[(y * img.width + x) * 4 + i]; };
+        if (k === 'measureText') return () => ({ width: 10 });
+        if (/^create.*Gradient$/.test(k)) return () => ({ addColorStop() {} });
+        return () => {}; }, set: (t, k, v) => { t[k] = v; return true; } });
+      const el = (name) => ({ width: 300, height: 150, style: {}, dataset: {}, getContext: () => ctx2d(name), getBoundingClientRect: () => ({ width: 60, height: 50, left: 0, top: 0 }),
+        setAttribute() {}, removeAttribute() {}, addEventListener() {}, removeEventListener() {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+      const c = { setTimeout: (f) => { frames.push(f); return frames.length; }, clearTimeout() {}, requestAnimationFrame: (f) => frames.push(f), cancelAnimationFrame() {},
+        location: { search, pathname: '/' }, history: { replaceState() {}, pushState() {} }, document: { createElement: () => el('shot'), hidden: false, addEventListener() {} },
+        performance: { now: () => (clock += inc) }, devicePixelRatio: 2, addEventListener() {}, removeEventListener() {}, structuredClone, Worker: function () { this.postMessage = () => {}; this.addEventListener = () => {}; } };
+      c.window = c; c.self = c; vm.createContext(c); vm.runInContext(src, c);
+      c.OpenMathMandel.mount({ canvas: el('canvas'), over: el('over'), stage: el('stage'), onLadder() {}, onView() {} });
+      let n = 0; while (frames.length && n++ < 100000) frames.shift()();
+      return { pic, sizes, puts, frames: n };
+    };
+    const whole = msrc74.replace('var STRIP = 32;', 'var STRIP = 1e9;');  // step 73's buffer: one ImageData the size of the canvas
+    ok(whole !== msrc74 && /var STRIP = 32;/.test(msrc74) && /img = ctx\.createImageData\(cw, Math\.min\(STRIP, ch\)\)/.test(msrc74) && /img = data = null;  \/\/ the picture is on the canvas/.test(msrc74) &&
+      !/var img = ctx\.createImageData\(cw, ch\)/.test(msrc74), 'render makes its pixel strip when the full-resolution pass starts (32 rows at most) and lets it go once the picture is drawn');
+    const same = [], small = [], full = [];
+    for (const s of ['', '?md=1', '?md=20&mc=1.9&mt=1.4', '?x=-0.75&y=0.1&z=40&j=1&cx=-0.12&cy=0.75']) {
+      const ref = paint(whole, s, 0);
+      for (const inc of [0, 1, 5]) {
+        const r = paint(msrc74, s, inc);
+        if (Buffer.compare(Buffer.from(r.pic.buffer), Buffer.from(ref.pic.buffer)) !== 0) same.push(s + ' inc ' + inc);
+        if (!(r.sizes.length === 1 && r.sizes[0][0] === 120 && r.sizes[0][1] === 32)) small.push(s + ' inc ' + inc + ' ' + JSON.stringify(r.sizes));
+        let a = 0; for (let i = 3; i < r.pic.length; i += 4) a += r.pic[i] === 255; if (a !== 120 * 100) full.push(s + ' inc ' + inc + ' ' + a);
+      }
+      if (!(ref.sizes.length === 1 && ref.sizes[0][1] === 100)) small.push('ref ' + s);
+    }
+    ok(same.length === 0, 'the strip paints the same picture, byte for byte, as one whole-canvas buffer, the pass in one frame or a few rows a frame (Mandelbrot, rungs 1 and 20, a Julia set)' + (same.length ? ': differs ' + same : ''));
+    ok(small.length === 0 && full.length === 0, 'one 120 × 32 strip a render (not 120 × 100), and every pixel of the picture put opaque' + (small.length + full.length ? ': ' + small + ' ' + full : ''));
+  }
   // --- Step 49: every pick on rungs 13–39 measured (scripts/ladder-longtasks.mjs pick): no group left unclicked, a blind measure fails ---
   {
     const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8'), page = readPage();
