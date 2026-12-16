@@ -1835,6 +1835,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in logCache) return logCache[key];
+    chainWhole('rate', key);  // step 70: build on the whole entry, never on the view's projection of it
     var R = wiggleRate(c, f); if (!R) return (logCache[key] = null);
     var X = R.X, Dr = rhoDrift(R.point, X.hops, X.loop), q = Dr.q, lr = Math.log(R.size);
     var im = function (phi) { return q[0] * Math.sin(phi) + q[1] * Math.cos(phi); };  // Im(q e^{iφ})
@@ -1910,6 +1911,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in startCache) return startCache[key];
+    chainWhole('rate', key);  // step 70: build on the whole entry, never on the view's projection of it
     var R = wiggleRate(c, f); if (!R) return (startCache[key] = null);
     var X = R.X, P = R.point, T = tanLei(P, X.hops, X.loop), B = hopBend(P, X.hops, X.loop), q = rhoDrift(P, X.hops, X.loop).q, lam = T.lam;
     var a2a = cdiv(B.alpha2[0], B.alpha2[1], T.alpha[0], T.alpha[1]), b2b = cdiv(B.beta2[0], B.beta2[1], T.beta[0], T.beta[1]);
@@ -2034,6 +2036,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in secondCache) return secondCache[key];
+    chainWhole('start', key);  // step 70: build on the whole entry, never on the view's projection of it
     var G = wiggleStart(c, f); if (!G) return (secondCache[key] = null);
     var R = G.R, X = G.X, P = G.point, J = jetHops(P, X.hops, X.loop), al = J.alpha, be = J.beta;
     var dv = function (a, b) { return cdiv(a[0], a[1], b[0], b[1]); }, add = function (a, b) { return [a[0] + b[0], a[1] + b[1]]; }, sc = function (a, k) { return [a[0] * k, a[1] * k]; };
@@ -2137,6 +2140,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in reachCache) return reachCache[key];
+    chainWhole('second', key);  // step 70: build on the whole entry, never on the view's projection of it
     var S = wiggleSecond(c, f); if (!S) return (reachCache[key] = null);
     // r = R.top × s / 0.1: the 0.1 circle is rung 20's biggest to the bit (R.top = RATE_TOP × rung 16's circle).
     var R = S.R, P = S.point, copy = R.top / REACH_LIST[REACH_START];
@@ -2256,6 +2260,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in thirdCache) return thirdCache[key];
+    chainWhole('reach', key);  // step 70: build on the whole entry, never on the view's projection of it
     var X = wiggleReach(c, f); if (!X) return (thirdCache[key] = null);
     var S = X.S, R = X.R, P = X.point, J = S.J, al = J.alpha, be = J.beta;
     var dv = function (a, b) { return cdiv(a[0], a[1], b[0], b[1]); }, add = function (a, b) { return [a[0] + b[0], a[1] + b[1]]; }, sc = function (a, k) { return [a[0] * k, a[1] * k]; };
@@ -2372,6 +2377,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in pastCache) return pastCache[key];
+    chainWhole('third', key);  // step 70: build on the whole entry, never on the view's projection of it
     var T = wiggleThird(c, f); if (!T) return (pastCache[key] = null);
     var X = T.X, S = T.S, R = T.R, P = T.point, J = S.J, lam = S.lam, co = T.co, pair = rayPartners(R.X.Ts, R.X.loop);
     if (pair.some(function (j) { return j < 0; })) return (pastCache[key] = null);
@@ -2541,6 +2547,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in wholeCache) return wholeCache[key];
+    chainWhole('past', key);  // step 70: build on the whole entry, never on the view's projection of it
     var V = wigglePast(c, f); if (!V) return (wholeCache[key] = null);
     var T = V.T, S = V.S, R = V.R, X = V.X, P = V.point, J = S.J;
     var K = { P: P, L: J.L, loop: R.X.loop, lam: S.lam, alpha: J.alpha, beta: J.beta, a2: S.a2, b2: S.b2, W: J.W[0], wp: J.W[1] };
@@ -2659,7 +2666,9 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in fineCache) return fineCache[key];
+    chainWhole('whole', key);  // step 70: build on the whole entry, never on the view's projection of it
     var W = wiggleWhole(c, f); if (!W) return (fineCache[key] = null);
+    chainWhole('log', key);  // step 70: rung 21's entry too
     var V = W.V, X = V.X, R = V.R, P = V.point, pair = V.pair, Lg = wiggleLog(c, f);
     var rIn = Math.min(R.decades[RATE_DECADES].r, X.circles[0].r) / R.size / 3;
     var rays = R.X.Ts.map(function (T) { return traceFineRay(T.k, T.n, P, rIn); });
@@ -3816,7 +3825,7 @@
   // too: 23 MB of a 38 MB heap nothing read. A higher rung asks for its own entry and gets the rest then. No md: every entry.
   // Step 68: a rung whose view reads a projection of its own entry (VIEW_KEEP: rung 38) gets that projection alone, copied by
   // value: rung 38's chain on 1/9 · 8/63's 1/4 fork is 1.54 million objects, its panel, guess, picks and table read 123,033.
-  // Step 69: rungs 28–37 too (VIEW_KEEP fine … ruler); rungs 20–27 and no md still get the chain up to the rung.
+  // Step 69: rungs 28–37 too (VIEW_KEEP fine … ruler). Step 70: rungs 20–27 too (VIEW_KEEP rate … whole); no md still gets every entry.
   function chainSlim(c, f, md) {
     var key = chainKey(c, f); if (!key) return null;
     var caches = {}, top = md !== undefined && CHAIN_RUNGS[md] ? CHAIN.indexOf(CHAIN_RUNGS[md]) : CHAIN.length - 1, own = CHAIN_RUNGS[md];
@@ -3949,7 +3958,19 @@
   // pick, a guess on each. Each rung's view read its own entry alone (no other entry, none written), and of it the paths below:
   // 2.1–9.7% of the objects on 1/9 · 8/63's 1/4 fork (rung 37: 71,223 of 1,430,697). A bare alias the ladder hands on but never
   // reads into (L.wruler.Et, .F, .T) is not kept.
+  // Step 70: rungs 20–27 the same way (the reach line serves rung 39 too: its view reads rung 24's entry, chainAsk(24)). Measured
+  // with ladder-longtasks record over rungs 20–27 and 39: each view read its own entry alone (rung 21: the log entry of every
+  // fork of its copy, rung 39: the reach entry), none written; of it the paths below. L.wsecond.G (rung 22's entry) is a bare
+  // alias the ladder hands on and the panel never reads into, so it is not kept.
   var VIEW_KEEP = {
+    rate: 'X.C.hi X.C.lo X.point about choices.*.id choices.*.v decades.*.d decades.*.jgap decades.*.mcuts decades.*.mcuts2 decades.*.mgap decades.*.r jfit jperR jslope mfit mperR mratios mrays mslope point size top turn',
+    log: 'R.decades.*.mcuts R.decades.*.mcuts2 R.decades.*.r R.mperR R.mrays R.point R.size R.turn X.C.hi X.C.lo X.point climb drho drift f.k f.n line loops predicted ratio size',
+    start: 'R.decades.*.mcuts R.decades.*.mcuts2 R.decades.*.r R.mrays R.point R.size R.turn X.C.hi X.C.lo X.point a.measured a.predicted a2a against b2b choices.right circles.*.jgap circles.*.mgap circles.*.pgap circles.*.ratio d0 first mline pline rays.bend rest stages.*.line',
+    second: 'R.decades.*.mcuts R.decades.*.mcuts2 R.decades.*.r R.mrays R.point R.size R.turn X.C.hi X.C.lo X.point a3 b3 big choices.right circles.*.first circles.*.gaps.first circles.*.mgap circles.*.pgap circles.*.ratio firstBig fline mline pline range rays.cross rays.first stages.*.big',
+    reach: 'R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo S.rays.cross S.rays.first choices.right circles.*.first circles.*.mcuts circles.*.mcuts2 circles.*.mgap circles.*.past circles.*.r circles.*.r1 circles.*.r2 circles.*.s circles.*.second dReach edge edgeSize f.n first.reach first.toEdge lastSize point second.reach second.toEdge',
+    third: 'R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo S.rays.cross choices.right circles.*.mcuts circles.*.mcuts2 circles.*.mgap circles.*.past circles.*.r circles.*.r2 circles.*.r3 circles.*.rs circles.*.s circles.*.second circles.*.solved circles.*.third dReach edge edgeSize f.n lastSize point rays.cross3 second.reach second.toEdge solved.reach solved.toEdge third.reach third.toEdge wall.third worst',
+    past: 'R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo T.rays.cross3 T.rays.solved choices.right circles.*.cutGap circles.*.mcuts circles.*.mcuts2 circles.*.mgap circles.*.past circles.*.qsolved circles.*.qthird circles.*.r circles.*.s circles.*.solved circles.*.third edge edgeSize f.n lastSize leave.cut leave.drop pair point reach.solved.reach reach.solved.toEdge reach.third.reach reach.third.toEdge solved.reach solved.toEdge within worst worstBefore worstPast',
+    whole: 'R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo T.rays.solved choices.right circles.*.hops circles.*.mcuts circles.*.mcuts2 circles.*.mgap circles.*.qhops circles.*.qray circles.*.qsolved circles.*.qwhole circles.*.r circles.*.ray circles.*.s circles.*.solved circles.*.whole f.n far.stretch far.turn point rays.whole reach.hops.reach reach.hops.toEdge reach.ray.reach reach.ray.toEdge reach.solved.reach reach.solved.toEdge reach.whole.reach reach.whole.toEdge self worst.hops worst.ray worst.solved worst.whole',
     fine: 'R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo c.k c.n choices.right circles coarse.first.reach coarse.first.toEdge coarse.hops.reach coarse.hops.toEdge coarse.ray.reach coarse.ray.toEdge coarse.second.reach coarse.second.toEdge coarse.solved.reach coarse.solved.toEdge coarse.third.reach coarse.third.toEdge coarse.whole.toEdge f.n fine.first.reach fine.first.toEdge fine.hops.reach fine.hops.toEdge fine.ray.reach fine.ray.toEdge fine.second.reach fine.second.toEdge fine.solved.reach fine.solved.toEdge fine.third.reach fine.third.toEdge fine.whole.toEdge move.first move.hops move.ray move.second move.solved move.third move.whole noise point rate.climb.coarse rate.climb.fine rate.ratio.coarse rate.ratio.fine rate.slope.coarse rate.slope.fine rays worst.coarse.solved worst.coarse.whole worst.fine.solved worst.fine.whole',
     leave: 'F.rays R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo T.rays.solved choices.right circles f.n measured.reach measured.toEdge naive.reach naive.toEdge off point predicted.reach predicted.toEdge worst.meas worst.pred',
     sign: 'R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo choices.right circles f.n measured.reach measured.toEdge moved of off point predicted.reach predicted.toEdge rays signs was.reach was.toEdge wasOff worst',

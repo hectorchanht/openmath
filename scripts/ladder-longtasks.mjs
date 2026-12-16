@@ -61,7 +61,8 @@ if(v===null||typeof v!=='object')return v;var d=Object.getOwnPropertyDescriptor(
 has:function(t,key){if(typeof key!=='symbol'){seen(n,t);add(R,n,(p+'.'+(arr&&/^\\d+$/.test(key)?'*':key)).slice(1));}return Reflect.has(t,key);},
 set:function(t,key,v,r){add(W,n,(p+'.'+String(key)).slice(1));return Reflect.set(t,key,v,r);},
 ownKeys:function(t){seen(n,t);add(R,n,(p+'.#keys').slice(1));return Reflect.ownKeys(t);}});m.set(k,q);return q;}
-window.__rec=function(C){var o={};Object.keys(C).forEach(function(n){var v=C[n];o[n]=v&&typeof v==='object'?wrap(n,'',v):v;});return o;};})();`;
+var A=window.__recAll={};function all(n,v){var s=new Set(),st=[v];while(st.length){var x=st.pop();if(!x||typeof x!=='object'||s.has(x))continue;s.add(x);for(var k in x)st.push(x[k]);}A[n]=(A[n]||0)+s.size;}
+window.__rec=function(C){var o={};Object.keys(C).forEach(function(n){var v=C[n];if(v&&typeof v==='object')all(n,v);o[n]=v&&typeof v==='object'?wrap(n,'',v):v;});return o;};})();`;
 const RECORD = mode === 'record';
 if (SNAP) fs.mkdirSync(SNAP, { recursive: true });
 if (CAP) fs.mkdirSync(CAP, { recursive: true });
@@ -351,7 +352,8 @@ async function record(md) {
   const mark = async (what) => res.steps.push([what, Object.keys((await T.ev('window.__recObjs')) || {}).length]);
   await mark('open');
   await T.ev(guess(md)); const t1 = Date.now();
-  while (Date.now() - t1 < 1500000 && !(await T.ev(tableDone(md)))) await sleep(250);
+  // Step 70: a rung with no 12-row table (rung 20; rung 21 draws its forks, not 12 rows) is not waited on: 5 s with no tbody row ends the wait.
+  while (Date.now() - t1 < 1500000 && !(await T.ev(tableDone(md)))) { if (Date.now() - t1 > 5000 && !(await T.ev(`!!document.querySelector('#mRung${md} tbody tr')`))) break; await sleep(250); }
   res.tableMs = Date.now() - t1; await sleep(800); await mark('table');
   for (const sel of PICKS[md] || []) {
     const n = await T.ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
@@ -367,10 +369,11 @@ async function record(md) {
   res.read = await T.ev('(function(){var o={};Object.keys(window.__recRead).forEach(function(n){o[n]=Object.keys(window.__recRead[n]).sort();});return o;})()');
   res.wrote = await T.ev('(function(){var o={};Object.keys(window.__recWrote).forEach(function(n){o[n]=Object.keys(window.__recWrote[n]).sort();});return o;})()');
   res.objs = await T.ev('window.__recObjs');
+  res.all = await T.ev('window.__recAll');  // step 70: every object of each landed entry (summed over the replies), beside the ones read
   res.errors = T.errs;
   await send('Target.closeTarget', { targetId: T.targetId });
   results[md] = res;
-  console.log(`record md ${md}: patched ${res.patched}, table ${res.tableMs} ms, objects touched ${JSON.stringify(res.objs)}, paths ${JSON.stringify(Object.fromEntries(Object.entries(res.read).map(([k, v]) => [k, v.length])))}, wrote ${JSON.stringify(res.wrote)}, errors ${res.errors.length}`);
+  console.log(`record md ${md}: patched ${res.patched}, table ${res.tableMs} ms, objects touched ${JSON.stringify(res.objs)} of ${JSON.stringify(res.all)}, paths ${JSON.stringify(Object.fromEntries(Object.entries(res.read).map(([k, v]) => [k, v.length])))}, wrote ${JSON.stringify(res.wrote)}, errors ${res.errors.length}`);
   fs.writeFileSync(out, JSON.stringify(results, null, 1));
 }
 try {
