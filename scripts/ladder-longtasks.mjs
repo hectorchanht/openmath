@@ -294,8 +294,12 @@ async function one(md) {
       if (moved) { const t2 = Date.now(); await sleep(50); while (Date.now() - t2 < 300000 && !(await T.ev(answered(md)))) await sleep(50); await sleep(1000); }
       res.heapMoved = moved ? await heapNow(T) : null;
       res.heldMoved = moved ? await T.ev('window.OpenMathMandel.chainHeld()') : null;
+      // Step 66: once the new chain has landed and been drawn, what the view still reads (readsMoved: the one before it is
+      // gone from the list once dropped) and the posts in a 3 s rest after it (postsMovedAtRest: a render still reading the
+      // dropped chain would ask for it again and keep posting).
+      if (moved) { res.readsMoved = await T.ev('window.OpenMathMandel.chainReads?window.OpenMathMandel.chainReads():null'); const p1 = await T.ev('window.__posts'); await sleep(3000); res.postsMovedAtRest = (await T.ev('window.__posts')) - p1; res.heldMovedAtRest = await T.ev('window.OpenMathMandel.chainHeld()'); }
       if (SNAP && moved) { const file = path.join(SNAP, `table-md${md}.heapsnapshot`); await snapshot(T, file); res.snapshot = file; res.retainers = heapSummary(readSnapshot(fs.readFileSync(file))); }
-      console.log(`heap md ${md}: open ${JSON.stringify(res.heapOpen)} → table ${JSON.stringify(res.heapTable)} (${res.heldTable.length} chains held, view reads ${JSON.stringify(res.readsTable)}) → moved ${JSON.stringify(res.heapMoved)} (${res.heldMoved ? res.heldMoved.length : '-'} held)` + (res.retainers ? ' top retainers ' + JSON.stringify(res.retainers.top.slice(0, 8)) : ''));
+      console.log(`heap md ${md}: open ${JSON.stringify(res.heapOpen)} → table ${JSON.stringify(res.heapTable)} (${res.heldTable.length} chains held, view reads ${JSON.stringify(res.readsTable)}) → moved ${JSON.stringify(res.heapMoved)} (${res.heldMoved ? res.heldMoved.length : '-'} held, view reads ${JSON.stringify(res.readsMoved || null)}, ${res.postsMovedAtRest === undefined ? '-' : res.postsMovedAtRest} posts in a 3 s rest)` + (res.retainers ? ' top retainers ' + JSON.stringify(res.retainers.top.slice(0, 8)) : ''));
     }
   }
   res.errors = T.errs;

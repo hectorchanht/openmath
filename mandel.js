@@ -3821,6 +3821,12 @@
   // then lets the row's chain go unless the view reads it (reference counting: a chain is dropped when no reader holds
   // it). The drop waits for the landing's callbacks to finish (chainFlush, a task of its own): never inside a landing
   // (step 63's lesson), so no reply's callback runs after its chain was dropped and no ask is left marked as sent.
+  // Step 66: the one shown before goes too, once the new chain on show has landed and been drawn (double buffering: the old
+  // frame is released only once the new one is on screen). Measured live: after a copy pick no render, guess handler or
+  // table reads it (every rung reads copyNow() × forkNow(); rung 21 its copy's forks; rung 39 rung 24's entry of the same
+  // copy × fork), yet it stayed held (rung 38 101 MB against 66 with one). chainShow, on the render that finds the chain on
+  // show landed (chainUsed holds it), schedules chainFlush, which forgets chainWas and drops it unless the view still reads
+  // it: in a task of its own after that render, never on landing.
   var chainUsed = [], chainShown = null, chainWas = null, chainAlso = [], chainSpent = [], chainFlushing = false;
   function chainKeep(c, f) { var key = chainKey(c, f); if (key && chainUsed.indexOf(key) < 0) chainUsed.push(key); }
   function chainDrop(k) {
@@ -3830,17 +3836,21 @@
   function chainShow(c, f, forks) {
     var key = chainKey(c, f); if (!key) return;
     chainAlso = (forks || []).map(function (g) { return chainKey(c, g); }).filter(function (k) { return k && k !== key; });
-    if (key === chainShown) return;
-    var was = chainShown; chainShown = key; chainWas = was;
-    chainUsed = chainUsed.filter(function (k) {
-      if (k === key || k === was || chainAlso.indexOf(k) >= 0) return true;
-      chainDrop(k);
-      return false;
-    });
+    if (key !== chainShown) {
+      var was = chainShown; chainShown = key; chainWas = was;
+      chainUsed = chainUsed.filter(function (k) {
+        if (k === key || k === was || chainAlso.indexOf(k) >= 0) return true;
+        chainDrop(k);
+        return false;
+      });
+    }
+    if (chainWas && chainUsed.indexOf(key) >= 0) chainLater();  // step 66: the new one is here and being drawn
   }
+  function chainLater() { if (!chainFlushing) { chainFlushing = true; setTimeout(chainFlush, 0); } }
   function chainReads() { return [chainShown, chainWas].concat(chainAlso).filter(function (k, i, a) { return k && a.indexOf(k) === i; }); }
   function chainFlush() {
     chainFlushing = false;
+    if (chainWas && chainUsed.indexOf(chainShown) >= 0) { if (chainWas !== chainShown && chainAlso.indexOf(chainWas) < 0) chainSpent.push(chainWas); chainWas = null; }
     var reads = chainReads(), spent = chainSpent; chainSpent = [];
     spent.forEach(function (k) { var i = chainUsed.indexOf(k); if (i < 0 || reads.indexOf(k) >= 0) return; chainUsed.splice(i, 1); chainDrop(k); });
   }

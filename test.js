@@ -6915,6 +6915,61 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     'mandel.js: a kept row names its copy × fork, its chain is dropped in a task of its own unless the view reads it; explorer.js: all 19 tables pass the row\'s copy × fork');
 }
 
+// --- Step 66: the chain shown before goes once the new one has landed ---
+// Step 65 left two chains held once the view moved: the new one on show and the one shown before it (step 63 kept it while
+// the new one was on its way; live, rung 38 101 MB against 66 with one). Measured: once the new chain has landed and been
+// drawn nothing reads the one before (every render reads copyNow() × forkNow(); rung 21 its copy's forks), and posts stay
+// 0 in a rest after it. chainShow, on the render that finds the chain on show landed, schedules chainFlush; the flush
+// forgets chainWas and drops it unless the view reads it, in a task of its own (never on landing: step 63's lesson).
+{
+  const vm = require('vm'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8');
+  const make = () => {
+    const posted = [], tasks = [];
+    class W { constructor() { W.last = this; } postMessage(m) { posted.push(m.md + ':' + m.c.n + '/' + m.f.n); } }
+    const ctx = { setTimeout: (fn) => { tasks.push(fn); return tasks.length; }, Worker: W }; vm.createContext(ctx); vm.runInContext(msrc, ctx);
+    const P = ctx.OpenMathMandel, run = () => { let n = 0; while (tasks.length && n++ < 1000) tasks.shift()(); return n; };
+    const answer = (md, c, g) => W.last.onmessage({ data: { md, c, f: g, S: { slim: true, c, f: g, caches: { wiggle: { tag: 'w' }, log: { tag: 'g' }, limit: { tag: 'l' } } } } });
+    return { P, posted, tasks, run, answer };
+  };
+  const K = (c, g) => M.copyKey(c) + '|' + M.copyKey(g), [A, B] = M.COPY_LIST, [f, f2] = M.FORK_LIST;
+  // 1. Rung 38: A on show and landed; B picked. While B is on its way A stays (the double buffer) and no task is queued;
+  //    B's landing drops nothing; the render it triggers queues one task, and that task drops A. Re-renders ask nothing more.
+  {
+    const { P, posted, tasks, run, answer } = make(), render = (c) => { P.chainShow(c, f); if (!P.limitReady(c, f)) P.chainAsk(38, c, f, () => render(c)); };
+    render(A); answer(38, A, f); run();
+    const heldA = P.chainHeld().join();
+    render(B); render(B); const waiting = P.chainHeld().join(), queuedWaiting = tasks.length, readsWaiting = P.chainReads().slice().sort().join();
+    answer(38, B, f); const landed = P.chainHeld().slice().sort().join(), queued = tasks.length, flushes = run();
+    const held = P.chainHeld().join(), reads = P.chainReads().join(), p0 = posted.length;
+    render(B); render(B); const queuedAfter = tasks.length, quiet = posted.length === p0;
+    render(A); const reasked = posted.slice(p0).join();
+    ok(heldA === K(A, f) && waiting === K(A, f) && queuedWaiting === 0 && readsWaiting === [K(A, f), K(B, f)].sort().join() && landed === [K(A, f), K(B, f)].sort().join() && queued === 1 && flushes === 1 &&
+      held === K(B, f) && reads === K(B, f) && queuedAfter === 0 && quiet && reasked === '38:' + A.n + '/' + f.n && !P.limitReady(A, f),
+      'the chain shown before stays while the new one is on its way, the landing drops nothing, one task after the render that drew the new one drops it (2 held → 1), re-renders ask and queue nothing, a pick back re-sends it once: ' + JSON.stringify([waiting, landed, queued, held, reads, reasked]));
+  }
+  // 2. Rung 21: the view reads every fork of its copy. A new copy: A's forks go (the one shown before once B × f has landed);
+  //    a fork picked on B keeps B × f (it is one of the forks the view reads), so the one shown before is not dropped then.
+  {
+    const { P, run, answer } = make(), show = (c, g) => { P.chainShow(c, g, M.FORK_LIST); M.FORK_LIST.forEach((h) => { if (!P.chainReady(21, c, h)) P.chainAsk(21, c, h, () => {}); }); };
+    show(A, f); M.FORK_LIST.forEach((g) => answer(21, A, g)); show(A, f); run();
+    const heldA = P.chainHeld().length;
+    show(B, f); answer(21, B, f); show(B, f); run(); const held1 = P.chainHeld().join();
+    show(B, f2); answer(21, B, f2); show(B, f2); run(); const held2 = P.chainHeld().slice().sort().join();
+    ok(heldA === 3 && held1 === K(B, f) && held2 === [K(B, f), K(B, f2)].sort().join() && P.chainReads().indexOf(K(B, f)) >= 0,
+      'rung 21: a new copy drops the old copy\'s forks once its own landed (3 → 1); a fork picked on that copy keeps the fork shown before (the view still reads it): ' + JSON.stringify([held1, held2]));
+  }
+  // 3. No worker: moving the view queues no task and drops nothing (nothing lands through chainPut).
+  {
+    const tasks = [], ctx = { setTimeout: (fn) => tasks.push(fn) }; vm.createContext(ctx); vm.runInContext(msrc, ctx);
+    const P = ctx.OpenMathMandel; P.chainShow(A, f); P.chainShow(B, f); P.chainShow(B, f);
+    ok(tasks.length === 0 && P.chainHeld().length === 0, 'with no worker a view move queues no task');
+  }
+  // 4. The source: chainShow schedules the flush only once the chain on show has landed; chainFlush forgets chainWas then.
+  ok(/if \(chainWas && chainUsed\.indexOf\(key\) >= 0\) chainLater\(\);/.test(msrc) &&
+    /chainFlushing = false;\n    if \(chainWas && chainUsed\.indexOf\(chainShown\) >= 0\) \{ if \(chainWas !== chainShown && chainAlso\.indexOf\(chainWas\) < 0\) chainSpent\.push\(chainWas\); chainWas = null; \}/.test(msrc),
+    'mandel.js: chainShow queues chainFlush once the chain on show has landed; the flush lets the one shown before go unless the view reads it');
+}
+
 Promise.all(asyncChecks).then(() => {
   console.log(`${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
