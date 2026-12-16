@@ -4613,7 +4613,8 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const missL = Object.keys(want).filter((md) => ls.indexOf(`ok${md} = chainReady(${md}, cm${md}, fm${md}), ${want[md]}(cm${md}, fm${md}) : null`) < 0 || ls.indexOf(`if (!ok${md}) chainAsk(${md}, cm${md}, fm${md}, chainLanded);`) < 0);
     ok(missL.length === 0 && ls.indexOf('ok21 = chainReady(21, cm21, fm21)') >= 0 && ls.indexOf('FORK_LIST.forEach(function (f) { if (!chainReady(21, cm21, f)) chainAsk(21, cm21, f, chainLanded); });') >= 0 && ls.indexOf('G21 = ok21 && all21 ? wiggleLog(cm21, fm21) : null') >= 0 && !/forkTuning\(cm21/.test(ls),
       'rungs 20–27 read their entry only once chainReady and else ask the worker (rung 21 for every fork of the copy; no forkTuning on the page)' + (missL.length ? ': ' + missL.join(',') : ''));
-    ok(ls.indexOf('r39 = chainReady(24, cm39, fm39), X39 = r39 ? wiggleReach(cm39, fm39) : null') >= 0 && ls.indexOf('if (!r39) chainAsk(24, cm39, fm39, chainLanded);') >= 0 && ls.indexOf('if (!r39) chainAsk(24') < ls.indexOf('if (!ok39) bothAsk('),
+    // step 71: rung 39 checks bothReachReady and asks bothReachAsk (rung 24's entry as the narrower projection its view reads)
+    ok(ls.indexOf('r39 = bothReachReady(cm39, fm39), X39 = r39 ? wiggleReach(cm39, fm39) : null') >= 0 && ls.indexOf('if (!r39) bothReachAsk(cm39, fm39, chainLanded);') >= 0 && ls.indexOf('if (!r39) bothReachAsk(') < ls.indexOf('if (!ok39) bothAsk('),
       'rung 39 asks the worker for rung 24\'s entry (before rung 39\'s own) and draws its circles once it lands, never wiggleReach on the click');
     ok(['rateGuess', 'startGuess', 'secondGuess', 'reachGuess', 'thirdGuess', 'pastGuess', 'wholeGuess', 'logGuess'].every((g) => { const i = msrc.indexOf('      ' + g + ': function'); return i > 0 && /chainReady\(/.test(msrc.slice(i, msrc.indexOf('\n      },', i))); }),
       'no guess on rungs 20–27 while the entry is out (nothing worked out on the click)');
@@ -5372,8 +5373,9 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       quiet === settled && again === settled + ',15/2' && drop3 && held3 === K(B),
       'a chain landing drops nothing (a render reading three chains at once settles after 3 replies), a new chain on show drops all but it and the one shown before (limit and wiggle alike), a dropped one is re-sent when asked, a kept one is not: ' + JSON.stringify([once, settled, rounds, held1, held2, again, held3]));
     // With no worker nothing is dropped: chainWork fills the caches on this thread and only chainPut (a worker's reply) calls chainKeep.
-    ok(msrc.split('chainKeep(c, f);').length === 3 && /function bothLand\(c, f, S\) \{ bothPut\(c, f, S\); chainKeep\(c, f\); \}/.test(msrc) && /CHAIN\.forEach\(function \(n\) \{ if \(n in S\.caches && !\(key in chainCaches\[n\]\)\) chainCaches\[n\]\[key\] = S\.caches\[n\]; \}\);\n    chainKeep\(c, f\);/.test(msrc) &&
-      /function chainKeep\(c, f\) \{ var key = chainKey\(c, f\); if \(key && chainUsed\.indexOf\(key\) < 0\) chainUsed\.push\(key\); \}/.test(msrc) && msrc.split('delete chainCaches[n][k]').length === 2 &&
+    ok(msrc.split('chainKeep(c, f);').length === 3 && /function bothLand\(c, f, S\) \{ bothPut\(c, f, S\); chainKeep\(c, f\); \}/.test(msrc) && /CHAIN\.forEach\(function \(n\) \{ if \(n in S\.caches && \(!\(key in chainCaches\[n\]\) \|\| chainNarrower\(chainCaches\[n\]\[key\], S\.caches\[n\]\)\)\) chainCaches\[n\]\[key\] = S\.caches\[n\]; \}\);\n    chainKeep\(c, f\);/.test(msrc) &&
+      /function chainKeep\(c, f\) \{ var key = chainKey\(c, f\); if \(key && chainUsed\.indexOf\(key\) < 0\) chainUsed\.push\(key\); \}/.test(msrc) && msrc.split('delete chainCaches[n][k]').length === 3 &&
+      /function chainWork\(md, c, f\) \{ var n = CHAIN_RUNGS\[md\], k = chainKey\(c, f\); if \(n && k && chainCaches\[n\]\[k\] && chainCaches\[n\]\[k\]\.view === 39\) delete chainCaches\[n\]\[k\];/.test(msrc) &&
       /if \(md >= 19\) chainShow\(copyNow\(\), forkNow\(\), md === 21 \? FORK_LIST : null\);/.test(msrc) && /function ladderState\(\) \{\n      if \(!pick\) pick = firstPick\(md\);\n      if \(md >= 19\) chainShow/.test(msrc) &&
       /if \(a\.slice\(-k\.length - 1\) === '\|' \+ k && !ladderThen\[a\]\) delete ladderAsked\[a\];/.test(msrc),
       'mandel.js: only chainPut (and step 67\'s bothLand, a rung-39 reply) marks a chain landed and a landing drops nothing, only chainShow (and step 65\'s chainFlush, a task after a row is kept) drops, the ladder names the chain on show on every render (rungs 19–39), an ask still waited on is never forgotten');
@@ -7090,7 +7092,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const wsrc = fs.readFileSync(path.join(__dirname, 'both-worker.js'), 'utf8');
     // step 70: rungs 24 and 25 now get their view's projection alone too (VIEW_KEEP reach, third): still nothing above the rung
     ok(n24 === 'reach' && n25 === 'third' && n38 === 'limit' && nAll === 'wiggle,rate,reach,third,limit' && back.reach.view === true && !('t' in back.reach) && !('limit' in back) && !('third' in back) &&
-      /M\.chainWork\(d\.md, c, f\); var S = M\.chainSlim\(c, f, d\.md\);/.test(wsrc),
+      /M\.chainWork\(d\.md, c, f\); var S = M\.chainSlim\(c, f, d\.md(, d\.by)?\);/.test(wsrc),
       'the worker sends a rung only the chain up to it (rung 24: not rung 25–38\'s entries; steps 68–70: rungs 20–38 their view\'s projection alone), every entry with no rung named: ' + JSON.stringify([n24, n25, n38, nAll]));
   }
 }
@@ -7355,7 +7357,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const at = (Q, p) => p.split('.').reduce((v, k) => (v == null ? v : k === '*' ? v : Array.isArray(v) && k !== 'length' ? v.map((x) => x[k]) : v[k]), Q);
     const bad = [];
     for (const c of M.COPY_LIST) for (const f of M.FORK_LIST) { const X = M.wiggleReach(c, f), V = M.viewKeep('reach', X); REC39.forEach((p) => { if (!same(at(V, p), at(X, p)) || at(X, p) === undefined) bad.push(c.n + '/' + f.n + ' ' + p); }); }
-    ok(bad.length === 0 && /if \(!r39\) chainAsk\(24, cm39, fm39, chainLanded\);/.test(msrc), 'rung 39: the reach projection rung 24 sends keeps what rung 39\'s view reads of it (rays, point, size, turn, each circle\'s cuts and r)' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
+    ok(bad.length === 0 && /if \(!r39\) bothReachAsk\(cm39, fm39, chainLanded\);/.test(msrc), 'rung 39: the reach projection rung 24 sends keeps what rung 39\'s view reads of it (rays, point, size, turn, each circle\'s cuts and r)' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
   }
   // chainSlim(c, f, md) sends rungs 20–27 their projection alone; every builder one rung up drops a projection first (chainWhole).
   {
@@ -7418,6 +7420,63 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
   ok(/Date\.now\(\) - t1 > 5000 && !\(await T\.ev\(`!!document\.querySelector\('#mRung\$\{md\} tbody tr'\)`\)\)\) break;/.test(lsrc) && /res\.all = await T\.ev\('window\.__recAll'\)/.test(lsrc) && !/__rec/.test(msrc),
     'ladder-longtasks record: a rung with no 12-row table (20, 21) is not waited on, each entry\'s objects are counted beside the ones read; mandel.js ships no __rec');
+}
+
+// --- Step 71: rung 39 reads rung 24's entry through the narrower projection its view reads ---
+// Live after step 70, rung 39 open held 7.0 MB: its own answer 3.56 MB (rays64 2.84, rays16 0.71, circles 0.01: the picture
+// draws every ray to 4× the canvas, so it keeps them all) and rung 24's reach projection, whose S.rays.cross and .first (2.12 MB)
+// rung 39 never reads (ladder-longtasks record 39: R's rays, point, size and turn, each circle's cuts and r, and the bare alias S).
+// The seams: VIEW_KEEP.reach39 keeps those paths (view: 39); chainSlim(…, 24, 39) sends it alone; it serves rung 39 only
+// (chainReady(24) refuses it, a wider reply replaces it, a narrower one never replaces a wider); with no worker chainWork(24)
+// drops it and works the entry out whole; the ladder view, worker and record measure are wired to it.
+{
+  const vm = require('vm'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8'), wsrc = fs.readFileSync(path.join(__dirname, 'both-worker.js'), 'utf8');
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const REC39 = ['R.mrays', 'R.point', 'R.size', 'R.turn', 'circles.*.mcuts', 'circles.*.mcuts2', 'circles.*.r'];
+  const at = (Q, p) => p.split('.').reduce((v, k) => (v == null ? v : k === '*' ? v : Array.isArray(v) && k !== 'length' ? v.map((x) => x[k]) : v[k]), Q);
+  const count = (o) => { const seen = new Set(), st = [o]; while (st.length) { const x = st.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x); for (const k in x) st.push(x[k]); } return seen; };
+  const bad = [], sizes = [];
+  for (const c of M.COPY_LIST) for (const f of M.FORK_LIST) {
+    const X = M.wiggleReach(c, f), V = M.viewKeep('reach39', X), W = M.viewKeep('reach', X), tag = c.n + '/' + f.n;
+    REC39.forEach((p) => { if (at(X, p) === undefined || !same(at(V, p), at(X, p))) bad.push(tag + ' ' + p); });
+    const kept = count(V), wide = count(W), all = count(X);
+    if (V.view !== 39 || 'S' in V || [...kept].some((o) => all.has(o)) || kept.size * 2 > wide.size) bad.push(tag + ' not a small, unshared projection: ' + kept.size + ' of ' + wide.size);
+    sizes.push(tag + ' ' + kept.size + '/' + wide.size);
+  }
+  ok(bad.length === 0 && /reach39: 'R\.mrays R\.point R\.size R\.turn circles\.\*\.mcuts circles\.\*\.mcuts2 circles\.\*\.r'/.test(msrc),
+    'rung 39: VIEW_KEEP.reach39 keeps every path its view reads of rung 24\'s entry, the same values, no S, view: 39, sharing no object, under half of rung 24\'s own projection (' + sizes.slice(-3).join(', ') + ' …)' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
+  // the worker's side and the page's filing
+  {
+    const ctx = { setTimeout: () => 0 }; vm.createContext(ctx); vm.runInContext(msrc, ctx); const P = ctx.OpenMathMandel;
+    const c = { k: 3, n: 7 }, f = { k: 1, n: 2 }, Wm = require(path.join(__dirname, 'mandel.js'));
+    Wm.wiggleReach(c, f);
+    const narrow = Wm.chainSlim(c, f, 24, 39), wide = Wm.chainSlim(c, f, 24), back = P.unpackGraph(structuredClone(narrow.pack)).root.reach;
+    const r = [];
+    r.push(narrow.names.join() === 'reach' && back.view === 39 && !('S' in back));
+    P.chainPut(c, f, { slim: true, c, f, pack: Wm.chainSlim(c, f, 24, 39).pack });
+    r.push(P.bothReachReady(c, f) === true && P.chainReady(24, c, f) === false && P.wiggleReach(c, f).view === 39);
+    P.chainPut(c, f, { slim: true, c, f, pack: wide.pack });
+    r.push(P.chainReady(24, c, f) === true && P.wiggleReach(c, f).view === true && 'S' in P.wiggleReach(c, f));
+    P.chainPut(c, f, { slim: true, c, f, pack: Wm.chainSlim(c, f, 24, 39).pack });
+    r.push(P.wiggleReach(c, f).view === true);  // a narrower reply never replaces a wider one
+    // with no worker: chainWork(24) drops a filed rung-39 projection and works the entry out whole
+    const ctx2 = { setTimeout: () => 0 }; vm.createContext(ctx2); vm.runInContext(msrc, ctx2); const P2 = ctx2.OpenMathMandel;
+    P2.chainPut(c, f, { slim: true, c, f, pack: Wm.chainSlim(c, f, 24, 39).pack });
+    const Xw = P2.chainWork(24, c, f);
+    r.push(Xw && Xw.view === undefined && P2.chainReady(24, c, f) === true && same(Xw.point, Wm.wiggleReach(c, f).point) && Xw.circles.length === Wm.wiggleReach(c, f).circles.length);
+    ok(r.every(Boolean), 'chainSlim(c, f, 24, 39) sends the reach39 projection alone; filed, it serves rung 39 (bothReachReady) but not rung 24 (chainReady(24) false), a wider reply replaces it, a narrower one never replaces a wider; with no worker chainWork(24) drops it and works the entry out whole: ' + JSON.stringify(r));
+  }
+  ok(/r39 = bothReachReady\(cm39, fm39\)/.test(msrc) && /if \(!r39\) bothReachAsk\(cm39, fm39, chainLanded\);/.test(msrc) && /ok24 = chainReady\(24, cm24, fm24\)/.test(msrc) &&
+    /ladderAsk\('24b\|' \+ chainKey\(c, f\), \{ md: 24, by: 39, c: c, f: f \}/.test(msrc) && /M\.chainSlim\(c, f, d\.md, d\.by\)/.test(wsrc),
+    'rung 39\'s view checks bothReachReady and asks { md: 24, by: 39 } (its own ask key), rung 24\'s view still checks chainReady(24); the worker passes by on to chainSlim');
+  // rung 39's own answer stays whole: its view reads every ray (drawn to 4× the canvas at any zoom), the circles and the summary
+  {
+    const B = M.bothSlim(M.wiggleBoth(M.COPY_LIST[0], M.FORK_LIST[0])), n = count(B).size, rays = count(B.rays16).size + count(B.rays64).size;
+    ok(B && rays / n > 0.95 && Array.isArray(B.rays64) && Array.isArray(B.rays16), 'rung 39\'s own answer keeps rays16 and rays64 whole (' + rays + ' of its ' + n + ' objects): its picture reads every ray');
+  }
+  const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
+  ok(msrc.includes(lsrc.match(/const BOTH_ANCHOR = '([^\n]*)';/)[1]) && /window\.__rec\(\{ both: S \}\)\.both/.test(lsrc) && msrc.includes(lsrc.match(/const REC_ANCHOR = '([^\n]*)';/)[1]) && !/__rec/.test(msrc),
+    'ladder-longtasks record: bothLand\'s anchor is in mandel.js too, rung 39\'s answer is wrapped as entry "both" in flight; mandel.js ships no __rec');
 }
 
 Promise.all(asyncChecks).then(() => {

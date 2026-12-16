@@ -3720,10 +3720,15 @@
   // on this thread only with no worker left; it drops the projection first and works the whole entry out, never reading
   // past what the view kept. chainCaches is declared above this line, so the guard reaches every rung by name.
   function chainWhole(n, key) { var C = chainCaches[n]; if (C && C[key] && C[key].view) delete C[key]; }
-  function chainReady(md, c, f) { var k = chainKey(c, f), n = CHAIN_RUNGS[md]; return !!k && !!n && k in chainCaches[n]; }
+  // Step 71: rung 39 reads rung 24's entry through a narrower projection (VIEW_KEEP.reach39, marked view: 39): it serves rung 39
+  // alone, so rung 24's own view, guess and table (chainReady(24)) ask for theirs, which replaces it (chainPut); bothReachReady
+  // is rung 39's check (any reach entry: its own or rung 24's, a superset).
+  function chainReady(md, c, f) { var k = chainKey(c, f), n = CHAIN_RUNGS[md]; return !!k && !!n && k in chainCaches[n] && !(chainCaches[n][k] && chainCaches[n][k].view === 39); }
+  function bothReachReady(c, f) { var k = chainKey(c, f); return !!k && k in reachCache; }
   function leaveReady(c, f) { return chainReady(29, c, f); }
   // Work rung md out for one copy × fork (in the worker, or here when there is none). The rung's own result.
-  function chainWork(md, c, f) { var n = CHAIN_RUNGS[md]; return n ? chainFns[n](c, f) : null; }
+  // Step 71: on this thread (no worker left) a rung-39 projection filed under rung md is dropped first and the entry worked out whole.
+  function chainWork(md, c, f) { var n = CHAIN_RUNGS[md], k = chainKey(c, f); if (n && k && chainCaches[n][k] && chainCaches[n][k].view === 39) delete chainCaches[n][k]; return n ? chainFns[n](c, f) : null; }
   // The seam's codec. Rung 38's chain for 1/9 · 8/63's 1/4 fork is ~1.5 million objects, 1.4 million of them [x, y]
   // pairs: structured clone took ~365 ms on the page's thread to read that back. packGraph writes the graph as three
   // flat lists instead: ops (Int32Array: what comes next), nums (Float64Array: every number, -0 / NaN / ±Infinity kept)
@@ -3826,10 +3831,12 @@
   // Step 68: a rung whose view reads a projection of its own entry (VIEW_KEEP: rung 38) gets that projection alone, copied by
   // value: rung 38's chain on 1/9 · 8/63's 1/4 fork is 1.54 million objects, its panel, guess, picks and table read 123,033.
   // Step 69: rungs 28–37 too (VIEW_KEEP fine … ruler). Step 70: rungs 20–27 too (VIEW_KEEP rate … whole); no md still gets every entry.
-  function chainSlim(c, f, md) {
+  // Step 71: asked by rung 39 (by: 39) for rung 24's entry, the narrower projection rung 39's view reads of it (VIEW_KEEP.reach39).
+  function chainSlim(c, f, md, by) {
     var key = chainKey(c, f); if (!key) return null;
     var caches = {}, top = md !== undefined && CHAIN_RUNGS[md] ? CHAIN.indexOf(CHAIN_RUNGS[md]) : CHAIN.length - 1, own = CHAIN_RUNGS[md];
-    if (own && VIEW_KEEP[own] && key in chainCaches[own]) caches[own] = viewKeep(own, chainCaches[own][key]);
+    if (by === 39 && own === 'reach' && key in reachCache) caches.reach = viewKeep('reach39', reachCache[key]);
+    else if (own && VIEW_KEEP[own] && key in chainCaches[own]) caches[own] = viewKeep(own, chainCaches[own][key]);
     else CHAIN.forEach(function (n, i) { if (i <= top && key in chainCaches[n]) caches[n] = chainCaches[n][key]; });
     return { slim: true, c: copyState(c), f: forkState(f), names: Object.keys(caches), pack: packGraph(caches) };
   }
@@ -3842,7 +3849,7 @@
       G.fns.forEach(function (p) { p[0][p[1]] = CHAIN_MEND[p[1]] ? CHAIN_MEND[p[1]](p[0]) : chainLost(p[1]); });
       S.caches = G.root; S.pack = null;
     }
-    CHAIN.forEach(function (n) { if (n in S.caches && !(key in chainCaches[n])) chainCaches[n][key] = S.caches[n]; });
+    CHAIN.forEach(function (n) { if (n in S.caches && (!(key in chainCaches[n]) || chainNarrower(chainCaches[n][key], S.caches[n]))) chainCaches[n][key] = S.caches[n]; });
     chainKeep(c, f);
   }
   // Step 63: the page drops the copy × fork chains the worker sent once the view has moved past them, not keeps every one
@@ -3867,6 +3874,8 @@
   // show landed (chainUsed holds it), schedules chainFlush, which forgets chainWas and drops it unless the view still reads
   // it: in a task of its own after that render, never on landing.
   var chainUsed = [], chainShown = null, chainWas = null, chainAlso = [], chainSpent = [], chainFlushing = false;
+  // Step 71: a filed rung-39 projection (view: 39) gives way to any wider reply for the same entry; nothing else is replaced.
+  function chainNarrower(had, got) { return !!had && had.view === 39 && !(got && got.view === 39); }
   function chainKeep(c, f) { var key = chainKey(c, f); if (key && chainUsed.indexOf(key) < 0) chainUsed.push(key); }
   // Step 67: rung 39's own result (bothCache, the worker's bothSlim) is keyed by the same copy × fork and goes with it: a
   // reply lands through bothLand (chainKeep), so a kept row, a view moved on and the flush drop it the way they drop a chain.
@@ -3996,14 +4005,17 @@
     eta: 'Fo.rays R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo choices.right circles closer edge.fourth edge.meas edge.pred epsRatio f.n fourth.reach fourth.toEdge left measured.reach measured.toEdge of ofSign off point predicted.reach predicted.toEdge rays seriesMiss shrinks signs terms',
     eps: 'Et.rays R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo choices.right circles edge.eta edge.meas edge.pred f.n left measured.reach measured.toEdge of ofSign off point predicted.reach predicted.toEdge rays seriesMiss signs terms was worst',
     ruler: 'Ep.rays R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo at.8 at.32 choices.right circles measured move ms.16 ms.32 point predicted.reach predicted.toEdge rays32 worst',
-    limit: 'c f choices changed steady reads order move bound ms pts64 point circles rays64 Ep.rays R.mrays R.point R.size R.turn R.decades S.X.C'
+    limit: 'c f choices changed steady reads order move bound ms pts64 point circles rays64 Ep.rays R.mrays R.point R.size R.turn R.decades S.X.C',
+    // Step 71: rung 39's view of rung 24's entry (ladder-longtasks record 39: its panel, guess, picture and table read these and
+    // the bare alias S, never into it). Rung 24's own line keeps S.rays.cross and .first too: 2.12 MB of rung 39's 7.0 MB open.
+    reach39: 'R.mrays R.point R.size R.turn circles.*.mcuts circles.*.mcuts2 circles.*.r'
   };
   function viewKeep(name, Q) {
     if (!Q || typeof Q !== 'object') return Q;
     var P = VIEW_KEEP[name]; if (!P) throw new Error('viewKeep: no view ' + name);
     var d = {};
     P.split(' ').forEach(function (p) { rowPath(Q, d, p.split('.'), 0, name, Infinity); });
-    d.view = true;
+    d.view = name === 'reach39' ? 39 : true;
     return d;
   }
   function rowKeep(name, Q, c, f) {
@@ -4104,6 +4116,11 @@
   }
   // Rungs 28–38: one rung × copy × fork, posted as { md, c, f }; the worker answers chainSlim after chainWork. With no
   // worker the same chainWork runs here (no copy: the caches fill as they always did).
+  // Step 71: rung 39 asks for rung 24's entry as { md: 24, by: 39 }: the worker sends the narrower projection its view reads.
+  function bothReachAsk(c, f, then, url) {
+    c = copyState(c); f = forkState(f); if (!c || !f) return;
+    ladderAsk('24b|' + chainKey(c, f), { md: 24, by: 39, c: c, f: f }, function () { return bothReachReady(c, f); }, function () { chainWork(24, c, f); }, then, url);
+  }
   function chainAsk(md, c, f, then, url) {
     c = copyState(c); f = forkState(f); if (!c || !f || !CHAIN_RUNGS[md]) return;
     ladderAsk(md + '|' + chainKey(c, f), { md: md, c: c, f: f }, function () { return chainReady(md, c, f); }, function () { chainWork(md, c, f); }, then, url);
@@ -4348,7 +4365,7 @@
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothLand: bothLand, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, chainKeep: chainKeep, chainShow: chainShow, chainHeld: chainHeld, chainReads: chainReads, chainFlush: chainFlush, ROW_KEEP: ROW_KEEP, rowKeep: rowKeep, VIEW_KEEP: VIEW_KEEP, viewKeep: viewKeep, chainWhole: chainWhole, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothLand: bothLand, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, bothReachReady: bothReachReady, bothReachAsk: bothReachAsk, chainNarrower: chainNarrower, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, chainKeep: chainKeep, chainShow: chainShow, chainHeld: chainHeld, chainReads: chainReads, chainFlush: chainFlush, ROW_KEEP: ROW_KEEP, rowKeep: rowKeep, VIEW_KEEP: VIEW_KEEP, viewKeep: viewKeep, chainWhole: chainWhole, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
     COPY_HOME: COPY_HOME, TUNE_HOME: TUNE_HOME, TIP_HOME: TIP_HOME, NEAR_HOME: NEAR_HOME, copyHome: copyHome, tuneHome: tuneHome, tipHome: tipHome, forkHome: forkHome, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, REACH_HOME: REACH_HOME, reachHome: reachHome, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,
@@ -4819,8 +4836,8 @@
         // Rung 36's predicted gaps at 8, 16, 32 and 64 points a level, carried to no chord beside the measured limit; worked
         // out in the Web Worker (bothAsk), rung 24's circles drawn meanwhile once rung 24's entry lands (chainAsk(24), asked
         // first: the worker answers in the order asked). null while worked out.
-        var cm39 = copyNow(), fm39 = forkNow(), ok39 = bothReady(cm39, fm39), Q39 = ok39 ? wiggleBoth(cm39, fm39) : null, r39 = chainReady(24, cm39, fm39), X39 = r39 ? wiggleReach(cm39, fm39) : null, d39 = X39 ? reachCircle(view, cm39, fm39) : -1;
-        if (!r39) chainAsk(24, cm39, fm39, chainLanded);
+        var cm39 = copyNow(), fm39 = forkNow(), ok39 = bothReady(cm39, fm39), Q39 = ok39 ? wiggleBoth(cm39, fm39) : null, r39 = bothReachReady(cm39, fm39), X39 = r39 ? wiggleReach(cm39, fm39) : null, d39 = X39 ? reachCircle(view, cm39, fm39) : -1;
+        if (!r39) bothReachAsk(cm39, fm39, chainLanded);
         if (!ok39) bothAsk(cm39, fm39, bothLanded);
         L.wboth = { j: j, c: cm39, f: fm39, Q: Q39, X: X39, pending: !ok39, R: X39 ? X39.R : null, S: X39 ? X39.S : null, d: d39, circle: X39 && d39 >= 0 ? X39.circles[d39] : null,
           picked: !!copy, forkPicked: !!tuned, guess: bothGuess, ids: ['under', 'stays', 'grows'] };

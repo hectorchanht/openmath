@@ -7,6 +7,7 @@
 //   { md, c, f }  → { md, c, f, S: chainSlim } after chainWork(md) (md 20–27: the chain entries up to rung md for that copy × fork;
 //                   steps 68–69, md 28–38: the view's projection of rung md's own entry alone, VIEW_KEEP; packed into two
 //                   transferred buffers; mandel.js chainPut unpacks it)
+//   { md: 24, by: 39, c, f } → the same, step 71: the narrower projection rung 39's view reads of rung 24's entry (VIEW_KEEP.reach39)
 //   { near, c, t } → { near, c, t, N: nearSlim } after nearWork(near) (step 46, rungs 13–19: the entries that rung's panel
 //                   reads for that copy × angle or fork, packed the same way; mandel.js nearPut unpacks it)
 //   { wake, m }    → { wake, m, W: wakeSlim } after wakeWork(wake) (step 47, rungs 10 and 12: bulbWake / pairing for that
@@ -17,6 +18,6 @@ self.onmessage = function (e) {
   var M = self.OpenMathMandel, d = e.data, c = d.c, f = d.f;
   if (d.wake !== undefined) { M.wakeWork(d.wake, d.m); var W = M.wakeSlim(d.wake, d.m); self.postMessage({ wake: d.wake, m: d.m, W: W }, M.chainTransfer(W)); }
   else if (d.near !== undefined) { M.nearWork(d.near, c, d.t); var N = M.nearSlim(d.near, c, d.t); self.postMessage({ near: d.near, c: c, t: d.t, N: N }, M.chainTransfer(N)); }
-  else if (d.md !== undefined) { M.chainWork(d.md, c, f); var S = M.chainSlim(c, f, d.md); self.postMessage({ md: d.md, c: c, f: f, S: S }, M.chainTransfer(S)); }
+  else if (d.md !== undefined) { M.chainWork(d.md, c, f); var S = M.chainSlim(c, f, d.md, d.by); self.postMessage({ md: d.md, c: c, f: f, S: S }, M.chainTransfer(S)); }
   else self.postMessage({ c: c, f: f, B: M.bothSlim(M.wiggleBoth(c, f)) });
 };

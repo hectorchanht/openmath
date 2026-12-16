@@ -51,7 +51,10 @@ const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|
 // every entry behind a recording Proxy (one root per entry name: fine … limit). Then the rung is opened, guessed, its 12-row
 // table filled and every pick clicked (copy, fork, side, depth, zoom, circle, every copy again); out.json gets, per entry name,
 // every path read (array indices as *), the paths written (none expected) and how many of the entry's objects were touched.
-const REC_ANCHOR = '    CHAIN.forEach(function (n) { if (n in S.caches && !(key in chainCaches[n])) chainCaches[n][key] = S.caches[n]; });';
+const REC_ANCHOR = '    CHAIN.forEach(function (n) { if (n in S.caches && (!(key in chainCaches[n]) || chainNarrower(chainCaches[n][key], S.caches[n]))) chainCaches[n][key] = S.caches[n]; });';
+// Step 71: rung 39's own answer too. bothLand hands the worker's bothSlim reply to window.__rec first (one root: both), so
+// record 39 names what rung 39's panel, guess, picture and table read of it beside rung 24's reach entry.
+const BOTH_ANCHOR = '  function bothLand(c, f, S) { bothPut(c, f, S); chainKeep(c, f); }';
 const REC = `(function(){var R=window.__recRead={},W=window.__recWrote={},N=window.__recObjs={},T=window.__recSeen={},px=new WeakMap();
 function seen(n,o){var s=T[n]||(T[n]=new WeakSet());if(!s.has(o)){s.add(o);N[n]=(N[n]||0)+1;}}
 function add(D,n,p){(D[n]||(D[n]={}))[p]=1;}
@@ -107,7 +110,9 @@ async function tab() {
     handlers.push(async (m) => { if (m.sessionId !== sessionId || m.method !== 'Fetch.requestPaused') return;
       const b = await send('Fetch.getResponseBody', { requestId: m.params.requestId }, sessionId), src = b.base64Encoded ? Buffer.from(b.body, 'base64').toString('utf8') : b.body;
       if (!src.includes(REC_ANCHOR)) { errs.push('record: chainPut anchor not found in ' + m.params.request.url); await send('Fetch.continueRequest', { requestId: m.params.requestId }, sessionId); return; }
-      const body = src.replace(REC_ANCHOR, "    if (typeof window !== 'undefined' && window.__rec) S.caches = window.__rec(S.caches);\n" + REC_ANCHOR);
+      if (!src.includes(BOTH_ANCHOR)) { errs.push('record: bothLand anchor not found in ' + m.params.request.url); await send('Fetch.continueRequest', { requestId: m.params.requestId }, sessionId); return; }
+      const body = src.replace(REC_ANCHOR, "    if (typeof window !== 'undefined' && window.__rec) S.caches = window.__rec(S.caches);\n" + REC_ANCHOR)
+        .replace(BOTH_ANCHOR, "  function bothLand(c, f, S) { if (typeof window !== 'undefined' && window.__rec && S) S = window.__rec({ both: S }).both; bothPut(c, f, S); chainKeep(c, f); }");
       await send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/javascript' }, { name: 'cache-control', value: 'no-store' }], body: Buffer.from(body).toString('base64') }, sessionId); });
     await send('Fetch.enable', { patterns: [{ urlPattern: '*mandel.js*', requestStage: 'Response' }] }, sessionId);
   }
