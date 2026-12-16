@@ -276,6 +276,9 @@ async function one(md) {
     }
     await sleep(500);
     res.table = await T.ev(text(md));
+    // Step 65: the worker posts settle with the table full (a kept row's chain is dropped; nothing may ask for it again):
+    // none in a 3 s rest (an ask loop keeps posting).
+    { const p0 = await T.ev('window.__posts'); await sleep(3000); res.postsTable = p0; res.postsAtRest = (await T.ev('window.__posts')) - p0; }
     const lt = await T.ev('window.__lt'); res.maxLongTaskWhileTable = Math.max(0, ...lt.map((x) => x[1])); res.longTasksOver200 = lt.filter((x) => x[1] > 200).length;
     // Step 64: --heap (table mode): the live heap after a full GC with the rung open (before the guess), with its 12-row
     // table full, and once the view has moved past it (another copy picked, its chain landed: the page's chainShow has
@@ -298,7 +301,7 @@ async function one(md) {
   res.errors = T.errs;
   await send('Target.closeTarget', { targetId: T.targetId });
   results[md] = res;
-  console.log(md, JSON.stringify({ answered: res.answered, tAnswerMs: res.tAnswerMs, maxLongTask: res.maxLongTask, tableMs: res.tableMs, maxLT: res.maxLongTaskWhileTable, over200: res.longTasksOver200, errors: res.errors }));
+  console.log(md, JSON.stringify({ answered: res.answered, tAnswerMs: res.tAnswerMs, maxLongTask: res.maxLongTask, tableMs: res.tableMs, posts: res.postsTable, postsAtRest: res.postsAtRest, maxLT: res.maxLongTaskWhileTable, over200: res.longTasksOver200, errors: res.errors }));
   fs.writeFileSync(out, JSON.stringify(results, null, 1));
 }
 try {
