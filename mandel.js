@@ -3815,17 +3815,39 @@
   // table filling its 12 rows keeps them all while the view stays, so a render can never drop what it asks for and loop.
   // A dropped chain's asks are forgotten (ladderAsked, unless one still waits on it), so asking again re-sends; the worker
   // keeps every chain. With no worker nothing is dropped: chainWork fills the caches on this thread and nothing calls chainPut.
-  var chainUsed = [], chainShown = null;
+  // Step 65: the view's readers are named too. chainShow(c, f, forks) is told the other forks the render reads beside its
+  // own (rung 21: every fork of its copy); chainReads() is that reader set: the chain on show, the one shown before it and
+  // those forks. A table is the only other reader, and it reads a chain only until that row is kept: rowKeep(name, Q, c, f)
+  // then lets the row's chain go unless the view reads it (reference counting: a chain is dropped when no reader holds
+  // it). The drop waits for the landing's callbacks to finish (chainFlush, a task of its own): never inside a landing
+  // (step 63's lesson), so no reply's callback runs after its chain was dropped and no ask is left marked as sent.
+  var chainUsed = [], chainShown = null, chainWas = null, chainAlso = [], chainSpent = [], chainFlushing = false;
   function chainKeep(c, f) { var key = chainKey(c, f); if (key && chainUsed.indexOf(key) < 0) chainUsed.push(key); }
-  function chainShow(c, f) {
-    var key = chainKey(c, f); if (!key || key === chainShown) return;
-    var was = chainShown; chainShown = key;
+  function chainDrop(k) {
+    CHAIN.forEach(function (n) { delete chainCaches[n][k]; });
+    Object.keys(ladderAsked).forEach(function (a) { if (a.slice(-k.length - 1) === '|' + k && !ladderThen[a]) delete ladderAsked[a]; });
+  }
+  function chainShow(c, f, forks) {
+    var key = chainKey(c, f); if (!key) return;
+    chainAlso = (forks || []).map(function (g) { return chainKey(c, g); }).filter(function (k) { return k && k !== key; });
+    if (key === chainShown) return;
+    var was = chainShown; chainShown = key; chainWas = was;
     chainUsed = chainUsed.filter(function (k) {
-      if (k === key || k === was) return true;
-      CHAIN.forEach(function (n) { delete chainCaches[n][k]; });
-      Object.keys(ladderAsked).forEach(function (a) { if (a.slice(-k.length - 1) === '|' + k && !ladderThen[a]) delete ladderAsked[a]; });
+      if (k === key || k === was || chainAlso.indexOf(k) >= 0) return true;
+      chainDrop(k);
       return false;
     });
+  }
+  function chainReads() { return [chainShown, chainWas].concat(chainAlso).filter(function (k, i, a) { return k && a.indexOf(k) === i; }); }
+  function chainFlush() {
+    chainFlushing = false;
+    var reads = chainReads(), spent = chainSpent; chainSpent = [];
+    spent.forEach(function (k) { var i = chainUsed.indexOf(k); if (i < 0 || reads.indexOf(k) >= 0) return; chainUsed.splice(i, 1); chainDrop(k); });
+  }
+  function rowDone(c, f) {
+    var key = chainKey(c, f); if (!key || chainUsed.indexOf(key) < 0 || chainSpent.indexOf(key) >= 0) return;
+    chainSpent.push(key);
+    if (!chainFlushing) { chainFlushing = true; setTimeout(chainFlush, 0); }
   }
   function chainHeld() { return chainUsed.slice(); }
   // Step 64: the ladder's 12-row tables keep only what they print. Each row used to be the rung's whole result (rung 38's
@@ -3873,8 +3895,9 @@
       rowPath(v, d[key], segs, i + 1, n);
     });
   }
-  function rowKeep(name, Q) {
+  function rowKeep(name, Q, c, f) {
     if (!Q || typeof Q !== 'object') return Q;
+    if (c && f) rowDone(c, f);  // step 65: the table no longer reads this row's chain
     var P = ROW_KEEP[name]; if (!P) throw new Error('rowKeep: no table ' + name);
     var d = {};
     P.split(' ').forEach(function (p) { rowPath(Q, d, p.split('.'), 0, name); });
@@ -4214,7 +4237,7 @@
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, chainKeep: chainKeep, chainShow: chainShow, chainHeld: chainHeld, ROW_KEEP: ROW_KEEP, rowKeep: rowKeep, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, chainKeep: chainKeep, chainShow: chainShow, chainHeld: chainHeld, chainReads: chainReads, chainFlush: chainFlush, ROW_KEEP: ROW_KEEP, rowKeep: rowKeep, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
     COPY_HOME: COPY_HOME, TUNE_HOME: TUNE_HOME, TIP_HOME: TIP_HOME, NEAR_HOME: NEAR_HOME, copyHome: copyHome, tuneHome: tuneHome, tipHome: tipHome, forkHome: forkHome, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, REACH_HOME: REACH_HOME, reachHome: reachHome, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,
@@ -4474,7 +4497,7 @@
     function startK() { return md === 2 && view.j ? 0 : 1; }  // rung 2 spins the picked z itself
     function ladderState() {
       if (!pick) pick = firstPick(md);
-      if (md >= 19) chainShow(copyNow(), forkNow());  // step 63: the chain on show is never the one dropped
+      if (md >= 19) chainShow(copyNow(), forkNow(), md === 21 ? FORK_LIST : null);  // step 63: the chain on show is never the one dropped; step 65: nor rung 21's forks
       var j = !!view.j, z0 = j ? [pick.re, pick.im] : [0, 0], c = j ? [view.cx, view.cy] : [pick.re, pick.im];
       var full = orbit(z0[0], z0[1], c[0], c[1], MAX_HOPS + 1);
       var maxK = full.escaped >= 0 ? full.escaped : MAX_HOPS;

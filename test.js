@@ -4613,9 +4613,9 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     });
     ok(missW.length === 0, 'rungs 20–27 each show a skeleton (rung 28\'s markup, one bar per choice) while their entry is out, the panel hidden' + (missW.length ? ': ' + missW.map((x) => x[0]).join(',') : ''));
     const T45 = [['log', 21, 'wiggleLog'], ['start', 22, 'wiggleStart'], ['second', 23, 'wiggleSecond'], ['reach', 24, 'wiggleReach'], ['third', 25, 'wiggleThird'], ['past', 26, 'wigglePast'], ['whole', 27, 'wiggleWhole']];
-    const missT = T45.filter(([n, md, fn]) => page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i]&&M.chainReady(${md},p[0],p[1]))${n}Rows[i]=M.rowKeep('${n}',M.${fn}(p[0],p[1]));});`) < 0 || page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i])M.chainAsk(${md},p[0],p[1],${n}RowLanded);});}`) < 0 || new RegExp(n + 'Timer').test(page));
+    const missT = T45.filter(([n, md, fn]) => page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i]&&M.chainReady(${md},p[0],p[1]))${n}Rows[i]=M.rowKeep('${n}',M.${fn}(p[0],p[1]),p[0],p[1]);});`) < 0 || page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i])M.chainAsk(${md},p[0],p[1],${n}RowLanded);});}`) < 0 || new RegExp(n + 'Timer').test(page));
     // every M.wiggle*( call on the page sits behind a *Ready( check on the same row
-    const calls = page.match(/M\.wiggle[A-Za-z]*\(/g) || [], guarded = page.match(/M\.[a-zA-Z]*Ready\([^)]*\)\)[a-zA-Z]*Rows\[i\]=M\.rowKeep\('[a-z]+',M\.wiggle[A-Za-z]*\(/g) || [];
+    const calls = page.match(/M\.wiggle[A-Za-z]*\(/g) || [], guarded = page.match(/M\.[a-zA-Z]*Ready\([^)]*\)\)[a-zA-Z]*Rows\[i\]=M\.rowKeep\('[a-z]+',M\.wiggle[A-Za-z]*\(p\[0\],p\[1\]\),p\[0\],p\[1\]\)/g) || [];
     ok(missT.length === 0 && !/setTimeout\(function\(\)\{[a-z]*Rows\[/.test(page) && calls.length === guarded.length,
       `rungs 21–27's 12-row tables ask the worker per row (chainAsk) and read a row only once it is filed; no setTimeout works the chain out on the page (${guarded.length} of ${calls.length} M.wiggle* calls guarded)` + (missT.length ? ': ' + missT.map((x) => x[0]).join(',') : ''));
     // Packing must not touch what it packs: V8 turned every [x, y] pair packGraph read with v[i] from double to object
@@ -5360,9 +5360,9 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     // With no worker nothing is dropped: chainWork fills the caches on this thread and only chainPut (a worker's reply) calls chainKeep.
     ok(msrc.split('chainKeep(c, f);').length === 2 && /CHAIN\.forEach\(function \(n\) \{ if \(n in S\.caches && !\(key in chainCaches\[n\]\)\) chainCaches\[n\]\[key\] = S\.caches\[n\]; \}\);\n    chainKeep\(c, f\);/.test(msrc) &&
       /function chainKeep\(c, f\) \{ var key = chainKey\(c, f\); if \(key && chainUsed\.indexOf\(key\) < 0\) chainUsed\.push\(key\); \}/.test(msrc) && msrc.split('delete chainCaches[n][k]').length === 2 &&
-      /if \(md >= 19\) chainShow\(copyNow\(\), forkNow\(\)\);/.test(msrc) && /function ladderState\(\) \{\n      if \(!pick\) pick = firstPick\(md\);\n      if \(md >= 19\) chainShow/.test(msrc) &&
+      /if \(md >= 19\) chainShow\(copyNow\(\), forkNow\(\), md === 21 \? FORK_LIST : null\);/.test(msrc) && /function ladderState\(\) \{\n      if \(!pick\) pick = firstPick\(md\);\n      if \(md >= 19\) chainShow/.test(msrc) &&
       /if \(a\.slice\(-k\.length - 1\) === '\|' \+ k && !ladderThen\[a\]\) delete ladderAsked\[a\];/.test(msrc),
-      'mandel.js: only chainPut marks a chain landed and a landing drops nothing, only chainShow drops, the ladder names the chain on show on every render (rungs 19–39), an ask still waited on is never forgotten');
+      'mandel.js: only chainPut marks a chain landed and a landing drops nothing, only chainShow (and step 65\'s chainFlush, a task after a row is kept) drops, the ladder names the chain on show on every render (rungs 19–39), an ask still waited on is never forgotten');
     // 2b. The collector's pauses per click (trace-summary majorGc), run for real: the outermost MajorGC on the mark's thread by
     //     thread time (its phases not counted again), its kind and heap before → after; another thread's or one past the window
     //     not counted; none = null; a missing mark named.
@@ -6819,13 +6819,75 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const kept = rows.map((Q) => M.rowKeep(n, Q)), bytes = JSON.stringify(kept).length;
     small.push(n + ' ' + bytes);
     if (!filled || JSON.stringify(a) !== JSON.stringify(b) || kept.some((K, i) => shares(K, rows[i]) || K === rows[i]) || bytes > 20000
-      || page.indexOf(`${n}Rows[i]=M.rowKeep('${n}',M.${wfn}(p[0],p[1]))`) < 0) bad.push(n + (filled ? '' : ' (table not filled: ' + String(a[0]).slice(0, 120) + ')'));
+      || page.indexOf(`${n}Rows[i]=M.rowKeep('${n}',M.${wfn}(p[0],p[1]),p[0],p[1])`) < 0) bad.push(n + (filled ? '' : ' (table not filled: ' + String(a[0]).slice(0, 120) + ')'));
   }
   ok(bad.length === 0 && Object.keys(M.ROW_KEEP).length === 19, 'every 12-row table (rungs 21–39) files M.rowKeep(name, result) and prints the same EN and 繁中 text from the kept rows as from the whole results; a kept row shares no object with its result (' + small.join(', ') + ' bytes for 12)' + (bad.length ? ': ' + bad.join(', ') : ''));
   ok(M.rowKeep('log', null) === null && M.rowKeep('limit', undefined) === undefined, 'a row not yet worked out stays null');
   let threw = ''; try { M.rowKeep('limit', { reads: { 8: { 28: { right: new Array(1000).fill(0) } } } }); } catch (e) { threw = e.message; }
   let none = ''; try { M.rowKeep('nope', {}); } catch (e) { none = e.message; }
   ok(/holds over 256 values/.test(threw) && /no table nope/.test(none), 'a kept leaf that is a whole chain (over 256 values) or a table rowKeep does not know throws, never pins it quietly: ' + threw + ' / ' + none);
+}
+
+// --- Step 65: a full table lets each chain go once its row is kept ---
+// Step 64's rows keep only what they print, but step 63's rule still kept every chain that landed while the view stayed: a
+// full table held 12 chains (rung 38: 338 MB live). The view's readers are now named (chainShow's forks, chainReads) and a
+// kept row tells the page its chain is no longer read (rowKeep(name, Q, c, f)); a task after the landing (chainFlush) drops
+// it unless the view reads it. The seams, on mandel.js' own source in a vm with a stand-in Worker and a hand-run timer queue.
+{
+  const vm = require('vm'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8');
+  const make = () => {
+    const posted = [], tasks = [];
+    class W { constructor() { W.last = this; } postMessage(m) { posted.push(m.md + ':' + m.c.n + '/' + m.f.n); } }
+    const ctx = { setTimeout: (fn) => { tasks.push(fn); return tasks.length; }, Worker: W }; vm.createContext(ctx); vm.runInContext(msrc, ctx);
+    const P = ctx.OpenMathMandel, run = () => { let n = 0; while (tasks.length && n++ < 1000) tasks.shift()(); return n; };
+    const answer = (md, c, g) => W.last.onmessage({ data: { md, c, f: g, S: { slim: true, c, f: g, caches: { wiggle: { tag: 'w' }, log: { tag: 'g' }, ruler: { tag: 'r' }, limit: { tag: 'l' } } } } });
+    return { P, posted, run, answer };
+  };
+  const K = (c, g) => M.copyKey(c) + '|' + M.copyKey(g), all = [];
+  M.COPY_LIST.forEach((c) => M.FORK_LIST.forEach((g) => all.push([c, g])));
+  const [A, B] = M.COPY_LIST, f = M.FORK_LIST[0];
+  // A table as explorer.js runs one: keep each ready row (rowKeep with its copy × fork), ask the rest with one stable callback.
+  const table = (P, md, rows, name) => { const fill = () => { all.forEach(([c, g], i) => { if (!rows[i] && P.chainReady(md, c, g)) rows[i] = P.rowKeep(name, { order: { early: 1, late: 2, mono: 1, of: 1 }, move: 0, changed: [], reads: {}, climb: 1, drift: 0, predicted: 1, ratio: 1 }, c, g); });
+    all.forEach(([c, g], i) => { if (!rows[i]) P.chainAsk(md, c, g, fill); }); }; return fill; };
+  // 1. Rung 38: view on A × f, a stale render's ask (rung 37 on a row's copy × fork) out beside the table's. The table fills
+  //    in 12 replies, each asked once; after the flush only the chain on show is held; a dropped row's chain is asked again
+  //    (sent once more), never stalled by an ask left marked; the chain on show is never dropped.
+  {
+    const { P, posted, run, answer } = make(), rows = all.map(() => null), fill = table(P, 38, rows, 'limit');
+    P.chainShow(A, f); P.chainAsk(38, A, f, () => {}); P.chainAsk(37, B, f, () => {});
+    fill(); const asked = posted.length;
+    let replies = 0; while (replies < 60 && rows.some((r) => !r)) { const i = rows.findIndex((r) => !r); answer(38, all[i][0], all[i][1]); replies++; }
+    const heldBefore = P.chainHeld().length, flushes = run(), held = P.chainHeld(), reads = P.chainReads();
+    const before = posted.length; P.chainAsk(37, B, f, () => {}); P.chainAsk(38, B, f, () => {}); const reasked = posted.slice(before);
+    fill(); run(); const quiet = posted.length === before + reasked.length;
+    ok(asked === 13 && replies === 12 && rows.every(Boolean) && heldBefore === 12 && flushes === 1 && held.join() === K(A, f) && reads.join() === K(A, f) && P.limitReady(A, f) && !P.limitReady(B, f) &&
+      reasked.join() === '37:5/2,38:5/2' && quiet,
+      'a full table lets each row\'s chain go once its row is kept (12 held while landing → 1 after one flush task: the chain on show), each row asked once, a dropped chain re-sent when asked (both rungs\' asks), the full table asks nothing more: ' + JSON.stringify([asked, replies, heldBefore, flushes, held, reasked]));
+  }
+  // 2. Rung 21: the view reads every fork of its copy (chainShow's forks); those three stay through the table, the other 9 go;
+  //    a fork picked on the same copy keeps the other forks (no re-ask), a new copy drops them.
+  {
+    const { P, posted, run, answer } = make(), rows = all.map(() => null), fill = table(P, 21, rows, 'log');
+    P.chainShow(A, f, M.FORK_LIST); fill();
+    let replies = 0; while (replies < 60 && rows.some((r) => !r)) { const i = rows.findIndex((r) => !r); answer(21, all[i][0], all[i][1]); replies++; }
+    run(); const held = P.chainHeld().slice().sort().join(), forks = M.FORK_LIST.map((g) => K(A, g)).sort().join(), reads = P.chainReads().slice().sort().join();
+    P.chainShow(A, M.FORK_LIST[1], M.FORK_LIST); const held2 = P.chainHeld().slice().sort().join();
+    P.chainShow(B, f, M.FORK_LIST); const held3 = P.chainHeld().slice().sort().join();
+    ok(replies === 12 && rows.every(Boolean) && posted.length === 12 && held === forks && reads === forks && held2 === forks && held3 === [K(A, M.FORK_LIST[1])].join(),
+      'rung 21: the three forks of the copy on show stay through a full table, the other 9 rows\' chains go; a fork picked on that copy keeps the other two; a new copy keeps only the one shown before: ' + JSON.stringify([held, held2, held3]));
+  }
+  // 3. No worker: nothing is dropped and no task is queued (chainWork fills the caches here; nothing calls chainPut).
+  {
+    const tasks = [], ctx = { setTimeout: (fn) => tasks.push(fn) }; vm.createContext(ctx); vm.runInContext(msrc, ctx);
+    const P = ctx.OpenMathMandel; P.rowKeep('log', { climb: 1 }, A, f);
+    ok(tasks.length === 0 && P.chainHeld().length === 0, 'with no worker a kept row drops nothing and queues no task');
+  }
+  // 4. The source: rowKeep passes the row's copy × fork to rowDone, the drop runs in its own task (never inside a landing),
+  //    keeps whatever chainReads names; the ladder names rung 21's forks; explorer.js' 19 tables pass p[0], p[1].
+  const esrc = fs.readFileSync(path.join(__dirname, 'explorer.js'), 'utf8');
+  ok(/function rowKeep\(name, Q, c, f\) \{\n    if \(!Q \|\| typeof Q !== 'object'\) return Q;\n    if \(c && f\) rowDone\(c, f\);/.test(msrc) && /if \(!chainFlushing\) \{ chainFlushing = true; setTimeout\(chainFlush, 0\); \}/.test(msrc) &&
+    /if \(i < 0 \|\| reads\.indexOf\(k\) >= 0\) return; chainUsed\.splice\(i, 1\); chainDrop\(k\);/.test(msrc) && (esrc.match(/Rows\[i\]=M\.rowKeep\('[a-z]+',M\.wiggle[A-Za-z]*\(p\[0\],p\[1\]\),p\[0\],p\[1\]\);/g) || []).length === 19,
+    'mandel.js: a kept row names its copy × fork, its chain is dropped in a task of its own unless the view reads it; explorer.js: all 19 tables pass the row\'s copy × fork');
 }
 
 Promise.all(asyncChecks).then(() => {

@@ -257,11 +257,16 @@ async function one(md) {
     // writes that last heap as <dir>/table-md<N>.heapsnapshot and names its top retainers.
     if (HEAP) {
       res.heapTable = await heapNow(T);
+      // Step 65: which copy × fork chains the page still holds with the table full (chainHeld: landed from the worker and
+      // not dropped) and which the view reads (chainReads: the one on show, the one before it, rung 21's forks of its copy).
+      res.heldTable = await T.ev('window.OpenMathMandel.chainHeld()');
+      res.readsTable = await T.ev('window.OpenMathMandel.chainReads?window.OpenMathMandel.chainReads():null');
       const moved = await T.ev(`(function(){var b=[].slice.call(document.querySelectorAll('#m${STEM[md]}CopyPick .fly')).filter(function(x){return x.getAttribute('aria-pressed')!=='true'&&!x.disabled&&x.offsetParent!==null;})[0];if(b)b.click();return !!b;})()`);
       if (moved) { const t2 = Date.now(); await sleep(50); while (Date.now() - t2 < 300000 && !(await T.ev(answered(md)))) await sleep(50); await sleep(1000); }
       res.heapMoved = moved ? await heapNow(T) : null;
+      res.heldMoved = moved ? await T.ev('window.OpenMathMandel.chainHeld()') : null;
       if (SNAP && moved) { const file = path.join(SNAP, `table-md${md}.heapsnapshot`); await snapshot(T, file); res.snapshot = file; res.retainers = heapSummary(readSnapshot(fs.readFileSync(file))); }
-      console.log(`heap md ${md}: open ${JSON.stringify(res.heapOpen)} → table ${JSON.stringify(res.heapTable)} → moved ${JSON.stringify(res.heapMoved)}` + (res.retainers ? ' top retainers ' + JSON.stringify(res.retainers.top.slice(0, 8)) : ''));
+      console.log(`heap md ${md}: open ${JSON.stringify(res.heapOpen)} → table ${JSON.stringify(res.heapTable)} (${res.heldTable.length} chains held, view reads ${JSON.stringify(res.readsTable)}) → moved ${JSON.stringify(res.heapMoved)} (${res.heldMoved ? res.heldMoved.length : '-'} held)` + (res.retainers ? ' top retainers ' + JSON.stringify(res.retainers.top.slice(0, 8)) : ''));
     }
   }
   res.errors = T.errs;
