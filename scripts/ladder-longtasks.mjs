@@ -249,6 +249,14 @@ async function one(md) {
     res.heldFrames = (await T.ev('window.__loaf')).filter((x) => x[2] > 0).map((x) => [x[0], x[1], x[2] + 50, x[3], x[4]]);
     res.maxLongTask = Math.max(0, ...res.longtasks.map((x) => x[1]), ...res.heldFrames.map((x) => x[2]));
     res.pre = await T.ev(text(md));
+    // Step 68: --heap (open mode) reads the live heap with the rung open (answered, before the guess); --snapshot=<dir> writes
+    // it as <dir>/open-md<N>.heapsnapshot and names its retainers, with which chain the page holds and the view reads.
+    if (HEAP) {
+      await send('HeapProfiler.enable', {}, T.sessionId); res.heapOpen = await heapNow(T);
+      res.heldOpen = await T.ev('window.OpenMathMandel.chainHeld()'); res.readsOpen = await T.ev('window.OpenMathMandel.chainReads?window.OpenMathMandel.chainReads():null');
+      if (SNAP) { const file = path.join(SNAP, `open-md${md}.heapsnapshot`); await snapshot(T, file); res.snapshot = file; res.retainers = heapSummary(readSnapshot(fs.readFileSync(file))); }
+      console.log(`heap md ${md} open: ${JSON.stringify(res.heapOpen)} (${res.heldOpen.length} held, view reads ${JSON.stringify(res.readsOpen)})` + (res.retainers ? ' top retainers ' + JSON.stringify(res.retainers.top.slice(0, 12)) + ' parts ' + JSON.stringify(res.retainers.parts.slice(0, 15)) : ''));
+    }
     await T.ev(guess(md)); await sleep(800);
     res.post = await T.ev(text(md));
   } else {

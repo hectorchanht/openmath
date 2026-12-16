@@ -4445,14 +4445,15 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       const P = pctx.OpenMathMandel, n = M.CHAIN_RUNGS[md];
       ok(got.md === md && got.c.n === 7 && got.f.n === 2 && got.S && got.S.slim && got.S.names.includes(n) && got.S.pack.ops instanceof Int32Array && got.S.pack.nums instanceof Float64Array && !P.chainReady(md, cc, ff), `md=${md}: the worker posts { md, c, f, S } with rung ${md}'s ${n} in it (${ms} ms in node)`);
       P.chainPut(cc, ff, got.S);
-      const full = M[FN[md]](cc, ff), slim = P[FN[md]](cc, ff), d = sameDeep(full, slim);
-      ok(P.chainReady(md, cc, ff) && slim === got.S.caches[n] && d === null, `md=${md}: ${FN[md]} read from the worker's reply = the full numbers, field by field` + (d ? ' — first difference at ' + d : ''));
-      // every chain entry below the rung came with it (nothing below is worked out again on the page's thread)
-      const below = M.CHAIN.slice(0, M.CHAIN.indexOf(n) + 1), miss = below.filter((k) => !(k in got.S.caches) || got.S.caches[k] !== P[CF[k]](cc, ff));
-      ok(miss.length === 0, `md=${md}: every chain entry from wiggle to ${n} is filed from the reply (${below.length} entries)` + (miss.length ? '; missing ' + miss.join(',') : ''));
-      if (md === 38) {
-        const all = M.CHAIN.map((k) => [k, sameDeep(M[CF[k]](cc, ff), P[CF[k]](cc, ff))]).filter((x) => x[1]);
-        ok(all.length === 0, 'md=38: all 20 chain entries from the reply = the full ones, field by field' + (all.length ? ': ' + all.map((x) => x[0] + ' ' + x[1]).join('; ') : ''));
+      // step 68: rung 38's reply is its view's projection of the limit entry (VIEW_KEEP), field by field the same as viewKeep of the full one
+      const full = M[FN[md]](cc, ff), slim = P[FN[md]](cc, ff), d = sameDeep(md === 38 ? M.viewKeep('limit', full) : full, slim);
+      ok(P.chainReady(md, cc, ff) && slim === got.S.caches[n] && d === null, `md=${md}: ${FN[md]} read from the worker's reply = the full numbers, field by field` + (md === 38 ? ' (step 68: the view\'s projection of them)' : '') + (d ? ' — first difference at ' + d : ''));
+      // every chain entry below the rung came with it (nothing below is worked out again on the page's thread); rung 38: its own alone
+      const below = md === 38 ? [n] : M.CHAIN.slice(0, M.CHAIN.indexOf(n) + 1), miss = below.filter((k) => !(k in got.S.caches) || got.S.caches[k] !== P[CF[k]](cc, ff));
+      ok(miss.length === 0 && (md !== 38 || got.S.names.join() === 'limit'), `md=${md}: every chain entry from ${md === 38 ? '' : 'wiggle to '}${n} is filed from the reply (${below.length} entries)` + (miss.length ? '; missing ' + miss.join(',') : ''));
+      if (md === 37) {
+        const all = M.CHAIN.slice(0, -1).map((k) => [k, sameDeep(M[CF[k]](cc, ff), P[CF[k]](cc, ff))]).filter((x) => x[1]);
+        ok(all.length === 0, 'md=37: all 19 chain entries from the reply = the full ones, field by field' + (all.length ? ': ' + all.map((x) => x[0] + ' ' + x[1]).join('; ') : ''));
         // the closures given back answer as the originals do; the one that cannot cross says so when called
         const R0 = M.wiggleRate(cc, ff), R1 = P.wiggleRate(cc, ff), X0 = M.wiggleReach(cc, ff), X1 = P.wiggleReach(cc, ff), T0 = M.wiggleThird(cc, ff), T1 = P.wiggleThird(cc, ff);
         ok([-1, 0, 0.5, 2, 3.7].every((x) => R1.jfit.at(x) === R0.jfit.at(x) && R1.mfit.at(x) === R0.mfit.at(x)) && [0.01, 0.05, 0.1, 0.3].every((r) => X1.dAt(r * X0.copy) === X0.dAt(r * X0.copy) && T1.duAt(r) === T0.duAt(r)),
@@ -7045,10 +7046,77 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const n24 = P.chainSlim(A, f, 24).names.join(), n25 = P.chainSlim(A, f, 25).names.join(), n38 = P.chainSlim(A, f, 38).names.join(), nAll = P.chainSlim(A, f).names.join();
     const back = P.unpackGraph(structuredClone(P.chainSlim(A, f, 24).pack)).root;
     const wsrc = fs.readFileSync(path.join(__dirname, 'both-worker.js'), 'utf8');
-    ok(n24 === 'wiggle,rate,reach' && n25 === 'wiggle,rate,reach,third' && n38 === 'wiggle,rate,reach,third,limit' && nAll === n38 && back.reach.t === 'x' && !('limit' in back) &&
+    ok(n24 === 'wiggle,rate,reach' && n25 === 'wiggle,rate,reach,third' && n38 === 'limit' && nAll === 'wiggle,rate,reach,third,limit' && back.reach.t === 'x' && !('limit' in back) &&
       /M\.chainWork\(d\.md, c, f\); var S = M\.chainSlim\(c, f, d\.md\);/.test(wsrc),
-      'the worker sends a rung only the chain up to it (rung 24: wiggle … reach, not rung 25–38\'s entries), every entry with no rung named: ' + JSON.stringify([n24, n25, n38, nAll]));
+      'the worker sends a rung only the chain up to it (rung 24: wiggle … reach, not rung 25–38\'s entries; step 68: rung 38 its view\'s projection alone), every entry with no rung named: ' + JSON.stringify([n24, n25, n38, nAll]));
   }
+}
+
+// --- Step 68: rung 38 keeps the part of its chain its view reads ---
+// Live, rung 38 open held 65.4 MB with the one chain it reads (1/9 · 8/63's 1/4 fork): the worker sent every entry from
+// wiggle to limit (1,542,409 objects) and the page kept them whole. A recording Proxy over that reply (open, guess, table,
+// every side, depth, zoom and circle pick) found the panel, guess handler, picture and table read 123,033 of them. The
+// worker now answers a rung-38 ask with VIEW_KEEP's projection of the limit entry alone (viewKeep, copied by value,
+// view: true). The seams: limits() from explorer.js prints the same EN and 繁中 text from the projection as from the
+// whole entry; every path the picture reads is equal; the projection shares no object and is a small part; chainSlim(…, 38)
+// sends it alone; wiggleBoth never builds on it.
+{
+  const vm = require('vm'), esrc = fs.readFileSync(path.join(__dirname, 'explorer.js'), 'utf8'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8');
+  const defOf = (name) => {
+    let i = esrc.indexOf('\nfunction ' + name + '(');
+    if (i >= 0) { i++; let d = 0, j = esrc.indexOf('{', i); for (; j < esrc.length; j++) { if (esrc[j] === '{') d++; else if (esrc[j] === '}' && --d === 0) break; } return esrc.slice(i, j + 1); }
+    i = esrc.indexOf('\nvar ' + name + '='); return i >= 0 ? esrc.slice(i + 1, esrc.indexOf('\n', i + 1)) : null;
+  };
+  // limits(L) as the page runs it once guessed (pulling in each name explorer.js defines; the rest are element stand-ins).
+  const runLimits = (K, zh) => {
+    const defs = new Set(['limits']), els = new Set();
+    for (let t = 0; t < 120; t++) {
+      const code = [...defs].map(defOf).join('\n') + '\nvar limitRows=null;\n' + [...els].map((e) => `var ${e}=__el();`).join('') + '\nlimits({ wlimit: __K });';
+      const ctx = { M, window: { __zh: zh }, ex: { ladder: () => ({ md: 0 }) }, __el: () => ({ innerHTML: '', textContent: '', dataset: {}, hidden: false, setAttribute() {} }), __K: K };
+      try { vm.runInNewContext(code, ctx); return [...els].sort().map((e) => [e, ctx[e].innerHTML, ctx[e].dataset.en, ctx[e].dataset.zh, ctx[e].textContent]); }
+      catch (e) { const m = /^(\w+) is not defined/.exec(e.message); if (!m) return 'threw: ' + e.message; (defOf(m[1]) ? defs : els).add(m[1]); }
+    }
+    return 'unresolved';
+  };
+  const count = (o) => { const seen = new Set(), st = [o]; while (st.length) { const x = st.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x); for (const k in x) st.push(x[k]); } return seen; };
+  const bad = [], sizes = [];
+  for (const c of M.COPY_LIST) for (const f of M.FORK_LIST) {
+    const Q = M.wiggleLimit(c, f); if (!Q) { bad.push('no rung 38 for ' + c.n + '/' + f.n); continue; }
+    const V = M.viewKeep('limit', Q), K = (Z, d, g) => ({ j: 0, c, f, Q: Z, pending: false, d, circle: d >= 0 ? Z.circles[d] : null, picked: true, forkPicked: true, guess: g, ids: ['stand', 'one', 'more'], right: g === Z.choices.right });
+    const tag = c.n + '/' + f.n;
+    for (const [d, g] of [[-1, null], [4, 'stand'], [0, 'one'], [12, 'more']]) for (const zh of [false, true]) {
+      const a = runLimits(K(Q, d, g), zh), b = runLimits(K(V, d, g), zh);
+      if (!Array.isArray(a) || JSON.stringify(a) !== JSON.stringify(b)) bad.push(tag + ' text ' + d + ' ' + g + ' ' + zh + ': ' + String(a).slice(0, 120) + ' | ' + String(b).slice(0, 120));
+      else if (g !== null && !a.some((x) => /<tr/.test(x[1]))) bad.push(tag + ' table not drawn');
+    }
+    // what the picture reads (mandel.js: R20 = RT.R, RT.circle, RT.Q.Ep.rays, RT.Q.rays64) and the row the table keeps
+    const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+    if (!['rays64', 'point', 'circles', 'choices', 'reads', 'order', 'changed'].every((k) => same(V[k], Q[k])) || !same(V.Ep.rays, Q.Ep.rays) || !same(V.S.X.C, Q.S.X.C) ||
+      !['mrays', 'point', 'size', 'turn', 'decades'].every((k) => same(V.R[k], Q.R[k])) || !same(M.rowKeep('limit', V), M.rowKeep('limit', Q))) bad.push(tag + ' paths differ');
+    const all = count(Q), kept = count(V);
+    if (V.view !== true || [...kept].some((o) => all.has(o)) || 'Ru' in V || 'Et' in V || 'F' in V || 'T' in V || kept.size * 4 > all.size) bad.push(tag + ' not a small, unshared projection: ' + kept.size + ' of ' + all.size);
+    sizes.push(tag + ' ' + kept.size + '/' + all.size);
+  }
+  ok(bad.length === 0, 'rung 38: its view\'s projection (VIEW_KEEP) prints the same panel, guess, reveal and tables (EN and 繁中, 4 views a copy × fork) and the same picture paths as the whole entry, and shares no object with it (' + sizes.join(', ') + ')' + (bad.length ? ': ' + bad.slice(0, 4).join('; ') : ''));
+  ok(M.viewKeep('limit', null) === null && (() => { try { M.viewKeep('nope', {}); return false; } catch (e) { return /no view nope/.test(e.message); } })(), 'viewKeep: a rung not yet worked out stays null, an unknown view throws');
+  // The worker's reply for rung 38: the projection alone, unpacked whole on the page and filed as the limit entry; rung 37 still
+  // gets its chain; wiggleBoth (the only page-side reader of the limit entry past the view) drops a projection first.
+  {
+    const ctx = { setTimeout: () => 0 }; vm.createContext(ctx); vm.runInContext(msrc, ctx); const P = ctx.OpenMathMandel;
+    const [A] = M.COPY_LIST, f = M.FORK_LIST[0], Q = { c: A, f, choices: { right: 'stand' }, rays64: [[[0, 1], [2, 3]]], Ru: { heavy: [[1, 2]] }, Et: { rays: [] }, R: { mrays: [[[4, 5]]], point: [1, 2], top: 9 } };
+    P.chainPut(A, f, { slim: true, c: A, f, caches: { wiggle: { t: 'w' }, ruler: { t: 'u' }, limit: Q } });
+    const S38 = P.chainSlim(A, f, 38), S37 = P.chainSlim(A, f, 37), back = P.unpackGraph(structuredClone(S38.pack)).root.limit;
+    const P2ctx = { setTimeout: () => 0 }; vm.createContext(P2ctx); vm.runInContext(msrc, P2ctx); const P2 = P2ctx.OpenMathMandel;
+    P2.chainPut(A, f, { slim: true, c: A, f, pack: P.chainSlim(A, f, 38).pack });
+    ok(S38.names.join() === 'limit' && back.view === true && JSON.stringify(back.rays64) === JSON.stringify(Q.rays64) && !('Ru' in back) && !('Et' in back) && back.R.top === undefined && back.R.mrays[0][0][1] === 5 &&
+      S37.names.join() === 'wiggle,ruler' && P2.limitReady(A, f) && P2.wiggleLimit(A, f).view === true && !P2.chainReady(37, A, f) &&
+      /if \(limitCache\[key\] && limitCache\[key\]\.view\) delete limitCache\[key\];\n    var Li = wiggleLimit\(c, f\);/.test(msrc) &&
+      /if \(own && VIEW_KEEP\[own\] && key in chainCaches\[own\]\) caches\[own\] = viewKeep\(own, chainCaches\[own\]\[key\]\);/.test(msrc),
+      'chainSlim(c, f, 38) sends the view\'s projection alone (no ruler, no Et, no R.top), the page files it as rung 38\'s entry and asks rung 37 anew; wiggleBoth drops a projection before working rung 39 out: ' + JSON.stringify([S38.names, S37.names]));
+  }
+  // The measure: ladder-longtasks open --heap [--snapshot=<dir>] reads the heap and names the retainers with the rung open.
+  const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
+  ok(/open-md\$\{md\}\.heapsnapshot/.test(lsrc) && /res\.heldOpen = await T\.ev\('window\.OpenMathMandel\.chainHeld\(\)'\)/.test(lsrc), 'ladder-longtasks open --heap --snapshot=<dir>: the heap, the chains held and the retainers with the rung open');
 }
 
 Promise.all(asyncChecks).then(() => {
