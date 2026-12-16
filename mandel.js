@@ -2748,6 +2748,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in leaveCache) return leaveCache[key];
+    chainWhole('fine', key);  // step 69: build on the whole entry, never on the view's projection of it
     var F = wiggleFine(c, f); if (!F) return (leaveCache[key] = null);
     var V = F.V, R = F.R, drops = dropAlong(V, R.jrays[0]);
     var circles = F.circles.map(function (C, i) {
@@ -2835,6 +2836,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in signCache) return signCache[key];
+    chainWhole('leave', key);  // step 69: build on the whole entry, never on the view's projection of it
     var L = wiggleLeave(c, f); if (!L) return (signCache[key] = null);
     var F = L.F, T = L.T, R = L.R, X = L.X, P = L.point, pair = L.V.pair;
     var lists = R.jrays.map(function (ry) { return signAlong(T, ry); }), rays = lists.map(function (l) { return l.map(function (q) { return q.p; }); });
@@ -2900,6 +2902,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in curveCache) return curveCache[key];
+    chainWhole('sign', key);  // step 69: build on the whole entry, never on the view's projection of it
     var G = wiggleSign(c, f); if (!G) return (curveCache[key] = null);
     var F = G.F, R = G.R, X = G.X, P = G.point, pair = G.V.pair, lists = G.lists;
     var read = function (k) {
@@ -2990,6 +2993,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in finerCache) return finerCache[key];
+    chainWhole('curve', key);  // step 69: build on the whole entry, never on the view's projection of it
     var Cv = wiggleCurve(c, f); if (!Cv) return (finerCache[key] = null);
     var G = Cv.G, F = Cv.F, T = Cv.T, R = Cv.R, X = Cv.X, P = Cv.point, pair = Cv.V.pair;
     var rIn = Math.min.apply(null, X.circles.map(function (C) { return C.r / R.size; })) / 2;
@@ -3071,6 +3075,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in solvedCache) return solvedCache[key];
+    chainWhole('finer', key);  // step 69: build on the whole entry, never on the view's projection of it
     var Fr = wiggleFiner(c, f); if (!Fr) return (solvedCache[key] = null);
     var F = Fr.F, R = Fr.R, X = Fr.X, P = Fr.point, pair = Fr.V.pair;
     var roots = Fr.lists.map(function (l) { return l.map(solveIn); });
@@ -3148,6 +3153,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in fourthCache) return fourthCache[key];
+    chainWhole('solved', key);  // step 69: build on the whole entry, never on the view's projection of it
     var Sv = wiggleSolved(c, f); if (!Sv) return (fourthCache[key] = null);
     var R = Sv.R, X = Sv.X, P = Sv.point, pair = Sv.V.pair;
     var roots = Sv.lists.map(function (l, i) { return l.map(function (q, n) { var s = Sv.roots[i][n]; return solveFourth(q, s ? s.x : q.x); }); });
@@ -3263,6 +3269,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in etaCache) return etaCache[key];
+    chainWhole('fourth', key);  // step 69: build on the whole entry, never on the view's projection of it
     var Fo = wiggleFourth(c, f); if (!Fo) return (etaCache[key] = null);
     var R = Fo.R, X = Fo.X, P = Fo.point, pair = Fo.V.pair, beta = Fo.S.J.beta;
     var zeta = zetaOf(P, Fo.S.J.L, Fo.S.J.W[0]), ws = Fo.lists.map(function (l) { return etaWhole(l, beta, zeta); });
@@ -3413,6 +3420,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in epsCache) return epsCache[key];
+    chainWhole('eta', key);  // step 69: build on the whole entry, never on the view's projection of it
     var Et = wiggleEta(c, f); if (!Et) return (epsCache[key] = null);
     var R = Et.R, X = Et.X, P = Et.point, pair = Et.V.pair, J = Et.S.J, F = Et.F;
     var sideAt = epsSideOf(P, J.L, R.X.loop, J.W[0], J.W[1], J.alpha);
@@ -3475,6 +3483,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in rulerCache) return rulerCache[key];
+    chainWhole('eps', key);  // step 69: build on the whole entry, never on the view's projection of it
     var Q = wiggleEps(c, f); if (!Q) return (rulerCache[key] = null);
     var F = Q.F, R = Q.R, X = Q.X, P = Q.point, pair = Q.V.pair, ms = {}, rays = {}, gaps = {};
     RULER_SS.forEach(function (S) {
@@ -3564,6 +3573,7 @@
     c = copyState(c); f = forkState(f); if (!c || !f) return null;
     var key = copyKey(c) + '|' + copyKey(f);
     if (key in limitCache) return limitCache[key];
+    chainWhole('ruler', key);  // step 69: build on the whole entry, never on the view's projection of it
     var Ru = wiggleRuler(c, f); if (!Ru) return (limitCache[key] = null);
     var R = Ru.R, X = Ru.X, P = Ru.point, F = Ru.F, t0 = Date.now();
     var rays64 = R.X.Ts.map(function (T) { return traceFineRay(T.k, T.n, P, F.rIn, 64); }), g64 = rulerGaps(rays64, P, X, R, Ru.V.pair), ms = Date.now() - t0;
@@ -3629,7 +3639,7 @@
     if (key in bothCache) return bothCache[key];
     // Step 68: a rung-38 reply holds the view's projection of the limit entry (viewKeep), not the entry: work the whole one
     // out here (only with no worker left; the worker's own cache is always whole) rather than read past what it kept.
-    if (limitCache[key] && limitCache[key].view) delete limitCache[key];
+    chainWhole('limit', key);
     var Li = wiggleLimit(c, f); if (!Li) return (bothCache[key] = null);
     var Ep = Li.Ep, R = Li.R, X = Li.X, P = Li.point, pair = Li.V.pair, pred = {}, gaps = {}, ms = {};
     LIMIT_SS.forEach(function (S) { pred[S] = predictedAt(Ep, S); gaps[S] = rulerGaps(pred[S].rays, P, X, R, pair); ms[S] = pred[S].ms; });
@@ -3696,6 +3706,11 @@
   function chainLost(k) { return function () { throw new Error('mandel.js: ' + k + '() did not cross the worker seam; work this copy × fork out on this thread to call it'); }; }
   var CHAIN_MEND = { at: lineAt, dAt: reachDAt, duAt: thirdDuAt };
   function chainKey(c, f) { c = copyState(c); f = forkState(f); return c && f ? copyKey(c) + '|' + copyKey(f) : null; }
+  // Step 69: a rung whose view reads a projection of its own entry (VIEW_KEEP) holds that projection, marked view: true, in
+  // its cache. A builder one rung up (wiggleLeave on rung 28's, … wiggleLimit on rung 37's, wiggleBoth on rung 38's) works
+  // on this thread only with no worker left; it drops the projection first and works the whole entry out, never reading
+  // past what the view kept. chainCaches is declared above this line, so the guard reaches every rung by name.
+  function chainWhole(n, key) { var C = chainCaches[n]; if (C && C[key] && C[key].view) delete C[key]; }
   function chainReady(md, c, f) { var k = chainKey(c, f), n = CHAIN_RUNGS[md]; return !!k && !!n && k in chainCaches[n]; }
   function leaveReady(c, f) { return chainReady(29, c, f); }
   // Work rung md out for one copy × fork (in the worker, or here when there is none). The rung's own result.
@@ -3801,6 +3816,7 @@
   // too: 23 MB of a 38 MB heap nothing read. A higher rung asks for its own entry and gets the rest then. No md: every entry.
   // Step 68: a rung whose view reads a projection of its own entry (VIEW_KEEP: rung 38) gets that projection alone, copied by
   // value: rung 38's chain on 1/9 · 8/63's 1/4 fork is 1.54 million objects, its panel, guess, picks and table read 123,033.
+  // Step 69: rungs 28–37 too (VIEW_KEEP fine … ruler); rungs 20–27 and no md still get the chain up to the rung.
   function chainSlim(c, f, md) {
     var key = chainKey(c, f); if (!key) return null;
     var caches = {}, top = md !== undefined && CHAIN_RUNGS[md] ? CHAIN.indexOf(CHAIN_RUNGS[md]) : CHAIN.length - 1, own = CHAIN_RUNGS[md];
@@ -3928,7 +3944,22 @@
   // circle pick), the panel, guess handler, picture and table read 123,033 of them: the paths below (the 64-a-level rays,
   // rung 36's rays, rung 20's rays and turn, the copy's rays, the circles and the re-reads). Its leaves are rays, so no
   // leaf cap. The projection is marked view: true; wiggleBoth never builds on it.
+  // Step 69: rungs 28–37 the same way. Measured with ladder-longtasks record (a recording Proxy over each landed entry, mandel.js
+  // patched in flight, nothing shipped for it): open, guess, the 12-row table and every copy, fork, side, depth, zoom and circle
+  // pick, a guess on each. Each rung's view read its own entry alone (no other entry, none written), and of it the paths below:
+  // 2.1–9.7% of the objects on 1/9 · 8/63's 1/4 fork (rung 37: 71,223 of 1,430,697). A bare alias the ladder hands on but never
+  // reads into (L.wruler.Et, .F, .T) is not kept.
   var VIEW_KEEP = {
+    fine: 'R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo c.k c.n choices.right circles coarse.first.reach coarse.first.toEdge coarse.hops.reach coarse.hops.toEdge coarse.ray.reach coarse.ray.toEdge coarse.second.reach coarse.second.toEdge coarse.solved.reach coarse.solved.toEdge coarse.third.reach coarse.third.toEdge coarse.whole.toEdge f.n fine.first.reach fine.first.toEdge fine.hops.reach fine.hops.toEdge fine.ray.reach fine.ray.toEdge fine.second.reach fine.second.toEdge fine.solved.reach fine.solved.toEdge fine.third.reach fine.third.toEdge fine.whole.toEdge move.first move.hops move.ray move.second move.solved move.third move.whole noise point rate.climb.coarse rate.climb.fine rate.ratio.coarse rate.ratio.fine rate.slope.coarse rate.slope.fine rays worst.coarse.solved worst.coarse.whole worst.fine.solved worst.fine.whole',
+    leave: 'F.rays R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo T.rays.solved choices.right circles f.n measured.reach measured.toEdge naive.reach naive.toEdge off point predicted.reach predicted.toEdge worst.meas worst.pred',
+    sign: 'R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo choices.right circles f.n measured.reach measured.toEdge moved of off point predicted.reach predicted.toEdge rays signs was.reach was.toEdge wasOff worst',
+    curve: 'G.circles.*.moves G.moved G.rays R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo choices.right circles f.n measured.reach measured.toEdge of off point predicted.reach predicted.toEdge signs was.reach was.toEdge wasOff whole.reach whole.toEdge worst',
+    finer: 'Cv.circles.*.solved R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo choices.move choices.right chord.walk chord.whole circles edge.meas edge.moved edge.pred edge.walk edge.was.meas edge.was.pred f.n levels measured.reach measured.toEdge moved of off point predicted.reach predicted.toEdge rays ruler signs walk.reach walk.toEdge',
+    solved: 'Fr.rays R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo choices.right circles closer edge.meas edge.moved edge.pred f.n left measured.reach measured.toEdge moved.reach moved.toEdge of ofSign off point predicted.reach predicted.toEdge rays signs',
+    fourth: 'R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo Sv.rays choices.right circles closer edge.meas edge.pred edge.third epsRatio etaRatio f.n left measured.reach measured.toEdge of ofSign off point predicted.reach predicted.toEdge rays shrinks signs terms third.reach third.toEdge',
+    eta: 'Fo.rays R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo choices.right circles closer edge.fourth edge.meas edge.pred epsRatio f.n fourth.reach fourth.toEdge left measured.reach measured.toEdge of ofSign off point predicted.reach predicted.toEdge rays seriesMiss shrinks signs terms',
+    eps: 'Et.rays R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo choices.right circles edge.eta edge.meas edge.pred f.n left measured.reach measured.toEdge of ofSign off point predicted.reach predicted.toEdge rays seriesMiss signs terms was worst',
+    ruler: 'Ep.rays R.mrays R.point R.size R.turn S.X.C.hi S.X.C.lo at.8 at.32 choices.right circles measured move ms.16 ms.32 point predicted.reach predicted.toEdge rays32 worst',
     limit: 'c f choices changed steady reads order move bound ms pts64 point circles rays64 Ep.rays R.mrays R.point R.size R.turn R.decades S.X.C'
   };
   function viewKeep(name, Q) {
@@ -4281,7 +4312,7 @@
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothLand: bothLand, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, chainKeep: chainKeep, chainShow: chainShow, chainHeld: chainHeld, chainReads: chainReads, chainFlush: chainFlush, ROW_KEEP: ROW_KEEP, rowKeep: rowKeep, VIEW_KEEP: VIEW_KEEP, viewKeep: viewKeep, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothLand: bothLand, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, chainKeep: chainKeep, chainShow: chainShow, chainHeld: chainHeld, chainReads: chainReads, chainFlush: chainFlush, ROW_KEEP: ROW_KEEP, rowKeep: rowKeep, VIEW_KEEP: VIEW_KEEP, viewKeep: viewKeep, chainWhole: chainWhole, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
     COPY_HOME: COPY_HOME, TUNE_HOME: TUNE_HOME, TIP_HOME: TIP_HOME, NEAR_HOME: NEAR_HOME, copyHome: copyHome, tuneHome: tuneHome, tipHome: tipHome, forkHome: forkHome, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, REACH_HOME: REACH_HOME, reachHome: reachHome, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,
@@ -6141,7 +6172,8 @@
         ladderChanged();
       },
       leaveGuess: function (g) {
-        if (md !== 29 || leaveGuess !== null || !fineReady(copyNow(), forkNow()) || ['further', 'close', 'nearer'].indexOf(g) < 0) return;
+        // step 69: rung 29 reads its own entry (leaveReady), not rung 28's: a rung-29 reply is now the leave projection alone
+        if (md !== 29 || leaveGuess !== null || !leaveReady(copyNow(), forkNow()) || ['further', 'close', 'nearer'].indexOf(g) < 0) return;
         leaveGuess = g;
         ladderChanged();
       },

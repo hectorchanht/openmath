@@ -4,8 +4,9 @@
 // (wiggleFine … wiggleLimit): up to ~12 s. The page asks (mandel.js bothAsk / chainAsk) and this posts back, in the order
 // asked, numbers and rays only:
 //   { c, f }      → { c, f, B: bothSlim(wiggleBoth) }
-//   { md, c, f }  → { md, c, f, S: chainSlim } after chainWork(md) (md 20–38: the chain entries up to rung md for that copy × fork,
-//                   packed into two transferred buffers; mandel.js chainPut unpacks it)
+//   { md, c, f }  → { md, c, f, S: chainSlim } after chainWork(md) (md 20–27: the chain entries up to rung md for that copy × fork;
+//                   steps 68–69, md 28–38: the view's projection of rung md's own entry alone, VIEW_KEEP; packed into two
+//                   transferred buffers; mandel.js chainPut unpacks it)
 //   { near, c, t } → { near, c, t, N: nearSlim } after nearWork(near) (step 46, rungs 13–19: the entries that rung's panel
 //                   reads for that copy × angle or fork, packed the same way; mandel.js nearPut unpacks it)
 //   { wake, m }    → { wake, m, W: wakeSlim } after wakeWork(wake) (step 47, rungs 10 and 12: bulbWake / pairing for that

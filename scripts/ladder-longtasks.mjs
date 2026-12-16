@@ -46,10 +46,27 @@ const capArg = argv.find((a) => /^--capture=/.test(a)), CAP = capArg ? capArg.sl
 const THREAD = argv.includes('--thread');
 const HEAP = argv.includes('--heap') || argv.some((a) => /^--snapshot=/.test(a)), snapArg = argv.find((a) => /^--snapshot=/.test(a)), SNAP = snapArg ? snapArg.slice(11) : '';
 const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|capture-ms|snapshot)=/.test(a) && a !== '--heap' && a !== '--thread');
+// Step 69: record mode (record 28,…,37) names what each rung's view reads of the chain the worker sends. Nothing is shipped
+// for it: the tab's mandel.js is patched in flight (CDP Fetch) so chainPut hands each reply to window.__rec first, which files
+// every entry behind a recording Proxy (one root per entry name: fine … limit). Then the rung is opened, guessed, its 12-row
+// table filled and every pick clicked (copy, fork, side, depth, zoom, circle, every copy again); out.json gets, per entry name,
+// every path read (array indices as *), the paths written (none expected) and how many of the entry's objects were touched.
+const REC_ANCHOR = '    CHAIN.forEach(function (n) { if (n in S.caches && !(key in chainCaches[n])) chainCaches[n][key] = S.caches[n]; });';
+const REC = `(function(){var R=window.__recRead={},W=window.__recWrote={},N=window.__recObjs={},T=window.__recSeen={},px=new WeakMap();
+function seen(n,o){var s=T[n]||(T[n]=new WeakSet());if(!s.has(o)){s.add(o);N[n]=(N[n]||0)+1;}}
+function add(D,n,p){(D[n]||(D[n]={}))[p]=1;}
+function wrap(n,p,o){var m=px.get(o);if(!m){m=new Map();px.set(o,m);}var k=n+'|'+p,q=m.get(k);if(q)return q;var arr=Array.isArray(o);
+q=new Proxy(o,{get:function(t,key,r){var v=Reflect.get(t,key,r);if(typeof key==='symbol')return v;seen(n,t);var pp=p+'.'+(arr&&/^\\d+$/.test(key)?'*':key);add(R,n,pp.slice(1));
+if(v===null||typeof v!=='object')return v;var d=Object.getOwnPropertyDescriptor(t,key);if(d&&!d.configurable&&!d.writable)return v;return wrap(n,pp,v);},
+has:function(t,key){if(typeof key!=='symbol'){seen(n,t);add(R,n,(p+'.'+(arr&&/^\\d+$/.test(key)?'*':key)).slice(1));}return Reflect.has(t,key);},
+set:function(t,key,v,r){add(W,n,(p+'.'+String(key)).slice(1));return Reflect.set(t,key,v,r);},
+ownKeys:function(t){seen(n,t);add(R,n,(p+'.#keys').slice(1));return Reflect.ownKeys(t);}});m.set(k,q);return q;}
+window.__rec=function(C){var o={};Object.keys(C).forEach(function(n){var v=C[n];o[n]=v&&typeof v==='object'?wrap(n,'',v):v;});return o;};})();`;
+const RECORD = mode === 'record';
 if (SNAP) fs.mkdirSync(SNAP, { recursive: true });
 if (CAP) fs.mkdirSync(CAP, { recursive: true });
 if (!(CPU >= 1)) { console.error('--cpu=N: N ≥ 1'); process.exit(2); }
-if (!base || !out || !/^(open|table|pick)$/.test(mode || '') || !mdList) { console.error('usage: ladder-longtasks.mjs <base> <out.json> open|table|pick <md,md,…> [port] [--cpu=4]'); process.exit(2); }
+if (!base || !out || !/^(open|table|pick|record)$/.test(mode || '') || !mdList) { console.error('usage: ladder-longtasks.mjs <base> <out.json> open|table|pick|record <md,md,…> [port] [--cpu=4]'); process.exit(2); }
 const mds = mdList.split(',').filter(Boolean).map(Number), port = +(portArg || 9333);
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'om-cdp-'));
@@ -84,6 +101,15 @@ async function tab() {
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, sessionId);
   if (CPU > 1) await send('Emulation.setCPUThrottlingRate', { rate: CPU }, sessionId);
   await send('Page.addScriptToEvaluateOnNewDocument', { source: OBS }, sessionId);
+  if (RECORD) {
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: REC }, sessionId);
+    handlers.push(async (m) => { if (m.sessionId !== sessionId || m.method !== 'Fetch.requestPaused') return;
+      const b = await send('Fetch.getResponseBody', { requestId: m.params.requestId }, sessionId), src = b.base64Encoded ? Buffer.from(b.body, 'base64').toString('utf8') : b.body;
+      if (!src.includes(REC_ANCHOR)) { errs.push('record: chainPut anchor not found in ' + m.params.request.url); await send('Fetch.continueRequest', { requestId: m.params.requestId }, sessionId); return; }
+      const body = src.replace(REC_ANCHOR, "    if (typeof window !== 'undefined' && window.__rec) S.caches = window.__rec(S.caches);\n" + REC_ANCHOR);
+      await send('Fetch.fulfillRequest', { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'text/javascript' }, { name: 'cache-control', value: 'no-store' }], body: Buffer.from(body).toString('base64') }, sessionId); });
+    await send('Fetch.enable', { patterns: [{ urlPattern: '*mandel.js*', requestStage: 'Response' }] }, sessionId);
+  }
   const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, returnByValue: true }, sessionId)).result.value;
   return { sessionId, targetId, ev, errs };
 }
@@ -316,8 +342,40 @@ async function one(md) {
   console.log(md, JSON.stringify({ answered: res.answered, tAnswerMs: res.tAnswerMs, maxLongTask: res.maxLongTask, tableMs: res.tableMs, posts: res.postsTable, postsAtRest: res.postsAtRest, maxLT: res.maxLongTaskWhileTable, over200: res.longTasksOver200, errors: res.errors }));
   fs.writeFileSync(out, JSON.stringify(results, null, 1));
 }
+async function record(md) {
+  const T = await tab(), url = `${base}/?md=${md}&mc=1.9&mt=1.4`, t0 = Date.now();
+  await send('Page.navigate', { url }, T.sessionId);
+  while (Date.now() - t0 < 300000 && !(await T.ev(answered(md)))) await sleep(50);
+  await sleep(1000);
+  const res = { md, url, patched: await T.ev('typeof window.__rec === "function"'), steps: [] };
+  const mark = async (what) => res.steps.push([what, Object.keys((await T.ev('window.__recObjs')) || {}).length]);
+  await mark('open');
+  await T.ev(guess(md)); const t1 = Date.now();
+  while (Date.now() - t1 < 1500000 && !(await T.ev(tableDone(md)))) await sleep(250);
+  res.tableMs = Date.now() - t1; await sleep(800); await mark('table');
+  for (const sel of PICKS[md] || []) {
+    const n = await T.ev(`document.querySelectorAll(${JSON.stringify(sel)}).length`);
+    for (let i = 0; i < n; i++) {
+      const ok = await T.ev(`(function(){var b=document.querySelectorAll(${JSON.stringify(sel)})[${i}];if(!b||b.disabled||b.offsetParent===null)return false;b.click();return true;})()`);
+      if (!ok) continue;
+      const t2 = Date.now(); await sleep(50); while (Date.now() - t2 < 300000 && !(await T.ev(answered(md)))) await sleep(50); await sleep(600);
+      // a guess on each new copy × fork too, so its reveal, plot and the circle on show are read
+      if (await T.ev(guess(md))) await sleep(600);
+    }
+    await mark(sel);
+  }
+  res.read = await T.ev('(function(){var o={};Object.keys(window.__recRead).forEach(function(n){o[n]=Object.keys(window.__recRead[n]).sort();});return o;})()');
+  res.wrote = await T.ev('(function(){var o={};Object.keys(window.__recWrote).forEach(function(n){o[n]=Object.keys(window.__recWrote[n]).sort();});return o;})()');
+  res.objs = await T.ev('window.__recObjs');
+  res.errors = T.errs;
+  await send('Target.closeTarget', { targetId: T.targetId });
+  results[md] = res;
+  console.log(`record md ${md}: patched ${res.patched}, table ${res.tableMs} ms, objects touched ${JSON.stringify(res.objs)}, paths ${JSON.stringify(Object.fromEntries(Object.entries(res.read).map(([k, v]) => [k, v.length])))}, wrote ${JSON.stringify(res.wrote)}, errors ${res.errors.length}`);
+  fs.writeFileSync(out, JSON.stringify(results, null, 1));
+}
 try {
-  if (mode === 'open') for (const md of mds) await one(md);
+  if (mode === 'record') for (const md of mds) await record(md);
+  else if (mode === 'open') for (const md of mds) await one(md);
   else if (mode === 'pick') for (const md of mds) await picks(md);
   else { const q = mds.slice(); await Promise.all((THREAD ? [0] : [0, 1, 2, 3]).map(async () => { while (q.length) await one(q.shift()); })); }
 } finally { ws.close(); chrome.kill(); await sleep(300); fs.rmSync(udd, { recursive: true, force: true }); }
