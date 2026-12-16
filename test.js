@@ -7474,6 +7474,17 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const B = M.bothSlim(M.wiggleBoth(M.COPY_LIST[0], M.FORK_LIST[0])), n = count(B).size, rays = count(B.rays16).size + count(B.rays64).size;
     ok(B && rays / n > 0.95 && Array.isArray(B.rays64) && Array.isArray(B.rays16), 'rung 39\'s own answer keeps rays16 and rays64 whole (' + rays + ' of its ' + n + ' objects): its picture reads every ray');
   }
+  // the worker copies reach39 before it works rung 39 out (bothReachAsk is asked first): the source's [x, y] pairs keep their double elements (step 70's lesson)
+  {
+    const code = `const fs = require('fs'), vm = require('vm'), ctx = { setTimeout: () => 0 }; vm.createContext(ctx); vm.runInContext(fs.readFileSync(${JSON.stringify(path.join(__dirname, 'mandel.js'))}, 'utf8'), ctx);
+      const P = ctx.OpenMathMandel, c = { k: 3, n: 7 }, f = { k: 1, n: 2 }; P.chainWork(24, c, f); const X = P.wiggleReach(c, f), pairs = [];
+      const walk = (v, d) => { if (!Array.isArray(v) || d > 6) return; if (v.length === 2 && typeof v[0] === 'number') { pairs.push(v); return; } v.forEach((x) => walk(x, d + 1)); };
+      walk(X.R.mrays, 0); X.circles.forEach((C) => { walk(C.mcuts, 0); walk(C.mcuts2, 0); });
+      const dbl = () => pairs.filter((q) => %HasDoubleElements(q)).length, before = dbl(); P.chainSlim(c, f, 24, 39);
+      console.log(JSON.stringify({ n: pairs.length, before, after: dbl() }));`;
+    let r = {}; try { r = JSON.parse(require('child_process').execFileSync(process.execPath, ['--allow-natives-syntax', '-e', code], { encoding: 'utf8' })); } catch (e) { r = { err: e.message.slice(0, 200) }; }
+    ok(r.n > 500 && r.before === r.n && r.after === r.before, 'chainSlim(c, f, 24, 39) leaves rung 24\'s [x, y] pairs with double elements (' + r.before + ' of ' + r.n + ' before, ' + r.after + ' after)' + (r.err ? ': ' + r.err : ''));
+  }
   const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
   ok(msrc.includes(lsrc.match(/const BOTH_ANCHOR = '([^\n]*)';/)[1]) && /window\.__rec\(\{ both: S \}\)\.both/.test(lsrc) && msrc.includes(lsrc.match(/const REC_ANCHOR = '([^\n]*)';/)[1]) && !/__rec/.test(msrc),
     'ladder-longtasks record: bothLand\'s anchor is in mandel.js too, rung 39\'s answer is wrapped as entry "both" in flight; mandel.js ships no __rec');
