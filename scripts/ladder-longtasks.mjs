@@ -52,6 +52,8 @@ const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|
 // table filled and every pick clicked (copy, fork, side, depth, zoom, circle, every copy again); out.json gets, per entry name,
 // every path read (array indices as *), the paths written (none expected) and how many of the entry's objects were touched.
 const REC_ANCHOR = '    CHAIN.forEach(function (n) { if (n in S.caches && (!(key in chainCaches[n]) || chainNarrower(chainCaches[n][key], S.caches[n]))) chainCaches[n][key] = S.caches[n]; });';
+// Step 72: a flat ray (Float64Array) is a leaf: its path is recorded, it is handed back unwrapped (a typed array's own
+// getters refuse a Proxy as this).
 // Step 71: rung 39's own answer too. bothLand hands the worker's bothSlim reply to window.__rec first (one root: both), so
 // record 39 names what rung 39's panel, guess, picture and table read of it beside rung 24's reach entry.
 const BOTH_ANCHOR = '  function bothLand(c, f, S) { bothPut(c, f, S); chainKeep(c, f); }';
@@ -60,7 +62,7 @@ function seen(n,o){var s=T[n]||(T[n]=new WeakSet());if(!s.has(o)){s.add(o);N[n]=
 function add(D,n,p){(D[n]||(D[n]={}))[p]=1;}
 function wrap(n,p,o){var m=px.get(o);if(!m){m=new Map();px.set(o,m);}var k=n+'|'+p,q=m.get(k);if(q)return q;var arr=Array.isArray(o);
 q=new Proxy(o,{get:function(t,key,r){var v=Reflect.get(t,key,r);if(typeof key==='symbol')return v;seen(n,t);var pp=p+'.'+(arr&&/^\\d+$/.test(key)?'*':key);add(R,n,pp.slice(1));
-if(v===null||typeof v!=='object')return v;var d=Object.getOwnPropertyDescriptor(t,key);if(d&&!d.configurable&&!d.writable)return v;return wrap(n,pp,v);},
+if(v===null||typeof v!=='object'||ArrayBuffer.isView(v))return v;var d=Object.getOwnPropertyDescriptor(t,key);if(d&&!d.configurable&&!d.writable)return v;return wrap(n,pp,v);},
 has:function(t,key){if(typeof key!=='symbol'){seen(n,t);add(R,n,(p+'.'+(arr&&/^\\d+$/.test(key)?'*':key)).slice(1));}return Reflect.has(t,key);},
 set:function(t,key,v,r){add(W,n,(p+'.'+String(key)).slice(1));return Reflect.set(t,key,v,r);},
 ownKeys:function(t){seen(n,t);add(R,n,(p+'.#keys').slice(1));return Reflect.ownKeys(t);}});m.set(k,q);return q;}

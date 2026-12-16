@@ -3686,10 +3686,36 @@
   function bothSlim(B) {
     if (!B || B.slim) return B || null;
     return { slim: true, c: B.c, f: B.f, point: B.point, worst: B.worst, at: B.at, was: B.was, wasAt: B.wasAt, rung38: B.rung38, perRuler: B.perRuler, move: B.move, err: B.err,
-      order: B.order, pts: B.pts, left: B.left, ms: B.ms, choices: B.choices, C: { lo: B.S.X.C.lo, hi: B.S.X.C.hi }, rays16: B.pred[16].rays, rays64: B.rays64,
+      order: B.order, pts: B.pts, left: B.left, ms: B.ms, choices: B.choices, C: { lo: B.S.X.C.lo, hi: B.S.X.C.hi }, rays16: rayFlats(B.pred[16].rays), rays64: rayFlats(B.rays64),
       circles: B.circles.map(function (C) { return { i: C.i, s: C.s, r: C.r, solved: C.solved, g: C.g, mg: C.mg, lim: C.lim, mlim: C.mlim, bound: C.bound, mbound: C.mbound,
         p: C.order ? C.order.p : null, mono: C.order ? C.order.mono : null, ds: C.ds, d: C.d, was: C.was, err: C.err, pts: C.pts }; }) };
   }
+  // Step 72: a ray crosses the seam as one Float64Array, x0, y0, x1, y1, … (structure of arrays, as a WebGL vertex buffer), not
+  // a list of [x, y] arrays. Measured (open 38,39 --heap --snapshot, step 71's page): rung 38 open 7.0 MB, its 64-a-level rays
+  // 4.68 (137,950 small arrays, ~42 bytes a point); rung 39 4.9 MB, its rays64 2.84 (each pair's two numbers boxed after the
+  // structured clone, ~60 bytes a point). Two float64s take 16. The worker's own rays stay [x, y] pairs (wiggleBoth and the
+  // chain compute on them); rayFlat makes a flat copy, reading each pair with .at() (step 45 / 70: no keyed load that turns
+  // the pairs' double elements). rayTrace reads either form, so the picture draws the same points from both.
+  function rayFlat(ry) {
+    if (!ry || ArrayBuffer.isView(ry) || typeof ry.at(0) === 'number') return ry;
+    var n = ry.length, a = new Float64Array(2 * n);
+    for (var i = 0; i < n; i++) { var z = ry.at(i); a[2 * i] = z.at(0); a[2 * i + 1] = z.at(1); }
+    return a;
+  }
+  function rayFlats(rays) { return Array.isArray(rays) ? rays.map(rayFlat) : rays; }
+  // Every point the picture draws of ray ry, inward: from the last point farther than far from P (the 4×-canvas cut,
+  // far20) to the ray's end, to(x, y, n) with n counted from 0. A flat ray is told by its first element being a number
+  // (true through ladder-longtasks record's Proxy as well); either form gives the same calls.
+  function rayTrace(ry, P, far, to) {
+    var fl = typeof ry[0] === 'number', n = fl ? ry.length >> 1 : ry.length, s0 = 0, i, x, y;
+    for (i = n - 1; i >= 0; i--) {
+      if (fl) { x = ry[2 * i]; y = ry[2 * i + 1]; } else { x = ry[i][0]; y = ry[i][1]; }
+      if (Math.hypot(x - P[0], y - P[1]) > far) { s0 = i; break; }
+    }
+    for (i = s0; i < n; i++) { if (fl) to(ry[2 * i], ry[2 * i + 1], i - s0); else to(ry[i][0], ry[i][1], i - s0); }
+  }
+  // The buffers a bothSlim result hands over without a copy: its flat rays (fresh copies, never the worker's own).
+  function bothTransfer(S) { var t = []; if (S) [S.rays16, S.rays64].forEach(function (rs) { (rs || []).forEach(function (ry) { if (ArrayBuffer.isView(ry)) t.push(ry.buffer); }); }); return t; }
   function bothPut(c, f, S) { c = copyState(c); f = forkState(f); if (c && f) bothCache[copyKey(c) + '|' + copyKey(f)] = S; }
   // Step 67: a rung-39 reply from the worker. Live (rung 39, a copy picked after its table filled) the page held all 13 bothSlim
   // results (15.7 MB of 54) while the view read one: bothCache sat outside the chain drop. Landing it names its copy × fork
@@ -3735,7 +3761,7 @@
   // and strs/shapes (each string and each object's key list once). Both buffers are transferred (no copy) and
   // unpackGraph rebuilds the graph in plain JS: every object and pair once, shared parts kept shared (a back-reference
   // by creation order), holes kept, key order kept. A closure is written as an empty slot and listed (object id, key).
-  var PK = { num: 0, pair: 1, arr: 2, obj: 3, ref: 4, str: 5, nul: 6, undef: 7, yes: 8, no: 9, fn: 10, hole: 11 };
+  var PK = { num: 0, pair: 1, arr: 2, obj: 3, ref: 4, str: 5, nul: 6, undef: 7, yes: 8, no: 9, fn: 10, hole: 11, f64: 12 };
   function packGraph(root) {
     var ops = [], nums = [], strs = [], strAt = new Map(), shapes = [], shapeAt = new Map(), seen = new Map(), fns = [], next = 0;
     var str = function (x) { var i = strAt.get(x); if (i === undefined) { i = strs.length; strs.push(x); strAt.set(x, i); } return i; };
@@ -3751,6 +3777,9 @@
       if (id !== undefined) { ops.push(PK.ref, id); return; }
       seen.set(v, id = next++);
       var i, n;
+      // Step 72: a flat ray (Float64Array) goes in as its length and its numbers; unpack gives it back as its own Float64Array.
+      if (v instanceof Float64Array) { ops.push(PK.f64, v.length); for (i = 0; i < v.length; i++) nums.push(v.at(i)); return; }
+      if (ArrayBuffer.isView(v)) throw new Error('packGraph: cannot carry a ' + Object.prototype.toString.call(v));
       if (Array.isArray(v)) {
         if (Object.keys(v).length > v.length) throw new Error('packGraph: an array with named keys');
         // Elements are read with .at(), never v[i] (step 45): a keyed load here sees every array the chain holds, and V8
@@ -3807,6 +3836,7 @@
         case 7: v = undefined; break;
         case 8: v = true; break;
         case 9: v = false; break;
+        case 12: n = ops[oi++]; v = nums.slice(ni, ni + n); ni += n; objs.push(v); break;
         default: throw new Error('unpackGraph: bad op ' + op + ' at ' + (oi - 1));
       }
       if (top) { top.o[top.a ? top.i : top.keys[top.i]] = v; top.i++; } else { U.root = v; U.started = true; }
@@ -4010,11 +4040,18 @@
     // the bare alias S, never into it). Rung 24's own line keeps S.rays.cross and .first too: 2.12 MB of rung 39's 7.0 MB open.
     reach39: 'R.mrays R.point R.size R.turn circles.*.mcuts circles.*.mcuts2 circles.*.r'
   };
+  // Step 72: the ray lists a view's projection carries flat (rayFlat): rung 38's 64-a-level rays and rung 36's rays under it.
+  var VIEW_FLAT = { limit: 'rays64 Ep.rays' };
   function viewKeep(name, Q) {
     if (!Q || typeof Q !== 'object') return Q;
     var P = VIEW_KEEP[name]; if (!P) throw new Error('viewKeep: no view ' + name);
     var d = {};
     P.split(' ').forEach(function (p) { rowPath(Q, d, p.split('.'), 0, name, Infinity); });
+    if (VIEW_FLAT[name]) VIEW_FLAT[name].split(' ').forEach(function (p) {
+      var segs = p.split('.'), o = d, k = segs.pop();
+      segs.forEach(function (s) { o = o && typeof o === 'object' ? o[s] : null; });
+      if (o && Array.isArray(o[k])) o[k] = rayFlats(o[k]);
+    });
     d.view = name === 'reach39' ? 39 : true;
     return d;
   }
@@ -4365,7 +4402,7 @@
     FORK_LIST: FORK_LIST, FORK_START: FORK_START, FORK_DEPTH: FORK_DEPTH, forkState: forkState, parseFork: parseFork, bigFork: bigFork, forkTuning: forkTuning, forkChoices: forkChoices, forkView: forkView,
     ARM_R: ARM_R, ARM_DEPTH: ARM_DEPTH, ARM_SAMPLES: ARM_SAMPLES, ARM_ITER: ARM_ITER, rayCut: rayCut, armsAt: armsAt, forkArms: forkArms, bigArms: bigArms, armChoices: armChoices, ringView: ringView, armsView: armsView, bigArmsView: bigArmsView,
     JRAY_LEVELS: JRAY_LEVELS, juliaArms: juliaArms, juliaArmsView: juliaArmsView, juliaArmsOpen: juliaArmsOpen,
-    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothPut: bothPut, bothLand: bothLand, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, bothReachReady: bothReachReady, bothReachAsk: bothReachAsk, chainNarrower: chainNarrower, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, chainKeep: chainKeep, chainShow: chainShow, chainHeld: chainHeld, chainReads: chainReads, chainFlush: chainFlush, ROW_KEEP: ROW_KEEP, rowKeep: rowKeep, VIEW_KEEP: VIEW_KEEP, viewKeep: viewKeep, chainWhole: chainWhole, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
+    RATE_DECADES: RATE_DECADES, RATE_TOP: RATE_TOP, RATE_DEPTH: RATE_DEPTH, rhoDrift: rhoDrift, wiggleLog: wiggleLog, START_STAGES: START_STAGES, SECOND_STAGES: SECOND_STAGES, REACH_LIST: REACH_LIST, REACH_TOL: REACH_TOL, REACH_START: REACH_START, FINE_ORDERS: FINE_ORDERS, FINE_LEVELS: FINE_LEVELS, traceFineRay: traceFineRay, dropAlong: dropAlong, dropAt: dropAt, wiggleLeave: wiggleLeave, leaveChoices: leaveChoices, SIGN_PAST: SIGN_PAST, signAlong: signAlong, signShift: signShift, signReady: signReady, wiggleSign: wiggleSign, signChoices: signChoices, curveReady: curveReady, parab: parab, FINER_S: FINER_S, FINER_PAST: FINER_PAST, FINER_TOL: FINER_TOL, finerReady: finerReady, finerLevels: finerLevels, threeAt: threeAt, walkShift: walkShift, wiggleFiner: wiggleFiner, finerChoices: finerChoices, RULER_SS: RULER_SS, RULER_TOL: RULER_TOL, rulerReady: rulerReady, rulerGaps: rulerGaps, wiggleRuler: wiggleRuler, rulerChoices: rulerChoices, LIMIT_SS: LIMIT_SS, LIMIT_RUNGS: LIMIT_RUNGS, limitReady: limitReady, limitOrder: limitOrder, limitReread: limitReread, wiggleLimit: wiggleLimit, limitChoices: limitChoices, BOTH_TOL: BOTH_TOL, bothReady: bothReady, predictedAt: predictedAt, wiggleBoth: wiggleBoth, bothChoices: bothChoices, bothSlim: bothSlim, bothTransfer: bothTransfer, rayFlat: rayFlat, rayFlats: rayFlats, rayTrace: rayTrace, bothPut: bothPut, bothLand: bothLand, bothAsk: bothAsk, CHAIN: CHAIN, CHAIN_RUNGS: CHAIN_RUNGS, chainReady: chainReady, bothReachReady: bothReachReady, bothReachAsk: bothReachAsk, chainNarrower: chainNarrower, leaveReady: leaveReady, chainWork: chainWork, chainSlim: chainSlim, chainTransfer: chainTransfer, packGraph: packGraph, unpackGraph: unpackGraph, unpackStart: unpackStart, unpackStep: unpackStep, unpackEnd: unpackEnd, LADDER_SLICE_MS: LADDER_SLICE_MS, chainPut: chainPut, chainAsk: chainAsk, chainKeep: chainKeep, chainShow: chainShow, chainHeld: chainHeld, chainReads: chainReads, chainFlush: chainFlush, ROW_KEEP: ROW_KEEP, rowKeep: rowKeep, VIEW_KEEP: VIEW_KEEP, viewKeep: viewKeep, chainWhole: chainWhole, NEAR_RUNGS: NEAR_RUNGS, WAKE_RUNGS: WAKE_RUNGS, wakeReady: wakeReady, wakeWork: wakeWork, wakeSlim: wakeSlim, wakePut: wakePut, wakeAsk: wakeAsk, wakeHead: wakeHead, jbHead: jbHead, rayHead: rayHead, landHead: landHead, PAIR_HOME: PAIR_HOME, pairHead: pairHead, landViewOf: landViewOf, nearKey: nearKey, nearReady: nearReady, nearWork: nearWork, nearSlim: nearSlim, nearPut: nearPut, nearAsk: nearAsk,
     COPY_HOME: COPY_HOME, TUNE_HOME: TUNE_HOME, TIP_HOME: TIP_HOME, NEAR_HOME: NEAR_HOME, copyHome: copyHome, tuneHome: tuneHome, tipHome: tipHome, forkHome: forkHome, EPS_TOL: EPS_TOL, epsReady: epsReady, csqrtNear: csqrtNear, loopDelta: loopDelta, epsSideOf: epsSideOf, epsSeries: epsSeries, solveEps: solveEps, epsTerms: epsTerms, wiggleEps: wiggleEps, epsChoices: epsChoices, ETA_TOL: ETA_TOL, etaReady: etaReady, zetaOf: zetaOf, etaWhole: etaWhole, etaResidual: etaResidual, solveEta: solveEta, etaTerms: etaTerms, wiggleEta: wiggleEta, etaChoices: etaChoices, FOURTH_TOL: FOURTH_TOL, fourthReady: fourthReady, fourthResidual: fourthResidual, solveFourth: solveFourth, fourthTerms: fourthTerms, wiggleFourth: wiggleFourth, fourthChoices: fourthChoices, SOLVED_TOL: SOLVED_TOL, solvedReady: solvedReady, solvedResidual: solvedResidual, solveIn: solveIn, wiggleSolved: wiggleSolved, solvedChoices: solvedChoices, curveShift: curveShift, wiggleCurve: wiggleCurve, curveChoices: curveChoices, reachNum: reachNum, fineReady: fineReady, wiggleFine: wiggleFine, fineChoices: fineChoices, WHOLE_ORDERS: WHOLE_ORDERS, loopAt: loopAt, hopsWhole: hopsWhole, betaAt: betaAt, rayWhole: rayWhole, wholePoint: wholePoint, wiggleWhole: wiggleWhole, wholeChoices: wholeChoices, PAST_ORDERS: PAST_ORDERS, doubleMod: doubleMod, rayPartners: rayPartners, rayGap: rayGap, wigglePast: wigglePast, pastChoices: pastChoices, THIRD_STAGES: THIRD_STAGES, thirdExponent: thirdExponent, wiggleThird: wiggleThird, thirdChoices: thirdChoices, cutSpacing: cutSpacing, reachOf: reachOf, wiggleReach: wiggleReach, reachChoices: reachChoices, reachView: reachView, REACH_HOME: REACH_HOME, reachHome: reachHome, reachCircle: reachCircle, jetHops: jetHops, rayBendAt: rayBendAt, wiggleSecond: wiggleSecond, secondChoices: secondChoices, hopBend: hopBend, rayDriftAt: rayDriftAt, wiggleStart: wiggleStart, startChoices: startChoices, logChoices: logChoices, lineFit: lineFit, wiggleRate: wiggleRate, rateChoices: rateChoices, rateView: rateView, rateDecade: rateDecade, ratePlot: ratePlot,
     WIGGLE_ZOOMS: WIGGLE_ZOOMS, cutGap: cutGap, wiggle: wiggle, wiggleChoices: wiggleChoices, wiggleView: wiggleView, wiggleStep: wiggleStep, wiggleLam: wiggleLam,
     TURN_DEPTHS: TURN_DEPTHS, tanLei: tanLei, turnFwd: turnFwd, turnBack: turnBack, wrapAngle: wrapAngle, turnStretch: turnStretch, turnDeg: turnDeg, turnChoices: turnChoices, turnView: turnView, turnDepth: turnDepth, turnOpen: turnOpen,
@@ -5450,11 +5487,10 @@
         var RT = md === 39 ? L.wboth : md === 38 ? L.wlimit : md === 37 ? L.wruler : md === 36 ? L.weps : md === 35 ? L.weta : md === 34 ? L.wfourth : md === 33 ? L.wsolved : md === 32 ? L.wfiner : md === 31 ? L.wcurve : md === 30 ? L.wsign : md === 29 ? L.wleave : md === 28 ? L.wfine : md === 27 ? L.wwhole : md === 26 ? L.wpast : md === 25 ? L.wthird : md === 24 ? L.wreach : md === 23 ? L.wsecond : md === 22 ? L.wstart : md === 21 ? L.wlog : L.rate, R20 = RT.R;  // rungs 21..23 draw rung 20's circles, its ticks shown at once; rungs 24, 25 rung 24's circles
         if (R20 && RT.d >= 0) {
           var D20 = md >= 24 ? RT.circle : R20.decades[RT.d], P20 = R20.point, c20 = px(P20[0], P20[1]), R20o = D20.r / u, R20i = R20o / R20.size, far20 = 4 * Math.max(over.width, over.height) * u;
+          var draw20 = function (x, y, n) { var q = px(x, y); if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); };
           R20.mrays.forEach(function (ry) {
-            var s0 = 0;
-            for (var n0 = ry.length - 1; n0 >= 0; n0--) if (Math.hypot(ry[n0][0] - P20[0], ry[n0][1] - P20[1]) > far20) { s0 = n0; break; }
             octx.beginPath();
-            ry.slice(s0).forEach(function (z, n) { var q = px(z[0], z[1]); if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+            rayTrace(ry, P20, far20, draw20);
             octx.lineTo(c20[0], c20[1]);
             octx.strokeStyle = 'rgba(11,11,16,.8)'; octx.lineWidth = 4.5 * dpr; octx.stroke();
             octx.strokeStyle = '#f5a623'; octx.lineWidth = 1.5 * dpr; octx.stroke();
@@ -5465,10 +5501,8 @@
           // rays moved by the signed dropped terms δ̃ (dashed white); rung 31 the same; rung 32 the same on the finer rays; rung 33 the rays solved with δ inside; rung 34 rung 33's rays (dotted grey) and δ to fourth order (dashed white); rung 35 rung 34's rays (dotted grey) and the η side whole (dashed white); rung 36 rung 35's rays (dotted grey) and both sides whole (dashed white); rung 37 rung 36's rays (dotted grey) and the Mandelbrot rays traced 32 points a level (dashed white); rung 38 rung 36's rays (dotted grey) and the Mandelbrot rays traced 64 points a level (dashed white).
           var pred20 = RT.guess === null ? [] : md === 22 ? [[RT.G.rays.bend, [6, 4], '#f2f0ea']] : md === 39 ? [[RT.Q.rays16, [2, 4], '#9a97a3'], [RT.Q.rays64, [6, 4], '#f2f0ea']] : md === 38 ? [[RT.Q.Ep.rays, [2, 4], '#9a97a3'], [RT.Q.rays64, [6, 4], '#f2f0ea']] : md === 37 ? [[RT.Q.Ep.rays, [2, 4], '#9a97a3'], [RT.Q.rays32, [6, 4], '#f2f0ea']] : md === 36 ? [[RT.Et.rays, [2, 4], '#9a97a3'], [RT.Q.rays, [6, 4], '#f2f0ea']] : md === 35 ? [[RT.Fo.rays, [2, 4], '#9a97a3'], [RT.Q.rays, [6, 4], '#f2f0ea']] : md === 34 ? [[RT.Sv.rays, [2, 4], '#9a97a3'], [RT.Q.rays, [6, 4], '#f2f0ea']] : md === 33 ? [[RT.Fr.rays, [2, 4], '#9a97a3'], [RT.Q.rays, [6, 4], '#f2f0ea']] : md === 32 ? [[RT.Q.rays, [2, 4], '#9a97a3'], [RT.Q.moved, [6, 4], '#f2f0ea']] : md === 30 || md === 31 ? [[RT.G.rays, [2, 4], '#9a97a3'], [RT.G.moved, [6, 4], '#f2f0ea']] : md === 29 ? [[RT.T.rays.solved, [2, 4], '#9a97a3'], [RT.F.rays, [6, 4], '#f2f0ea']] : md === 28 ? [[RT.F.rays, [6, 4], '#f2f0ea']] : md === 27 ? [[RT.T.rays.solved, [2, 4], '#9a97a3'], [RT.W.rays.whole, [6, 4], '#f2f0ea']] : md === 26 ? [[RT.T.rays.cross3, [2, 4], '#9a97a3'], [RT.T.rays.solved, [6, 4], '#f2f0ea']] : md === 25 ? [[RT.S.rays.cross, [2, 4], '#9a97a3'], [RT.T.rays.cross3, [6, 4], '#f2f0ea']] : md >= 23 ? [[RT.S.rays.first, [2, 4], '#9a97a3'], [RT.S.rays.cross, [6, 4], '#f2f0ea']] : [];
           pred20.forEach(function (pr) { pr[0].forEach(function (ry) {
-            var s0 = 0;
-            for (var n0 = ry.length - 1; n0 >= 0; n0--) if (Math.hypot(ry[n0][0] - P20[0], ry[n0][1] - P20[1]) > far20) { s0 = n0; break; }
             octx.beginPath();
-            ry.slice(s0).forEach(function (z, n) { var q = px(z[0], z[1]); if (n) octx.lineTo(q[0], q[1]); else octx.moveTo(q[0], q[1]); });
+            rayTrace(ry, P20, far20, draw20);
             octx.setLineDash([pr[1][0] * dpr, pr[1][1] * dpr]); octx.strokeStyle = pr[2]; octx.lineWidth = 1.5 * dpr; octx.stroke(); octx.setLineDash([]);
           }); });
           [[R20o, '#f5a623'], [R20i, '#f2f0ea']].forEach(function (cr) {
