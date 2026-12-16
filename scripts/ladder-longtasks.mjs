@@ -10,7 +10,8 @@
 //     every copy again; the window runs until the worker answers (skeleton hidden) + 0.6 s, 1.2 s at least
 //   node scripts/ladder-longtasks.mjs <base url> <out.json> table 28,29,…  [port]
 //     guess, wait for the 12-row table, panel text with the table, the longest task while it filled (4 tabs at once)
-//     step 64: --heap adds the live heap open / table full / view moved on (another copy picked); --snapshot=<dir> its retainers
+//     step 64: --heap adds the live heap open / table full / view moved on (another copy picked); --snapshot=<dir> its retainers;
+//     --thread runs one tab at a time and reads the fill on the thread clock (a light trace, the 120 ms control read from it)
 // Each rung opens on 1/9 · 8/63's 1/4 fork (mc=1.9&mt=1.4), the slowest copy × fork. Needs Google Chrome; node ≥ 22.
 // Step 50: --cpu=N (anywhere in the arguments) runs each tab at a slow phone's CPU, Emulation.setCPUThrottlingRate rate N
 // (4 = ~4× slower main thread), set before navigation; the control task stays 120 ms of wall time (a busy loop on
@@ -42,8 +43,9 @@ const capArg = argv.find((a) => /^--capture=/.test(a)), CAP = capArg ? capArg.sl
 // GC first (HeapProfiler.collectGarbage), then Runtime.getHeapUsage (usedMB: the JS heap V8 marks; backingMB: typed arrays'
 // off-heap stores; embedderMB: Blink's). --snapshot=<dir> (implies --heap) also writes each rung's heap snapshot after its
 // clicks as <dir>/md<N>.heapsnapshot and names its top retainers (scripts/heap-summary.mjs: dominators, retained size).
+const THREAD = argv.includes('--thread');
 const HEAP = argv.includes('--heap') || argv.some((a) => /^--snapshot=/.test(a)), snapArg = argv.find((a) => /^--snapshot=/.test(a)), SNAP = snapArg ? snapArg.slice(11) : '';
-const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|capture-ms|snapshot)=/.test(a) && a !== '--heap');
+const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|capture-ms|snapshot)=/.test(a) && a !== '--heap' && a !== '--thread');
 if (SNAP) fs.mkdirSync(SNAP, { recursive: true });
 if (CAP) fs.mkdirSync(CAP, { recursive: true });
 if (!(CPU >= 1)) { console.error('--cpu=N: N ≥ 1'); process.exit(2); }
@@ -66,7 +68,10 @@ const OBS = `window.__lt=[];try{new PerformanceObserver(function(l){l.getEntries
   // over 0 held a task, its rendering included, past 50 ms. And a diagnostic only: a 5 ms timer's gaps over 50 ms (in
   // headless Chrome, with no vsync, two short tasks back to back read 51–67 ms there while no frame blocks).
   + `window.__loaf=[];try{new PerformanceObserver(function(l){l.getEntries().forEach(function(e){window.__loaf.push([Math.round(e.startTime),Math.round(e.duration),Math.round(e.blockingDuration),Math.round(e.renderStart?e.renderStart-e.startTime:-1),(e.scripts||[]).map(function(s){return [Math.round(s.duration),s.invoker,s.sourceFunctionName,s.sourceCharPosition]})]);});}).observe({type:'long-animation-frame',buffered:true});}catch(e){}`
-  + `window.__gap=[];(function(){var last=performance.now();setInterval(function(){var n=performance.now();if(n-last>50)window.__gap.push([Math.round(last),Math.round(n-last)]);last=n;},5);})();`;
+  + `window.__gap=[];(function(){var last=performance.now();setInterval(function(){var n=performance.now();if(n-last>50)window.__gap.push([Math.round(last),Math.round(n-last)]);last=n;},5);})();`
+  // Step 64: the page's posts to its workers, counted (window.__posts): an ask loop (step 63's first version asked 10,465
+  // times in 40 s) shows as a count that keeps climbing; pick mode reports each click's posts and the rung's after a 3 s rest.
+  + `window.__posts=0;try{var __pm=Worker.prototype.postMessage;Worker.prototype.postMessage=function(){window.__posts++;return __pm.apply(this,arguments);};}catch(e){}`;
 async function tab() {
   const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
   const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
@@ -162,7 +167,7 @@ async function picks(md) {
       const t1 = Date.now(); let ansMs = 0;
       if (md >= 13) { await sleep(50); while (Date.now() - t1 < 300000 && !(await T.ev(answered(md)))) await sleep(50); ansMs = Date.now() - t1; await sleep(600); }
       await sleep(Math.max(0, 1200 - (Date.now() - t1)));
-      const c = { sel: q, i, k, url: await T.ev('location.search'), answerMs: ansMs, tc, tEnd: await T.ev('performance.now()'), text: await T.ev(text(md)) };
+      const c = { sel: q, i, k, url: await T.ev('location.search'), answerMs: ansMs, tc, tEnd: await T.ev('performance.now()'), text: await T.ev(text(md)), posts: await T.ev('window.__posts') };
       res.clicks.push(c);
       // The flight recorder: this window's longest task from both detectors now (entries come in by its end), and its thread
       // time from the buffer itself (cut here, so it holds this click's window); kept if either is over the bar.
@@ -216,6 +221,9 @@ async function picks(md) {
   res.maxMajorGcMs = Math.max(0, ...res.clicks.map((c) => (c.majorGc ? c.majorGc.threadMs : 0)));
   res.over40 = res.clicks.filter((c) => c.pageMs > 40).map((c) => [c.k, c.sel + ' ' + c.i, c.wallMs, c.pageMs]); res.kept = res.clicks.filter((c) => c.capture).length;
   res.errors = T.errs;
+  // Step 64: the worker posts settle: none in a 3 s rest after the last click (an ask loop keeps posting).
+  { const p0 = await T.ev('window.__posts'); await sleep(3000); res.posts = await T.ev('window.__posts'); res.postsAtRest = res.posts - p0;
+    res.maxPostsPerClick = Math.max(0, ...res.clicks.filter((c) => !c.skipped).map((c, j, a) => c.posts - (j ? a[j - 1].posts : 0))); }
   if (HEAP) {
     res.heapAfter = await heapNow(T);
     if (SNAP) { const file = path.join(SNAP, `md${md}.heapsnapshot`); await snapshot(T, file); res.snapshot = file; res.retainers = heapSummary(readSnapshot(fs.readFileSync(file))); }
@@ -223,7 +231,7 @@ async function picks(md) {
   }
   await send('Target.closeTarget', { targetId: T.targetId });
   results[md] = res;
-  console.log(md, JSON.stringify({ control: res.control, clicks: res.clicks.length, skipped: res.clicks.filter((c) => c.skipped).length, maxLongTask: res.maxLongTask, maxGap: res.maxGap, controlWallMs: res.controlWallMs, controlPageMs: res.controlPageMs, overWall: res.overWall, overPage: res.overPage, maxPageMs: res.maxPageMs, over40: res.over40, kept: res.kept, maxMajorGcMs: res.maxMajorGcMs, threadErrors: res.threadErrors, worst: res.clicks.filter((c) => c.maxLongTask > 50 || c.wallMs > 50).map((c) => c.url + ' ' + c.maxLongTask + ' (trace ' + c.wallMs + ' wall / ' + c.pageMs + ' thread)'), errors: res.errors }));
+  console.log(md, JSON.stringify({ control: res.control, clicks: res.clicks.length, skipped: res.clicks.filter((c) => c.skipped).length, maxLongTask: res.maxLongTask, maxGap: res.maxGap, controlWallMs: res.controlWallMs, controlPageMs: res.controlPageMs, overWall: res.overWall, overPage: res.overPage, maxPageMs: res.maxPageMs, over40: res.over40, kept: res.kept, maxMajorGcMs: res.maxMajorGcMs, posts: res.posts, postsAtRest: res.postsAtRest, maxPostsPerClick: res.maxPostsPerClick, threadErrors: res.threadErrors, worst: res.clicks.filter((c) => c.maxLongTask > 50 || c.wallMs > 50).map((c) => c.url + ' ' + c.maxLongTask + ' (trace ' + c.wallMs + ' wall / ' + c.pageMs + ' thread)'), errors: res.errors }));
   fs.writeFileSync(out, JSON.stringify(results, null, 1));
 }
 async function one(md) {
@@ -244,10 +252,28 @@ async function one(md) {
     await T.ev(guess(md)); await sleep(800);
     res.post = await T.ev(text(md));
   } else {
+    // Step 64: --thread (table mode, one tab at a time: a trace is browser-wide) reads the table's fill on the thread clock:
+    // a light trace from before a 120 ms control task (read from the trace as ≥ 100 ms of wall with ≥ 50 ms of thread time,
+    // or the run fails) to the table full; pageMs = the longest main-thread task's thread time from the guess on, over50 the
+    // tasks over 50 ms of wall with their thread time; majorGc the collector's longest finishing pass in that window.
+    if (THREAD) {
+      await startTrace(LIGHT.concat(['disabled-by-default-v8.gc'])); await sleep(300);
+      await T.ev(`(function(){performance.mark('om-control-0');setTimeout(function(){var e=performance.now()+120;while(performance.now()<e);},0);})()`); await sleep(600);
+      await T.ev(`performance.mark('om-table')`);
+    }
     await T.ev(guess(md));
     const t1 = Date.now(); let done = false;
     while (Date.now() - t1 < 1500000) { if (await T.ev(tableDone(md))) { done = true; break; } await sleep(250); }
     res.tableDone = done; res.tableMs = Date.now() - t1;
+    if (THREAD) {
+      const evs = await endTrace(true), [cw] = threadTimes(evs, [{ name: 'om-control-0', winUs: 2500000 }]);
+      res.controlWallMs = cw.wallMs || 0; res.controlPageMs = cw.wallThreadMs || 0;
+      if (!(res.controlWallMs >= 100 && res.controlPageMs >= 50)) throw new Error(`md ${md}: the thread clock read the 120 ms control task as ${res.controlWallMs} ms wall, ${res.controlPageMs} ms of thread time (blind)`);
+      const [tt] = threadTimes(evs, [{ name: 'om-table', winUs: res.tableMs * 1000 }]), [mg] = majorGc(evs, [{ name: 'om-table', winUs: res.tableMs * 1000 }]);
+      if (tt.error) res.threadError = tt.error; else Object.assign(res, { tasks: tt.tasks, wallMs: tt.wallMs, pageMs: tt.pageMs, over50: tt.over50 });
+      if (mg.gc) res.majorGc = mg.gc;
+      console.log(`thread md ${md}: control ${res.controlWallMs}/${res.controlPageMs} ms, table ${res.tableMs} ms, ${res.tasks} tasks, longest thread ${res.pageMs} ms (wall ${res.wallMs}), over 50 wall ${JSON.stringify(res.over50)}, major GC ${JSON.stringify(res.majorGc || null)}`);
+    }
     await sleep(500);
     res.table = await T.ev(text(md));
     const lt = await T.ev('window.__lt'); res.maxLongTaskWhileTable = Math.max(0, ...lt.map((x) => x[1])); res.longTasksOver200 = lt.filter((x) => x[1] > 200).length;
@@ -278,5 +304,5 @@ async function one(md) {
 try {
   if (mode === 'open') for (const md of mds) await one(md);
   else if (mode === 'pick') for (const md of mds) await picks(md);
-  else { const q = mds.slice(); await Promise.all([0, 1, 2, 3].map(async () => { while (q.length) await one(q.shift()); })); }
+  else { const q = mds.slice(); await Promise.all((THREAD ? [0] : [0, 1, 2, 3]).map(async () => { while (q.length) await one(q.shift()); })); }
 } finally { ws.close(); chrome.kill(); await sleep(300); fs.rmSync(udd, { recursive: true, force: true }); }
