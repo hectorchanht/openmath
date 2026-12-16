@@ -5617,6 +5617,11 @@
     }
 
     // Progressive render: a coarse pass (8 px blocks) then full resolution, a few rows per frame.
+    // Step 74: the full-resolution pass writes into one strip of STRIP rows (cw × STRIP × 4 bytes, ~100 KB at 390 px, 2×),
+    // made when that pass starts and reused down the picture; each frame puts only the strip's rows drawn so far. Before, one
+    // ImageData the size of the whole canvas (2.5 MB) was made before the coarse pass (which never uses it), held by the
+    // pending frame's closure for the whole render, and every frame re-put every row drawn since the pass began.
+    var STRIP = 32;
     function render() {
       var id = ++job, v = view;
       cancelAnimationFrame(raf);
@@ -5626,20 +5631,22 @@
       var re0 = view.x - (cw / 2) * u, im0 = view.y + (ch / 2) * u;
       var maxIter = maxIterFor(view.z), flat = bandsOn(), lit = nightOn(), pt = paintTurn(v), tl = pt && pt.lam, tP = pt && pt.P;
       var passes = [8, 1], pass = 0, row = 0;
-      var img = ctx.createImageData(cw, ch), data = img.data;
+      var img = null, data = null, y0 = 0;  // the strip: made when the full-resolution pass starts; its top row is y0
       stage.setAttribute('aria-busy', 'true');
 
       function step() {
         if (id !== job) return;
         var block = passes[pass], t0 = performance.now();
+        if (block === 1 && !img) { img = ctx.createImageData(cw, Math.min(STRIP, ch)); data = img.data; y0 = row; }
         while (row < ch && performance.now() - t0 < 12) {
+          if (block === 1 && row - y0 === STRIP) { ctx.putImageData(img, 0, y0); y0 = row; }  // the strip is full: put it, start the next
           var cy = im0 - (row + block / 2) * u;
           for (var col = 0; col < cw; col += block) {
             var pre = re0 + (col + block / 2) * u, pim = cy;
             if (tl) { var tz = turnBack(tP, tl, pre, pim); pre = tz[0]; pim = tz[1]; }  // rung 18: J_c through λ; rung 19: zoom ρ^k turned
             var c = pixelColour(v, pre, pim, maxIter, flat, lit);
             if (block === 1) {
-              var o = (row * cw + col) * 4;
+              var o = ((row - y0) * cw + col) * 4;
               data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 255;
             } else {
               ctx.fillStyle = 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')';
@@ -5648,11 +5655,12 @@
           }
           row += block;
         }
-        if (block === 1) ctx.putImageData(img, 0, 0, 0, 0, cw, row);
+        if (block === 1 && row > y0) ctx.putImageData(img, 0, y0, 0, 0, cw, row - y0);  // the strip's rows drawn so far
         if (row >= ch) {
           if (pass === 0) stage.classList.add('ready');
           pass++; row = 0;
           if (pass >= passes.length) {
+            img = data = null;  // the picture is on the canvas: the strip goes
             shot.width = cw; shot.height = ch;
             shotCtx.drawImage(canvas, 0, 0);
             shotView = { re0: re0, im0: im0, re1: re0 + cw * u, im1: im0 - ch * u };
