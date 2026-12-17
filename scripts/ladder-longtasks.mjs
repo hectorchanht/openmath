@@ -57,7 +57,7 @@ const capArg = argv.find((a) => /^--capture=/.test(a)), CAP = capArg ? capArg.sl
 // Step 77: --in-view (table mode) scrolls the rung's guess button to the middle of the screen before the guess, as a reader's
 // thumb has it (the measure otherwise guesses with the page at its top and the whole rung ~3,500 px below the screen).
 const INVIEW = argv.includes('--in-view');
-// Step 79: --shots=<dir> (table mode) keeps, with the rung in view 1.5 s after it answered (an idle task's draw done) and
+// Step 79: --shots=<dir> (table mode; open mode too, 1.5 s after the rung answered and 0.8 s after its guess) keeps, with the rung in view 1.5 s after it answered (an idle task's draw done) and
 // again with the table full: a screenshot of the screen (<dir>/md<N>-pre.png, -post.png), the page's scroll height and the
 // accessibility tree (every node that is not ignored: role and name) with its MD5, in <dir>/md<N>.json. Two pages' runs are
 // compared with scripts/shots-diff.mjs: the screen and tree before the guess must be byte for byte the same.
@@ -298,6 +298,16 @@ async function one(md) {
   let ok = false;
   while (Date.now() - t0 < 300000) { if (await T.ev(answered(md))) { ok = true; break; } await sleep(50); }
   const res = { md, url, cpu: CPU, answered: ok, tAnswerMs: Date.now() - t0 };
+  const shot = async (tag) => {
+    const y0 = await T.ev('scrollY');
+    const png = (await send('Page.captureScreenshot', { format: 'png' }, T.sessionId)).data, file = path.join(SHOTS, `md${md}-${tag}.png`);
+    fs.writeFileSync(file, Buffer.from(png, 'base64'));
+    await send('Accessibility.enable', {}, T.sessionId);
+    const ax = (await send('Accessibility.getFullAXTree', {}, T.sessionId)).nodes.filter((n) => !n.ignored).map((n) => [n.role && n.role.value, n.name && n.name.value]);
+    await send('Accessibility.disable', {}, T.sessionId);
+    const axs = JSON.stringify(ax), md5 = (b) => crypto.createHash('md5').update(b).digest('hex');
+    return { png: md5(Buffer.from(png, 'base64')), scrollYAtShot: y0, scrollHeight: await T.ev('document.documentElement.scrollHeight'), scrollY: await T.ev('scrollY'), axNodes: ax.length, ax: md5(axs), axTree: ax };
+  };
   // Step 75: a table rung that never answered (seen live: the page's HTML stopped arriving 47,862 characters in, readyState
   // still 'loading' 14 min on) is not guessed, traced or waited on for 25 min: it is named, the run goes on to the next rung
   // and exits 1 at the end, never a silent pass.
@@ -322,8 +332,11 @@ async function one(md) {
       if (SNAP) { const file = path.join(SNAP, `open-md${md}.heapsnapshot`); await snapshot(T, file); res.snapshot = file; res.retainers = heapSummary(readSnapshot(fs.readFileSync(file))); }
       console.log(`heap md ${md} open: ${JSON.stringify(res.heapOpen)} (${res.heldOpen.length} held, view reads ${JSON.stringify(res.readsOpen)})` + (res.retainers ? ' top retainers ' + JSON.stringify(res.retainers.top.slice(0, 12)) + ' parts ' + JSON.stringify(res.retainers.parts.slice(0, 15)) : ''));
     }
+    if (SHOTS) { await sleep(1500); res.shotPre = await shot('pre'); }
     await T.ev(guess(md)); await sleep(800);
     res.post = await T.ev(text(md));
+    if (SHOTS) { res.shotPost = await shot('post'); fs.writeFileSync(path.join(SHOTS, `md${md}.json`), JSON.stringify({ md, url, pre: res.shotPre, post: res.shotPost })); for (const k of ['shotPre', 'shotPost']) delete res[k].axTree;
+      console.log(`shots md ${md}: before the guess png ${res.shotPre.png} scrollHeight ${res.shotPre.scrollHeight} ax ${res.shotPre.ax} (${res.shotPre.axNodes} nodes); after it png ${res.shotPost.png}`); }
   } else {
     // Step 64: --thread (table mode, one tab at a time: a trace is browser-wide) reads the table's fill on the thread clock:
     // a light trace from before a 120 ms control task (read from the trace as ≥ 100 ms of wall with ≥ 50 ms of thread time,
@@ -335,16 +348,6 @@ async function one(md) {
       res.tMark = await T.ev(`performance.mark('om-table').startTime`);
     }
     if (INVIEW) { await T.ev(`(function(){var b=document.querySelector('#mRung${md} [aria-labelledby$="Say"] button:not([disabled])');if(b)b.scrollIntoView({block:'center'});})()`); await sleep(600); }
-    const shot = async (tag) => {
-      const y0 = await T.ev('scrollY');
-      const png = (await send('Page.captureScreenshot', { format: 'png' }, T.sessionId)).data, file = path.join(SHOTS, `md${md}-${tag}.png`);
-      fs.writeFileSync(file, Buffer.from(png, 'base64'));
-      await send('Accessibility.enable', {}, T.sessionId);
-      const ax = (await send('Accessibility.getFullAXTree', {}, T.sessionId)).nodes.filter((n) => !n.ignored).map((n) => [n.role && n.role.value, n.name && n.name.value]);
-      await send('Accessibility.disable', {}, T.sessionId);
-      const axs = JSON.stringify(ax), md5 = (b) => crypto.createHash('md5').update(b).digest('hex');
-      return { png: md5(Buffer.from(png, 'base64')), scrollYAtShot: y0, scrollHeight: await T.ev('document.documentElement.scrollHeight'), scrollY: await T.ev('scrollY'), axNodes: ax.length, ax: md5(axs), axTree: ax };
-    };
     if (SHOTS) { await sleep(1500); res.shotPre = await shot('pre'); }
     res.revealed = await T.ev(guess(md));
     const t1 = Date.now(); let done = false;
