@@ -3,11 +3,12 @@
 // busy, so a busy task's tdur is close to its dur at any rate; a tdur well under dur means the thread was off the CPU), and self time by event name inside it.
 // Step 62: by = 'thread' summarizes the task with the most thread time (tdur) instead of the longest by wall time: the one a
 // thread-time trigger kept (they differ when the host held a short task off the CPU).
-export function summarizeTask(events, mark, winUs, by = 'wall') {
+// Step 75: fromUs starts the window that far after the mark (the table recorder summarizes each kept task in its own window).
+export function summarizeTask(events, mark, winUs, by = 'wall', fromUs = 0) {
   const m = events.find((e) => e.name === mark && e.cat && e.cat.includes('blink.user_timing'));
   if (!m) return { error: 'mark ' + mark + ' not in the trace' };
   const main = events.filter((e) => e.pid === m.pid && e.tid === m.tid && e.ph === 'X' && typeof e.dur === 'number');
-  const tasks = main.filter((e) => /^(RunTask|ThreadControllerImpl::RunTask)$/.test(e.name) && e.ts + e.dur >= m.ts && e.ts <= m.ts + winUs).sort((a, b) => b.dur - a.dur);
+  const tasks = main.filter((e) => /^(RunTask|ThreadControllerImpl::RunTask)$/.test(e.name) && e.ts + e.dur >= m.ts + fromUs && e.ts <= m.ts + winUs).sort((a, b) => b.dur - a.dur);
   const top = tasks.filter((t) => !tasks.some((o) => o !== t && o.ts <= t.ts && o.ts + o.dur >= t.ts + t.dur && o.dur > t.dur));
   const T = by === 'thread' ? top.reduce((a, t) => (a && (a.tdur || 0) >= (t.tdur || 0) ? a : t), null) : top[0];
   if (!T) return { error: 'no task in the window' };
@@ -71,4 +72,18 @@ export function majorGc(events, marks) {
     const g = top.reduce((a, e) => ((e.tdur ?? e.dur) > (a.tdur ?? a.dur) ? e : a)), d = g.args || {};
     return { name, count: top.length, gc: { type: d.type || null, wallMs: ms(g.dur), threadMs: ms(g.tdur ?? g.dur), beforeMB: mb(d.usedHeapSizeBefore), afterMB: mb(d.usedHeapSizeAfter) } };
   });
+}
+// Step 75: the table recorder's trigger. Per fill (a mark and its window), every top-level task on the mark's thread whose thread
+// time (RunTask tdur) is over barMs, in time order: when it began after the mark, its window in µs from the mark (fromUs, toUs:
+// the task alone, 1 µs in from each edge, so summarizeTask(events, mark, toUs, 'thread', fromUs) names this task and no
+// neighbour), wall and thread ms. A missing mark, or a task over 1 ms with no thread time, is an error (a blind clock), never [].
+export function tasksOver(events, mark, winUs, barMs) {
+  const m = events.find((e) => e.name === mark && e.cat && e.cat.includes('blink.user_timing'));
+  if (!m) return { error: 'mark ' + mark + ' not in the trace' };
+  const runs = events.filter((e) => e.pid === m.pid && e.tid === m.tid && e.ph === 'X' && typeof e.dur === 'number' && /^(RunTask|ThreadControllerImpl::RunTask)$/.test(e.name) && e.ts + e.dur >= m.ts && e.ts <= m.ts + winUs);
+  const top = runs.filter((t) => !runs.some((o) => o !== t && o.ts <= t.ts && o.ts + o.dur >= t.ts + t.dur && o.dur > t.dur));
+  if (top.some((t) => t.tdur == null && t.dur > 1000)) return { error: 'a task over 1 ms without thread time (tdur)' };
+  const ms = (us) => +(us / 1000).toFixed(1);
+  return top.filter((t) => (t.tdur || 0) > barMs * 1000).sort((a, b) => a.ts - b.ts)
+    .map((t) => ({ atMs: ms(t.ts - m.ts), fromUs: t.ts - m.ts + 1, toUs: t.ts + t.dur - m.ts - 1, wallMs: ms(t.dur), threadMs: ms(t.tdur) }));
 }

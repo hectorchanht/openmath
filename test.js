@@ -5406,7 +5406,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     // Step 64: table mode --heap (open / table full / view moved on), --thread (one tab, the fill on the thread clock, the control read
     // from the trace or the run throws), and the page's worker posts counted in pick mode (an ask loop keeps posting).
     ok(/if \(HEAP && mode === 'table'\) \{ await send\('HeapProfiler\.enable', \{\}, T\.sessionId\); res\.heapOpen = await heapNow\(T\); \}/.test(lsrc) && /res\.heapTable = await heapNow\(T\);/.test(lsrc) && /res\.heapMoved = moved \? await heapNow\(T\) : null;/.test(lsrc) &&
-      /table-md\$\{md\}\.heapsnapshot/.test(lsrc) && /const THREAD = argv\.includes\('--thread'\);/.test(lsrc) && /\(THREAD \? \[0\] : \[0, 1, 2, 3\]\)/.test(lsrc) &&
+      /table-md\$\{md\}\.heapsnapshot/.test(lsrc) && /const THREAD = argv\.includes\('--thread'\) \|\| \(!!CAP && argv\.includes\('table'\)\);/.test(lsrc) && /\(THREAD \? \[0\] : \[0, 1, 2, 3\]\)/.test(lsrc) &&
       /if \(!\(res\.controlWallMs >= 100 && res\.controlPageMs >= 50\)\) throw new Error\(`md \$\{md\}: the thread clock read the 120 ms control task/.test(lsrc) && /threadTimes\(evs, \[\{ name: 'om-table', winUs: res\.tableMs \* 1000 \}\]\)/.test(lsrc) &&
       /Worker\.prototype\.postMessage=function\(\)\{window\.__posts\+\+;/.test(lsrc) && /res\.postsAtRest = res\.posts - p0;/.test(lsrc),
       'ladder-longtasks table --heap / --thread: the heap open, with the table full and once the view moved on; the fill read on the thread clock one tab at a time with its control read from the trace (blind = throws); pick mode counts the worker posts and the ones in a 3 s rest');
@@ -5491,6 +5491,43 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     }
     ok(same.length === 0, 'the strip paints the same picture, byte for byte, as one whole-canvas buffer, the pass in one frame or a few rows a frame (Mandelbrot, rungs 1 and 20, a Julia set)' + (same.length ? ': differs ' + same : ''));
     ok(small.length === 0 && full.length === 0, 'one 120 × 32 strip a render (not 120 × 100), and every pixel of the picture put opaque' + (small.length + full.length ? ': ' + small + ' ' + full : ''));
+  }
+  // --- Step 75: the table fill's flight recorder (table … --capture=<dir>: every fill task over the bar of thread time kept) ---
+  {
+    const vm = require('vm'), cp = require('child_process'), lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
+    // 1. The trigger, run for real on a made-up fill: the top-level tasks on the mark's thread whose thread time (tdur) is over the
+    //    bar, in time order — a long-wall task the host held off the CPU is not one, a nested or another thread's task not counted,
+    //    a task past the window not counted; each with a window that holds it alone (summarizeTask names it, not its neighbour).
+    const T = (name, ts, dur, extra) => Object.assign({ name, ph: 'X', pid: 1, tid: 7, ts, dur, cat: 'toplevel' }, extra || {});
+    const ev = [{ name: 'om-table', ph: 'R', cat: 'blink.user_timing', pid: 1, tid: 7, ts: 1000 },
+      T('RunTask', 2000, 90000, { tdur: 20000 }), T('RunTask', 92000, 71000, { tdur: 70700 }), T('FunctionCall', 93000, 60000, { cat: 'devtools.timeline', args: { data: { url: 'https://x/mandel.js', functionName: 'fill' } } }),
+      T('RunTask', 163000, 80000, { tdur: 79000 }), T('RunTask', 300000, 55000, { tdur: 54000 }), T('RunTask', 301000, 52000, { tdur: 51000 }),
+      T('RunTask', 400000, 60000, { tdur: 60000, tid: 8 }), T('RunTask', 500000, 30000, { tdur: 30000 }), T('RunTask', 2000000, 99000, { tdur: 99000 })];
+    const run = (fn, args) => { try { return JSON.parse(cp.execFileSync(process.execPath, ['--input-type=module', '-e', `import { ${fn} } from ${JSON.stringify(path.join(__dirname, 'scripts', 'trace-summary.mjs'))}; console.log(JSON.stringify(${fn}(...${JSON.stringify(args)})));`], { encoding: 'utf8' })); } catch (e) { return String(e.message).slice(0, 300); } };
+    const o = run('tasksOver', [ev, 'om-table', 1000000, 50]);
+    ok(Array.isArray(o) && JSON.stringify(o.map((t) => [t.atMs, t.wallMs, t.threadMs])) === '[[91,71,70.7],[162,80,79],[299,55,54]]' && o[0].fromUs === 91001 && o[0].toUs === 161999,
+      'tasksOver: every fill task over 50 ms of thread time in time order (70.7, 79, 54), not the 90 ms wall task with 20 of thread, not a nested, another thread\'s or a later task, each in a window of its own: ' + JSON.stringify(o));
+    const s = Array.isArray(o) ? o.map((t) => run('summarizeTask', [ev, 'om-table', t.toUs, 'thread', t.fromUs])) : [];
+    ok(s.length === 3 && s[0].threadMs === 70.7 && s[0].atMs === 91 && JSON.stringify(s[0].self[0]) === '["FunctionCall mandel.js fill",60]' && s[1].threadMs === 79 && s[1].atMs === 162 && s[2].threadMs === 54,
+      'summarizeTask in a kept task\'s own window names that task (70.7 then 79 back to back, not the larger neighbour) and what ran inside it: ' + JSON.stringify(s.map((x) => [x.atMs, x.threadMs])));
+    const o2 = run('tasksOver', [ev, 'om-table', 1000000, 80]), o3 = run('tasksOver', [ev.slice(1), 'om-table', 1000000, 50]), o4 = run('tasksOver', [ev.concat([T('RunTask', 600000, 5000)]), 'om-table', 1000000, 50]);
+    ok(Array.isArray(o2) && o2.length === 0 && o3.error === 'mark om-table not in the trace' && o4.error === 'a task over 1 ms without thread time (tdur)',
+      'tasksOver: nothing over the bar keeps nothing ([]); a fill the buffer lost (its mark gone) or a blind clock is an error, never a silent []: ' + JSON.stringify([o2, o3, o4]));
+    // 2. The arguments: --capture in table mode implies --thread (one tab, a trace is browser-wide); pick mode's own recorder is unchanged.
+    const blk = lsrc.slice(lsrc.indexOf('const argv = '), lsrc.indexOf('const mds = '));
+    const parse = (args) => { try { return vm.runInNewContext(blk + '; ({ THREAD, CAP, CAP_MS, mode, mdList })', { process: { argv: ['node', 's'].concat(args), exit: (c) => { throw new Error('exit ' + c); } }, console: { error() {} }, fs: { mkdirSync() {} } }); } catch (e) { return e.message; } };
+    const a = parse(['http://x', 'o.json', 'table', '22,38', '--cpu=4', '--capture=d']), b = parse(['http://x', 'o.json', 'pick', '38', '--capture=d']), c = parse(['http://x', 'o.json', 'table', '38']), d = parse(['http://x', 'o.json', 'table', '38', '--capture=d', '--capture-ms=30']);
+    ok(a.THREAD === true && a.CAP === 'd' && a.mode === 'table' && a.mdList === '22,38' && b.THREAD === false && c.THREAD === false && d.THREAD === true && d.CAP_MS === 30,
+      'ladder-longtasks table --capture=<dir> implies --thread (one tab at a time), --capture-ms moves its bar; pick --capture and a bare table are as before: ' + JSON.stringify([a, b, c, d]));
+    // 3. The recorder in table mode: the full trace (CATS) from before the control instead of the light one, the control read from it
+    //    (blind = throws), every task over the bar from tasksOver kept as table-md<N>-<k>.json with its detectors' entries and its own
+    //    summary by thread time; a fill it cannot read throws; the rung's line names how many were kept.
+    ok(/await startTrace\(CAP \? CATS : LIGHT\.concat\(\['disabled-by-default-v8\.gc'\]\)\); await sleep\(300\);/.test(lsrc) && /res\.tMark = await T\.ev\(`performance\.mark\('om-table'\)\.startTime`\);/.test(lsrc) &&
+      /const over = tasksOver\(evs, 'om-table', res\.tableMs \* 1000, CAP_MS\);/.test(lsrc) && /if \(over\.error\) throw new Error\(`md \$\{md\}: the table recorder could not read the fill/.test(lsrc) &&
+      /summarizeTask\(evs, 'om-table', o\.toUs, 'thread', o\.fromUs\), file = path\.join\(CAP, `table-md\$\{md\}-\$\{k\}\.json`\)/.test(lsrc) && /longtasks: lt\.filter\(near\), loaf: lf\.filter\(near\), summary: sum, traceEvents: kept/.test(lsrc) &&
+      /e\.ph === 'M' \|\| \(e\.ts >= m\.ts \+ o\.fromUs - 100000 && e\.ts <= m\.ts \+ o\.toUs \+ 100000\)/.test(lsrc) && /tableMs: res\.tableMs, kept: res\.kept,/.test(lsrc) &&
+      lsrc.split('await startTrace(); await sleep(300);').length === 3 && /import \{ majorGc, summarizeTask, tasksOver, threadTimes \} from '\.\/trace-summary\.mjs';/.test(lsrc),
+      'ladder-longtasks table --capture: the full trace from before the control, every fill task over the bar of thread time kept in a window of its own (trace events ±100 ms, longtask / LoAF entries, its summary by thread), an unreadable fill throws, the kept count named');
   }
   // --- Step 49: every pick on rungs 13–39 measured (scripts/ladder-longtasks.mjs pick): no group left unclicked, a blind measure fails ---
   {

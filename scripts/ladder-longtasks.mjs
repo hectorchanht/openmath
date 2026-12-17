@@ -12,6 +12,7 @@
 //     guess, wait for the 12-row table, panel text with the table, the longest task while it filled (4 tabs at once)
 //     step 64: --heap adds the live heap open / table full / view moved on (another copy picked); --snapshot=<dir> its retainers;
 //     --thread runs one tab at a time and reads the fill on the thread clock (a light trace, the 120 ms control read from it)
+//     step 75: --capture=<dir> [--capture-ms=N] keeps each fill task over N ms of thread time as <dir>/table-md<N>-<k>.json
 // Each rung opens on 1/9 · 8/63's 1/4 fork (mc=1.9&mt=1.4), the slowest copy × fork. Needs Google Chrome; node ≥ 22.
 // Step 50: --cpu=N (anywhere in the arguments) runs each tab at a slow phone's CPU, Emulation.setCPUThrottlingRate rate N
 // (4 = ~4× slower main thread), set before navigation; the control task stays 120 ms of wall time (a busy loop on
@@ -31,11 +32,17 @@
 // is read, and the click's thread time (threadTimes: the RunTask tdur on the mark's thread) is the trigger beside the two
 // detectors — kept when pageMs or the detectors' worst is over --capture-ms (a 51.6 ms task neither longtask nor LoAF named
 // is caught by its tdur). The kept file's summary is of the task with the most thread time when the thread clock fired.
+// Step 75: the table fill's flight recorder. table … --capture=<dir> (implies --thread: a trace is browser-wide) runs the full
+// trace (CATS, a ring buffer) from before the control to the table full instead of the light one; the control is read from it
+// (blind = throws, as before), and so is the fill: every main-thread task whose thread time (RunTask tdur) is over --capture-ms
+// (tasksOver) keeps a window of its own, <dir>/table-md<N>-<k>.json (k = 0, 1, … in time order): the trace events 100 ms either
+// side of it, the longtask / LoAF entries that overlap it (LoAF scripts named), and summarizeTask of that task (by thread time).
+// A fill with no such task keeps nothing; a fill the buffer could not hold (its mark gone) throws, never a silent nothing.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { majorGc, summarizeTask, threadTimes } from './trace-summary.mjs';
+import { majorGc, summarizeTask, tasksOver, threadTimes } from './trace-summary.mjs';
 import { heapSummary, readSnapshot } from './heap-summary.mjs';
 const argv = process.argv.slice(2), cpuArg = argv.find((a) => /^--cpu=/.test(a)), CPU = cpuArg ? +cpuArg.slice(6) : 1;
 const capArg = argv.find((a) => /^--capture=/.test(a)), CAP = capArg ? capArg.slice(10) : '', capMsArg = argv.find((a) => /^--capture-ms=/.test(a)), CAP_MS = capMsArg ? +capMsArg.slice(13) : 50;
@@ -43,7 +50,7 @@ const capArg = argv.find((a) => /^--capture=/.test(a)), CAP = capArg ? capArg.sl
 // GC first (HeapProfiler.collectGarbage), then Runtime.getHeapUsage (usedMB: the JS heap V8 marks; backingMB: typed arrays'
 // off-heap stores; embedderMB: Blink's). --snapshot=<dir> (implies --heap) also writes each rung's heap snapshot after its
 // clicks as <dir>/md<N>.heapsnapshot and names its top retainers (scripts/heap-summary.mjs: dominators, retained size).
-const THREAD = argv.includes('--thread');
+const THREAD = argv.includes('--thread') || (!!CAP && argv.includes('table'));
 const HEAP = argv.includes('--heap') || argv.some((a) => /^--snapshot=/.test(a)), snapArg = argv.find((a) => /^--snapshot=/.test(a)), SNAP = snapArg ? snapArg.slice(11) : '';
 const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|capture-ms|snapshot)=/.test(a) && a !== '--heap' && a !== '--thread');
 // Step 69: record mode (record 28,…,37) names what each rung's view reads of the chain the worker sends. Nothing is shipped
@@ -299,9 +306,9 @@ async function one(md) {
     // or the run fails) to the table full; pageMs = the longest main-thread task's thread time from the guess on, over50 the
     // tasks over 50 ms of wall with their thread time; majorGc the collector's longest finishing pass in that window.
     if (THREAD) {
-      await startTrace(LIGHT.concat(['disabled-by-default-v8.gc'])); await sleep(300);
+      await startTrace(CAP ? CATS : LIGHT.concat(['disabled-by-default-v8.gc'])); await sleep(300);
       await T.ev(`(function(){performance.mark('om-control-0');setTimeout(function(){var e=performance.now()+120;while(performance.now()<e);},0);})()`); await sleep(600);
-      await T.ev(`performance.mark('om-table')`);
+      res.tMark = await T.ev(`performance.mark('om-table').startTime`);
     }
     await T.ev(guess(md));
     const t1 = Date.now(); let done = false;
@@ -314,6 +321,20 @@ async function one(md) {
       const [tt] = threadTimes(evs, [{ name: 'om-table', winUs: res.tableMs * 1000 }]), [mg] = majorGc(evs, [{ name: 'om-table', winUs: res.tableMs * 1000 }]);
       if (tt.error) res.threadError = tt.error; else Object.assign(res, { tasks: tt.tasks, wallMs: tt.wallMs, pageMs: tt.pageMs, over50: tt.over50 });
       if (mg.gc) res.majorGc = mg.gc;
+      if (CAP) {
+        const over = tasksOver(evs, 'om-table', res.tableMs * 1000, CAP_MS);
+        if (over.error) throw new Error(`md ${md}: the table recorder could not read the fill (${over.error})`);
+        const lt = await T.ev('window.__lt'), lf = await T.ev('window.__loaf'), m = evs.find((e) => e.name === 'om-table');
+        res.captures = over.map((o, k) => {
+          const from = res.tMark + o.fromUs / 1000, to = res.tMark + o.toUs / 1000, near = (x) => x[0] + x[1] >= from - 5 && x[0] <= to + 5;
+          const sum = summarizeTask(evs, 'om-table', o.toUs, 'thread', o.fromUs), file = path.join(CAP, `table-md${md}-${k}.json`);
+          const kept = evs.filter((e) => e.ph === 'M' || (e.ts >= m.ts + o.fromUs - 100000 && e.ts <= m.ts + o.toUs + 100000));
+          fs.writeFileSync(file, JSON.stringify({ md, k, url, cpu: CPU, bar: CAP_MS, task: o, longtasks: lt.filter(near), loaf: lf.filter(near), summary: sum, traceEvents: kept }));
+          console.log(`capture md ${md} table task ${k}: thread ${o.threadMs} ms (wall ${o.wallMs}) ${o.atMs} ms into the fill → ${file} ` + JSON.stringify(sum));
+          return { file, task: o, summary: sum };
+        });
+        res.kept = res.captures.length;
+      }
       console.log(`thread md ${md}: control ${res.controlWallMs}/${res.controlPageMs} ms, table ${res.tableMs} ms, ${res.tasks} tasks, longest thread ${res.pageMs} ms (wall ${res.wallMs}), over 50 wall ${JSON.stringify(res.over50)}, major GC ${JSON.stringify(res.majorGc || null)}`);
     }
     await sleep(500);
@@ -347,7 +368,7 @@ async function one(md) {
   res.errors = T.errs;
   await send('Target.closeTarget', { targetId: T.targetId });
   results[md] = res;
-  console.log(md, JSON.stringify({ answered: res.answered, tAnswerMs: res.tAnswerMs, maxLongTask: res.maxLongTask, tableMs: res.tableMs, posts: res.postsTable, postsAtRest: res.postsAtRest, maxLT: res.maxLongTaskWhileTable, over200: res.longTasksOver200, errors: res.errors }));
+  console.log(md, JSON.stringify({ answered: res.answered, tAnswerMs: res.tAnswerMs, maxLongTask: res.maxLongTask, tableMs: res.tableMs, kept: res.kept, posts: res.postsTable, postsAtRest: res.postsAtRest, maxLT: res.maxLongTaskWhileTable, over200: res.longTasksOver200, errors: res.errors }));
   fs.writeFileSync(out, JSON.stringify(results, null, 1));
 }
 async function record(md) {
