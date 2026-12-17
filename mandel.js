@@ -5004,6 +5004,7 @@
     }
     // Drawn on a transparent canvas over the picture: the fractal never re-renders for it.
     function drawOver() {
+      overLater = false;  // step 78: a draw now is the draw a guess queued (drawOverLater)
       if (!octx) return;
       octx.setTransform(1, 0, 0, 1, 0, 0);
       octx.clearRect(0, 0, over.width, over.height);
@@ -5596,6 +5597,13 @@
       }
     }
     function ladderChanged() { drawOver(); onLadder(md ? ladderState() : { md: 0 }); }
+    // Step 78: a guess on rungs 38 and 39 drew the picture inside the click: the overlay strokes every 64-a-level ray dashed
+    // (rung 38: 24.5 of the click's 32 ms at 4x, rung 39 14.3 of 18), and the frame after the click waited on it. guessChanged
+    // writes the panel now and queues the overlay in a task of its own once the frame has painted (afterPaint: the frame's rAF,
+    // then a timer), so neither the click nor its frame holds it. Queued once; a drawOver in between is that draw (overLater).
+    var overLater = false;
+    function drawOverLater() { if (overLater) return; overLater = true; afterPaint(function () { if (overLater) drawOver(); }); }
+    function guessChanged() { drawOverLater(); onLadder(md ? ladderState() : { md: 0 }); }
 
     function size(boot) {
       var r = canvas.getBoundingClientRect();
@@ -6232,13 +6240,13 @@
       bothGuess: function (g) {
         if (md !== 39 || bothGuess !== null || !bothReady(copyNow(), forkNow()) || ['under', 'stays', 'grows'].indexOf(g) < 0) return;
         bothGuess = g;
-        ladderChanged();
+        guessChanged();
       },
       // Rung 38: guess whether, against a ruler with no chord, rungs 28–36's verdicts all stand, one changes, or more (stand / one / more).
       limitGuess: function (g) {
         if (md !== 38 || limitGuess !== null || !limitReady(copyNow(), forkNow()) || ['stand', 'one', 'more'].indexOf(g) < 0) return;
         limitGuess = g;
-        ladderChanged();
+        guessChanged();
       },
       // Rung 37: guess whether, measured 16 a level instead of 8, rung 36's worst circle drops under 0.03 points (under / stays / grows).
       rulerGuess: function (g) {

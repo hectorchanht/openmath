@@ -7930,6 +7930,42 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     'ladder-longtasks: the guess names the boxes it revealed and its button\'s place, --in-view scrolls it to the middle, the recorder prints the frame after the guess and the fill\'s layouts and keeps the guess\'s window (an unreadable one fails the run)');
 }
 
+// --- Step 78: a guess's picture after its click task ---
+// Measured first (rungs 38 and 39 at 4x, the guess button in view, marks round ladderChanged's two halves): the overlay's draw
+// was 24.5 of rung 38's 32 ms click (every 64-a-level ray stroked dashed) and 14.3 of rung 39's 18. A guess there now writes
+// the panel in the click and queues the overlay in a task of its own once the frame has painted (rung 38: click 28.4 → 7.4 ms,
+// the draw 22.6 ms after the frame). The skeleton's bar as the cell's own ::after (one element a cell, the same pixels byte for
+// byte on rungs 21–39) was tried and not shipped: each ::after is a layout object more than the <i> (dirty objects 4,592 →
+// 5,450 over rungs 22–39's frames after a guess), so the skeleton cells keep their <i> (the checks of steps 61–69 above).
+{
+  const vm = require('vm'), msrc = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8');
+  const defOf = (name) => { let i = msrc.indexOf('function ' + name + '('); if (i < 0) return null; let d = 0, j = msrc.indexOf('{', i); for (; j < msrc.length; j++) { if (msrc[j] === '{') d++; else if (msrc[j] === '}' && --d === 0) break; } return msrc.slice(i, j + 1); };
+  // 1. guessChanged writes the panel at once and draws the overlay later, once: after the frame's rAF, then a timer
+  {
+    const log = [], raf = [], timers = [];
+    const ctx = vm.createContext({ requestAnimationFrame: (f) => { raf.push(f); return raf.length; }, setTimeout: (f) => { timers.push(f); return timers.length; }, document: { hidden: false },
+      __log: log, md: 38, ladderState: () => ({ md: 38 }) });
+    vm.runInContext('var overLater = false;\nfunction drawOver() { overLater = false; __log.push("draw"); }\nfunction onLadder() { __log.push("panel"); }\n' + ['afterPaint', 'drawOverLater', 'guessChanged'].map(defOf).join('\n'), ctx);
+    const flush = (q) => { const fs2 = q.splice(0); fs2.forEach((f) => f()); };
+    vm.runInContext('guessChanged()', ctx); const atClick = log.slice(), queued = [raf.length, timers.length];
+    vm.runInContext('guessChanged()', ctx); const twice = [raf.length, timers.length];
+    flush(raf); const afterFrame = log.slice(); flush(timers); const afterTask = log.slice();
+    vm.runInContext('guessChanged(); drawOver()', ctx); flush(raf); flush(timers); const cancelled = log.slice(afterTask.length);
+    ctx.document.hidden = true; vm.runInContext('guessChanged()', ctx); const hidden = [raf.length, timers.length]; flush(timers);
+    ok(JSON.stringify(atClick) === '["panel"]' && queued[0] === 1 && queued[1] === 0 && twice[0] === 1 && JSON.stringify(afterFrame) === '["panel","panel"]' &&
+      JSON.stringify(afterTask) === '["panel","panel","draw"]' && JSON.stringify(cancelled) === '["panel","draw"]' && hidden[0] === 0 && hidden[1] === 1 && log[log.length - 1] === 'draw',
+      'guessChanged: the click writes the panel only; the overlay draws once in its own task after the frame\'s rAF (two guesses queue one draw), a drawOver in between is that draw, a hidden tab draws on a timer: ' + JSON.stringify(log));
+  }
+  // 2. Rungs 38 and 39 guess through guessChanged; drawOver's first act clears the queued draw; the rest of the ladder keeps ladderChanged
+  {
+    const g = (name, v) => new RegExp('\\n        ' + name + ' = g;\\n        ' + v + '\\(\\);\\n').test(msrc);
+    ok(g('bothGuess', 'guessChanged') && g('limitGuess', 'guessChanged') && g('rulerGuess', 'ladderChanged') && /function drawOver\(\) \{\n      overLater = false;/.test(msrc) &&
+      /function drawOverLater\(\) \{ if \(overLater\) return; overLater = true; afterPaint\(function \(\) \{ if \(overLater\) drawOver\(\); \}\); \}/.test(msrc) &&
+      (msrc.match(/guessChanged\(\);/g) || []).length === 2,
+      'rungs 38 and 39 guess through guessChanged (the overlay after the frame), drawOver clears the queued draw first, rung 37 still redraws in the click');
+  }
+}
+
 Promise.all(asyncChecks).then(() => {
   console.log(`${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
