@@ -13,6 +13,7 @@
 //     step 64: --heap adds the live heap open / table full / view moved on (another copy picked); --snapshot=<dir> its retainers;
 //     --thread runs one tab at a time and reads the fill on the thread clock (a light trace, the 120 ms control read from it)
 //     step 75: --capture=<dir> [--capture-ms=N] keeps each fill task over N ms of thread time as <dir>/table-md<N>-<k>.json
+//     step 76: with --thread (or --capture) the guess's own click task is read too: guess N ms (its thread time, taskAt)
 // Each rung opens on 1/9 · 8/63's 1/4 fork (mc=1.9&mt=1.4), the slowest copy × fork. Needs Google Chrome; node ≥ 22.
 // Step 50: --cpu=N (anywhere in the arguments) runs each tab at a slow phone's CPU, Emulation.setCPUThrottlingRate rate N
 // (4 = ~4× slower main thread), set before navigation; the control task stays 120 ms of wall time (a busy loop on
@@ -42,7 +43,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { majorGc, summarizeTask, tasksOver, threadTimes } from './trace-summary.mjs';
+import { majorGc, summarizeTask, taskAt, tasksOver, threadTimes } from './trace-summary.mjs';
 import { heapSummary, readSnapshot } from './heap-summary.mjs';
 const argv = process.argv.slice(2), cpuArg = argv.find((a) => /^--cpu=/.test(a)), CPU = cpuArg ? +cpuArg.slice(6) : 1;
 const capArg = argv.find((a) => /^--capture=/.test(a)), CAP = capArg ? capArg.slice(10) : '', capMsArg = argv.find((a) => /^--capture-ms=/.test(a)), CAP_MS = capMsArg ? +capMsArg.slice(13) : 50;
@@ -133,7 +134,8 @@ async function tab() {
 const answered = (md) => `(function(){var r=document.getElementById('mRung${md}');if(!r||r.hidden||document.readyState!=='complete')return false;var w=r.querySelector('.skwait');var b=r.querySelector('[aria-labelledby$="Say"] button');return (!w||w.hidden)&&(${md}<13||!!b);})()`;
 const text = (md) => `(function(){var r=document.getElementById('mRung${md}');return r?r.innerText:null;})()`;
 const tableDone = (md) => `(function(){var r=document.getElementById('mRung${md}');if(!r)return false;var tb=r.querySelectorAll('tbody tr');return tb.length>=12&&!r.querySelector('tbody .sk');})()`;
-const guess = (md) => `(function(){var b=document.querySelector('#mRung${md} [aria-labelledby$="Say"] button:not([disabled])');if(b)b.click();return !!b;})()`;
+// Step 76: the click is marked (om-guess) in its own task, so the thread clock reads the guess's task itself (taskAt).
+const guess = (md) => `(function(){var b=document.querySelector('#mRung${md} [aria-labelledby$="Say"] button:not([disabled])');if(b){performance.mark('om-guess');b.click();}return !!b;})()`;
 // Step 48: the buttons a pick measure clicks, in order, per rung (a selector and how many of them; 'open' = the rung's
 // Open-its-Julia-set button, after which rungs 8 and 9 click every pick again, now on the Julia set).
 const PICKS = { 8: ['#mJbPick .fly', 'open:#mJbOpen', '#mJbPick .fly'], 9: ['#mRayPick .fly', 'open:#mRayOpen', '#mRayPick .fly'], 10: ['#mWakePick .fly'],
@@ -329,6 +331,9 @@ async function one(md) {
       const [tt] = threadTimes(evs, [{ name: 'om-table', winUs: res.tableMs * 1000 }]), [mg] = majorGc(evs, [{ name: 'om-table', winUs: res.tableMs * 1000 }]);
       if (tt.error) res.threadError = tt.error; else Object.assign(res, { tasks: tt.tasks, wallMs: tt.wallMs, pageMs: tt.pageMs, over50: tt.over50 });
       if (mg.gc) res.majorGc = mg.gc;
+      const gt = taskAt(evs, 'om-guess');  // step 76: the guess's own click task on the thread clock
+      if (gt.error) throw new Error(`md ${md}: the thread clock could not read the guess (${gt.error})`);
+      res.guessMs = gt.threadMs; res.guessWallMs = gt.wallMs;
       if (CAP) {
         const over = tasksOver(evs, 'om-table', res.tableMs * 1000, CAP_MS);
         if (over.error) throw new Error(`md ${md}: the table recorder could not read the fill (${over.error})`);
@@ -343,7 +348,7 @@ async function one(md) {
         });
         res.kept = res.captures.length;
       }
-      console.log(`thread md ${md}: control ${res.controlWallMs}/${res.controlPageMs} ms, table ${res.tableMs} ms, ${res.tasks} tasks, longest thread ${res.pageMs} ms (wall ${res.wallMs}), over 50 wall ${JSON.stringify(res.over50)}, major GC ${JSON.stringify(res.majorGc || null)}`);
+      console.log(`thread md ${md}: control ${res.controlWallMs}/${res.controlPageMs} ms, table ${res.tableMs} ms, ${res.tasks} tasks, longest thread ${res.pageMs} ms (wall ${res.wallMs}), guess ${res.guessMs} ms (wall ${res.guessWallMs}), over 50 wall ${JSON.stringify(res.over50)}, major GC ${JSON.stringify(res.majorGc || null)}`);
     }
     await sleep(500);
     res.table = await T.ev(text(md));

@@ -5526,7 +5526,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       /const over = tasksOver\(evs, 'om-table', res\.tableMs \* 1000, CAP_MS\);/.test(lsrc) && /if \(over\.error\) throw new Error\(`md \$\{md\}: the table recorder could not read the fill/.test(lsrc) &&
       /summarizeTask\(evs, 'om-table', o\.toUs, 'thread', o\.fromUs\), file = path\.join\(CAP, `table-md\$\{md\}-\$\{k\}\.json`\)/.test(lsrc) && /longtasks: lt\.filter\(near\), loaf: lf\.filter\(near\), summary: sum, traceEvents: kept/.test(lsrc) &&
       /e\.ph === 'M' \|\| \(e\.ts >= m\.ts \+ o\.fromUs - 100000 && e\.ts <= m\.ts \+ o\.toUs \+ 100000\)/.test(lsrc) && /tableMs: res\.tableMs, kept: res\.kept,/.test(lsrc) &&
-      lsrc.split('await startTrace(); await sleep(300);').length === 3 && /import \{ majorGc, summarizeTask, tasksOver, threadTimes \} from '\.\/trace-summary\.mjs';/.test(lsrc) &&
+      lsrc.split('await startTrace(); await sleep(300);').length === 3 && /import \{ majorGc, summarizeTask, taskAt, tasksOver, threadTimes \} from '\.\/trace-summary\.mjs';/.test(lsrc) &&
       /if \(!ok && mode === 'table'\) \{/.test(lsrc) && /not answered in 300 s, skipped/.test(lsrc) && /process\.exitCode = 1;/.test(lsrc) && lsrc.indexOf("if (!ok && mode === 'table')") < lsrc.indexOf('await T.ev(guess(md));\n    const t1'),
       'ladder-longtasks table --capture: the full trace from before the control, every fill task over the bar of thread time kept in a window of its own (trace events ±100 ms, longtask / LoAF entries, its summary by thread), an unreadable fill throws, the kept count named; a rung that never answered (its page stalled loading) is named and skipped before the guess, the run exits 1');
   }
@@ -7814,6 +7814,19 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const cw = (esrc.match(/clientWidth/g) || []).length, inPlotW = /\nfunction plotW\(el\)\{return ladW\|\|el\.clientWidth;\}/.test(esrc);
     ok(names.length === 60 && raw.length === 0 && plots.length === 20 && cw === 1 && inPlotW && !/var putHTML|putHTML=/.test(esrc),
       `rungs 20–39: ${plots.length} of 20 plots size from plotW, clientWidth read ${cw} time (in plotW), ${names.length - raw.length} of ${names.length} plot / guess / table elements written through putHTML` + (raw.length ? ': ' + raw.join(',') : ''));
+  }
+  // 5. The measure reads the guess's own task: om-guess is marked inside the click, taskAt finds the top-level task holding it.
+  {
+    const cp = require('child_process'), lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
+    const T = (name, ts, dur, extra) => Object.assign({ name, ph: 'X', pid: 1, tid: 7, ts, dur, cat: 'toplevel' }, extra || {});
+    const mk = (ts, tid) => ({ name: 'om-guess', ph: 'R', cat: 'blink.user_timing', pid: 1, tid: tid || 7, ts });
+    const ev = [T('RunTask', 1000, 30000, { tdur: 21000 }), T('ThreadControllerImpl::RunTask', 1000, 30000, { tdur: 21000 }), T('FunctionCall', 1500, 20000), T('RunTask', 31500, 40000, { tdur: 39000 }), T('RunTask', 1000, 50000, { tdur: 50000, tid: 8 })];
+    const run = (args) => { try { return JSON.parse(cp.execFileSync(process.execPath, ['--input-type=module', '-e', `import { taskAt } from ${JSON.stringify(path.join(__dirname, 'scripts', 'trace-summary.mjs'))}; console.log(JSON.stringify(taskAt(...${JSON.stringify(args)})));`], { encoding: 'utf8' })); } catch (e) { return String(e.message).slice(0, 300); } };
+    const a = run([[mk(1200)].concat(ev), 'om-guess']), b = run([ev, 'om-guess']), c = run([[mk(80000)].concat(ev), 'om-guess']), d = run([[mk(1200)].concat([T('RunTask', 1000, 5000)]), 'om-guess']);
+    ok(a.threadMs === 21 && a.wallMs === 30 && a.atMs === -0.2 && b.error === 'mark om-guess not in the trace' && c.error === 'no task holds om-guess' && d.error === 'a task over 1 ms without thread time (tdur)',
+      'taskAt: the guess\'s own task (21 ms of thread time, not the longer next task or another thread\'s); no mark, no task holding it, or a blind clock is an error: ' + JSON.stringify([a, b, c, d]));
+    ok(/if\(b\)\{performance\.mark\('om-guess'\);b\.click\(\);\}return !!b;/.test(lsrc) && /const gt = taskAt\(evs, 'om-guess'\);/.test(lsrc) && /if \(gt\.error\) throw new Error\(`md \$\{md\}: the thread clock could not read the guess/.test(lsrc) && /guess \$\{res\.guessMs\} ms \(wall \$\{res\.guessWallMs\}\)/.test(lsrc),
+      'ladder-longtasks marks the guess inside its click and, on the thread clock, reads and prints the guess\'s own task (an unreadable guess fails the run)');
   }
   // 4. pairName is worked out once per angle and says what it always said
   {

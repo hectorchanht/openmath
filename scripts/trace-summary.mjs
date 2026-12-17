@@ -87,3 +87,15 @@ export function tasksOver(events, mark, winUs, barMs) {
   return top.filter((t) => (t.tdur || 0) > barMs * 1000).sort((a, b) => a.ts - b.ts)
     .map((t) => ({ atMs: ms(t.ts - m.ts), fromUs: t.ts - m.ts + 1, toUs: t.ts + t.dur - m.ts - 1, wallMs: ms(t.dur), threadMs: ms(t.tdur) }));
 }
+// Step 76: the guess's own task. The top-level task on the mark's thread that holds the mark (ladder-longtasks marks om-guess
+// inside the guess's click, so this is the click task: the panel's redraw and everything it forces): its start after the mark
+// (≤ 0), wall and thread ms. A missing mark, no task holding it, or a task over 1 ms with no thread time is an error.
+export function taskAt(events, mark) {
+  const m = events.find((e) => e.name === mark && e.cat && e.cat.includes('blink.user_timing'));
+  if (!m) return { error: 'mark ' + mark + ' not in the trace' };
+  const runs = events.filter((e) => e.pid === m.pid && e.tid === m.tid && e.ph === 'X' && typeof e.dur === 'number' && /^(RunTask|ThreadControllerImpl::RunTask)$/.test(e.name) && e.ts <= m.ts && e.ts + e.dur >= m.ts);
+  if (!runs.length) return { error: 'no task holds ' + mark };
+  const t = runs.reduce((a, e) => (e.dur > a.dur ? e : a)), ms = (us) => +(us / 1000).toFixed(1);
+  if (t.tdur == null && t.dur > 1000) return { error: 'a task over 1 ms without thread time (tdur)' };
+  return { atMs: ms(t.ts - m.ts), wallMs: ms(t.dur), threadMs: ms(t.tdur || 0) };
+}
