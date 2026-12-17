@@ -7901,6 +7901,23 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(miss.length === 0 && asks === 18 && bare === 0 && css && helpers,
       `step 79: rungs 22–39 draw their revealed boxes before the guess (${18 - miss.length} of 18 through shown / preLater, ${asks} of 18 tables ask only outside the idle render, the data-pre CSS ${css ? 'in' : 'missing'})` + (miss.length ? ': ' + miss.map((x) => x[0]).join(',') : ''));
   }
+  // Step 80: a box drawn but not shown runs no animation. Step 79's idle draw leaves a rung's 12-row table in a data-pre="1"
+  // box (visibility hidden) with its waiting rows as skeleton cells, and a hidden element's CSS animation still runs: every
+  // frame of the explorer restyled them (36–48 elements a frame on rung 34 at 4×, the longer pick tasks of rungs 22–39). The
+  // page pauses them inside a data-pre="1" box; a new infinite animation must be placed on purpose (inside a box or not).
+  {
+    const page = readPage(), css = (page.match(/<style>([^]*?)<\/style>/) || ['', ''])[1];
+    const rules = [...css.replace(/@media[^{]*\{([^{}]*\{[^{}]*\})*\s*\}/g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [m[1].trim(), m[2]]);
+    const inf = rules.filter(([, b]) => /animation:[^;}]*infinite/.test(b)).map(([sel]) => sel).sort();
+    const known = ['.ltab td.sk i', '.skwait .skb', '.skwait .skl', '.stage::before'];
+    const spec = (sel) => { const t = sel.replace(/::?[\w-]+/g, (m) => (m.startsWith('::') ? ' ' : '.x')); return [(t.match(/#/g) || []).length, (t.match(/\.|\[/g) || []).length, (t.match(/(^|[\s>+~])[a-z]+/g) || []).length]; };
+    const gt = (a, b) => a[0] !== b[0] ? a[0] > b[0] : a[1] !== b[1] ? a[1] > b[1] : a[2] > b[2];
+    const pause = rules.find(([sel, b]) => sel === '.rung [data-pre="1"] td.sk i' && /^animation:none;?$/.test(b.trim()));
+    const order = css.indexOf('.rung [data-pre="1"]{position:absolute;left:0;right:0;visibility:hidden}\n.rung [data-pre="1"] td.sk i{animation:none}') >= 0;
+    const sk = (esrc.match(/class="sk"/g) || []).length, skI = (esrc.match(/<td class="sk"><i><\/i><\/td>/g) || []).length;
+    ok(JSON.stringify(inf) === JSON.stringify(known) && !!pause && order && gt(spec('.rung [data-pre="1"] td.sk i'), spec('.ltab td.sk i')) && sk > 0 && sk === skI,
+      `step 80: a box drawn but not shown runs no animation (infinite animations ${JSON.stringify(inf)}; the skeleton paused inside data-pre="1" ${!!pause && order}, outranking .ltab td.sk i ${JSON.stringify(spec('.rung [data-pre="1"] td.sk i'))} > ${JSON.stringify(spec('.ltab td.sk i'))}; ${skI} of ${sk} skeleton cells are td.sk > i)`);
+  }
   // Step 79: the measure's screenshots. --shots=<dir> is a flag, not the port; scripts/shots-diff.mjs fails (exit 1, the
   // rung named) when two pages differ before the guess in pixels, scroll height or accessibility tree, and passes a run
   // that differs only with the table full.
