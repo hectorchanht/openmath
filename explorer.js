@@ -4,7 +4,11 @@ function fmt(z){return z<1e4?(z<10?z.toFixed(z<1?2:1).replace(/\.0$/,''):M.group
 function cplx(a,b,d){return a.toFixed(d)+(b<0?' − ':' + ')+Math.abs(b).toFixed(d)+'i'}
 var JL={en:['Julia here','Mandelbrot'],zh:['呢點嘅 Julia','返 Mandelbrot']};
 var mdB=$('mdBtn'),mR39=$('mRung39'),mR39B=$('mRung39Btn'),mbti=$('mBothIntro'),mbtcp=document.querySelectorAll('#mBothCopyPick .fly'),mbtp=document.querySelectorAll('#mBothPick .fly'),mbtd=document.querySelectorAll('#mBothDec .fly'),mbtw=$('mBothWait'),mbts=$('mBothSay'),mbtg=$('mBothG'),mbtpl=$('mBothPlot'),mbtr=$('mBothReveal'),mbta=$('mBothAll'),mbtab=$('mBothAllBody'),mbtsm=$('mBothSum'),mR38=$('mRung38'),mR38B=$('mRung38Btn'),mlmi=$('mLimitIntro'),mlmcp=document.querySelectorAll('#mLimitCopyPick .fly'),mlmp=document.querySelectorAll('#mLimitPick .fly'),mlmd=document.querySelectorAll('#mLimitDec .fly'),mlmw=$('mLimitWait'),mlms=$('mLimitSay'),mlmg=$('mLimitG'),mlmpl=$('mLimitPlot'),mlmr=$('mLimitReveal'),mlma=$('mLimitAll'),mlmb=$('mLimitBody'),mlmab=$('mLimitAllBody'),mlmsm=$('mLimitSum'),mR37=$('mRung37'),mR37B=$('mRung37Btn'),mrli=$('mRulerIntro'),mrlcp=document.querySelectorAll('#mRulerCopyPick .fly'),mrlp=document.querySelectorAll('#mRulerPick .fly'),mrld=document.querySelectorAll('#mRulerDec .fly'),mrlw=$('mRulerWait'),mrls=$('mRulerSay'),mrlg=$('mRulerG'),mrlpl=$('mRulerPlot'),mrlr=$('mRulerReveal'),mrla=$('mRulerAll'),mrlb=$('mRulerBody'),mrlsm=$('mRulerSum'),mR36=$('mRung36'),mR36B=$('mRung36Btn'),mepi=$('mEpsIntro'),mepcp=document.querySelectorAll('#mEpsCopyPick .fly'),mepp=document.querySelectorAll('#mEpsPick .fly'),mepd=document.querySelectorAll('#mEpsDec .fly'),mepw=$('mEpsWait'),meps=$('mEpsSay'),mepg=$('mEpsG'),meppl=$('mEpsPlot'),mepr=$('mEpsReveal'),mepa=$('mEpsAll'),mepb=$('mEpsBody'),mepsm=$('mEpsSum'),mR35=$('mRung35'),mR35B=$('mRung35Btn'),mewi=$('mEtaIntro'),mewcp=document.querySelectorAll('#mEtaCopyPick .fly'),mewp=document.querySelectorAll('#mEtaPick .fly'),mewd=document.querySelectorAll('#mEtaDec .fly'),meww=$('mEtaWait'),mews=$('mEtaSay'),mewg=$('mEtaG'),mewpl=$('mEtaPlot'),mewr=$('mEtaReveal'),mewa=$('mEtaAll'),mewb=$('mEtaBody'),mewsm=$('mEtaSum'),mR34=$('mRung34'),mR34B=$('mRung34Btn'),mfoi=$('mFourthIntro'),mfocp=document.querySelectorAll('#mFourthCopyPick .fly'),mfop=document.querySelectorAll('#mFourthPick .fly'),mfod=document.querySelectorAll('#mFourthDec .fly'),mfow=$('mFourthWait'),mfos=$('mFourthSay'),mfog=$('mFourthG'),mfopl=$('mFourthPlot'),mfor=$('mFourthReveal'),mfoa=$('mFourthAll'),mfob=$('mFourthBody'),mfosm=$('mFourthSum'),mR33=$('mRung33'),mR33B=$('mRung33Btn'),msvi=$('mSolvedIntro'),msvcp=document.querySelectorAll('#mSolvedCopyPick .fly'),msvp=document.querySelectorAll('#mSolvedPick .fly'),msvd=document.querySelectorAll('#mSolvedDec .fly'),msvw=$('mSolvedWait'),msvs=$('mSolvedSay'),msvg=$('mSolvedG'),msvpl=$('mSolvedPlot'),msvr=$('mSolvedReveal'),msva=$('mSolvedAll'),msvb=$('mSolvedBody'),msvsm=$('mSolvedSum'),mR32=$('mRung32'),mR32B=$('mRung32Btn'),mfri=$('mFinerIntro'),mfrcp=document.querySelectorAll('#mFinerCopyPick .fly'),mfrp=document.querySelectorAll('#mFinerPick .fly'),mfrd=document.querySelectorAll('#mFinerDec .fly'),mfrw=$('mFinerWait'),mfrs=$('mFinerSay'),mfrg=$('mFinerG'),mfrpl=$('mFinerPlot'),mfrr=$('mFinerReveal'),mfra=$('mFinerAll'),mfrb=$('mFinerBody'),mfrsm=$('mFinerSum'),mR31=$('mRung31'),mR31B=$('mRung31Btn'),mcvi=$('mCurveIntro'),mcvcp=document.querySelectorAll('#mCurveCopyPick .fly'),mcvp=document.querySelectorAll('#mCurvePick .fly'),mcvd=document.querySelectorAll('#mCurveDec .fly'),mcvw=$('mCurveWait'),mcvs=$('mCurveSay'),mcvg=$('mCurveG'),mcvpl=$('mCurvePlot'),mcvr=$('mCurveReveal'),mcva=$('mCurveAll'),mcvb=$('mCurveBody'),mcvsm=$('mCurveSum'),mR30=$('mRung30'),mR30B=$('mRung30Btn'),msgi=$('mSignIntro'),msgcp=document.querySelectorAll('#mSignCopyPick .fly'),msgp=document.querySelectorAll('#mSignPick .fly'),msgd=document.querySelectorAll('#mSignDec .fly'),msgw=$('mSignWait'),msgs=$('mSignSay'),msgg=$('mSignG'),msgpl=$('mSignPlot'),msgr=$('mSignReveal'),msga=$('mSignAll'),msgb=$('mSignBody'),msgsm=$('mSignSum'),mR29=$('mRung29'),mR29B=$('mRung29Btn'),mlvi=$('mLeaveIntro'),mlvcp=document.querySelectorAll('#mLeaveCopyPick .fly'),mlvp=document.querySelectorAll('#mLeavePick .fly'),mlvd=document.querySelectorAll('#mLeaveDec .fly'),mlvw=$('mLeaveWait'),mlvs=$('mLeaveSay'),mlvg=$('mLeaveG'),mlvpl=$('mLeavePlot'),mlvr=$('mLeaveReveal'),mlva=$('mLeaveAll'),mlvb=$('mLeaveBody'),mlvsm=$('mLeaveSum'),mR28=$('mRung28'),mR28B=$('mRung28Btn'),mfni=$('mFineIntro'),mfncp=document.querySelectorAll('#mFineCopyPick .fly'),mfnp=document.querySelectorAll('#mFinePick .fly'),mfnd=document.querySelectorAll('#mFineDec .fly'),mfnw=$('mFineWait'),mfns=$('mFineSay'),mfng=$('mFineG'),mfnpl=$('mFinePlot'),mfnr=$('mFineReveal'),mfna=$('mFineAll'),mfnb=$('mFineBody'),mfnsm=$('mFineSum'),mR27=$('mRung27'),mR27B=$('mRung27Btn'),mwhi=$('mWholeIntro'),mwhcp=document.querySelectorAll('#mWholeCopyPick .fly'),mwhp=document.querySelectorAll('#mWholePick .fly'),mwhd=document.querySelectorAll('#mWholeDec .fly'),mwhw=$('mWholeWait'),mwhs=$('mWholeSay'),mwhg=$('mWholeG'),mwhpl=$('mWholePlot'),mwhr=$('mWholeReveal'),mwha=$('mWholeAll'),mwhb=$('mWholeBody'),mwhsm=$('mWholeSum'),mR26=$('mRung26'),mR26B=$('mRung26Btn'),mpei=$('mPastIntro'),mpecp=document.querySelectorAll('#mPastCopyPick .fly'),mpep=document.querySelectorAll('#mPastPick .fly'),mped=document.querySelectorAll('#mPastDec .fly'),mpew=$('mPastWait'),mpes=$('mPastSay'),mpeg=$('mPastG'),mpepl=$('mPastPlot'),mper=$('mPastReveal'),mpea=$('mPastAll'),mpeb=$('mPastBody'),mpesm=$('mPastSum'),mR25=$('mRung25'),mR25B=$('mRung25Btn'),mthi=$('mThirdIntro'),mthcp=document.querySelectorAll('#mThirdCopyPick .fly'),mthp=document.querySelectorAll('#mThirdPick .fly'),mthd=document.querySelectorAll('#mThirdDec .fly'),mthw=$('mThirdWait'),mths=$('mThirdSay'),mthg=$('mThirdG'),mthpl=$('mThirdPlot'),mthr=$('mThirdReveal'),mtha=$('mThirdAll'),mthb=$('mThirdBody'),mthsm=$('mThirdSum'),mR24=$('mRung24'),mR24B=$('mRung24Btn'),mrci=$('mReachIntro'),mrccp=document.querySelectorAll('#mReachCopyPick .fly'),mrcp=document.querySelectorAll('#mReachPick .fly'),mrcd=document.querySelectorAll('#mReachDec .fly'),mrcw=$('mReachWait'),mrcs=$('mReachSay'),mrcg=$('mReachG'),mrcpl=$('mReachPlot'),mrcr=$('mReachReveal'),mrca=$('mReachAll'),mrcb=$('mReachBody'),mrcsm=$('mReachSum'),mR23=$('mRung23'),mR23B=$('mRung23Btn'),msci=$('mSecondIntro'),msccp=document.querySelectorAll('#mSecondCopyPick .fly'),mscp=document.querySelectorAll('#mSecondPick .fly'),mscd=document.querySelectorAll('#mSecondDec .fly'),mscw=$('mSecondWait'),mscs=$('mSecondSay'),mscg=$('mSecondG'),mscpl=$('mSecondPlot'),mscr=$('mSecondReveal'),msca=$('mSecondAll'),mscb=$('mSecondBody'),mscsm=$('mSecondSum'),mR22=$('mRung22'),mR22B=$('mRung22Btn'),msti=$('mStartIntro'),mstcp=document.querySelectorAll('#mStartCopyPick .fly'),mstp=document.querySelectorAll('#mStartPick .fly'),mstd=document.querySelectorAll('#mStartDec .fly'),mstw=$('mStartWait'),msts=$('mStartSay'),mstg=$('mStartG'),mstpl=$('mStartPlot'),mstr=$('mStartReveal'),msta=$('mStartAll'),mstb=$('mStartBody'),mstsm=$('mStartSum'),mR21=$('mRung21'),mR21B=$('mRung21Btn'),mlgi=$('mLogIntro'),mlgcp=document.querySelectorAll('#mLogCopyPick .fly'),mlgp=document.querySelectorAll('#mLogPick .fly'),mlgd=document.querySelectorAll('#mLogDec .fly'),mlgw=$('mLogWait'),mlgs=$('mLogSay'),mlgg=$('mLogG'),mlgpl=$('mLogPlot'),mlgr=$('mLogReveal'),mlga=$('mLogAll'),mlgb=$('mLogBody'),mlgsm=$('mLogSum'),mR20=$('mRung20'),mR20B=$('mRung20Btn'),mwdi=$('mDieIntro'),mwdcp=document.querySelectorAll('#mDieCopyPick .fly'),mwdp=document.querySelectorAll('#mDiePick .fly'),mwdd=document.querySelectorAll('#mDieDec .fly'),mwdw=$('mDieWait'),mwds=$('mDieSay'),mwdg=$('mDieG'),mwdpl=$('mDiePlot'),mwdr=$('mDieReveal'),mLD=$('mLadder'),mR1=$('mRung1'),mR2=$('mRung2'),mR1B=$('mRung1Btn'),mR2B=$('mRung2Btn'),mhb=$('mHopBody'),mhi=$('mHopIntro'),mvd=$('mVerdict'),mhm=$('mHopMore'),mhml=$('mHopMoreLbl'),mhl=$('mHopLess'),mha=$('mHopAll'),msb=$('mSpinBody'),mss=$('mSpinSay'),msm=$('mSpinMore'),msml=$('mSpinMoreLbl'),msl=$('mSpinLess'),mR3=$('mRung3'),mR3B=$('mRung3Btn'),mbi=$('mBandIntro'),mbs=$('mBandSay'),mbc=$('mBands'),mbt=$('mBandTicks'),mbb=$('mBandBtn'),mR4=$('mRung4'),mR4B=$('mRung4Btn'),mli=$('mLoopIntro'),mls=$('mLoopSay'),mlk=$('mLoopKey'),mnb=$('mNightBtn'),mR5=$('mRung5'),mR5B=$('mRung5Btn'),msi=$('mSpokeIntro'),mks=$('mSpokeSay'),mab=$('mArmsBtn'),mfl=document.querySelectorAll('#mFly .fly'),mR6=$('mRung6'),mR6B=$('mRung6Btn'),mfi=$('mFareyIntro'),mfb=$('mFindBtn'),mfs=$('mFareySay'),mgu=$('mGuess'),mfas=$('mFArmsSay'),mfar=$('mFArmsRow'),mfab=$('mFArmsBtn'),mal=$('mAgainLbl'),mag=$('mAgain'),mR7=$('mRung7'),mR7B=$('mRung7Btn'),mbi7=$('mBobIntro'),mbs7=$('mBobSay'),mbg7=$('mBGuess'),mpar=document.querySelectorAll('#mParent .fly'),mkid=document.querySelectorAll('#mKid .fly'),mR8=$('mRung8'),mR8B=$('mRung8Btn'),mji=$('mJbIntro'),mjs=$('mJbSay'),mjg=$('mJGuess'),mjo=$('mJbOpen'),mjol=$('mJbOpenLbl'),mjp=document.querySelectorAll('#mJbPick .fly'),mR9=$('mRung9'),mR9B=$('mRung9Btn'),mri=$('mRayIntro'),mrs=$('mRaySay'),mro=$('mRayOpen'),mrol=$('mRayOpenLbl'),mrh=$('mRayHops'),mrq1=$('mRayQ1'),mrg1=$('mRayG1'),mrq2=$('mRayQ2'),mrg2=$('mRayG2'),mrv=$('mRayReveal'),mrt=$('mRayTab'),mrb=$('mRayBody'),mrp=document.querySelectorAll('#mRayPick .fly'),mR10=$('mRung10'),mR10B=$('mRung10Btn'),mwi=$('mWakeIntro'),mws=$('mWakeSay'),mwg=$('mWakeG'),mwr=$('mWakeReveal'),mwp=document.querySelectorAll('#mWakePick .fly'),mR11=$('mRung11'),mR11B=$('mRung11Btn'),mai=$('mLandIntro'),mas=$('mLandSay'),mag11=$('mLandG'),mar=$('mLandReveal'),mabr=$('mLandBinRow'),mab11=$('mLandBin'),map11=document.querySelectorAll('#mLandPick .fly'),mast=document.querySelectorAll('#mLandStep button'),mR12=$('mRung12'),mR12B=$('mRung12Btn'),mpi=$('mPairIntro'),mps=$('mPairSay'),mpg=$('mPairG'),mpr=$('mPairReveal'),mpbr=$('mPairBinRow'),mpb=$('mPairBin'),mpp=document.querySelectorAll('#mPairPick .fly'),mpst=document.querySelectorAll('#mPairStep button'),mR13=$('mRung13'),mR13B=$('mRung13Btn'),mci=$('mCopyIntro'),mcs=$('mCopySay'),mcg=$('mCopyG'),mcr=$('mCopyReveal'),mcbr=$('mCopyBinRow'),mcb=$('mCopyBin'),mcp=document.querySelectorAll('#mCopyPick .fly'),mtp=document.querySelectorAll('#mTunePick .fly'),mR14=$('mRung14'),mR14B=$('mRung14Btn'),mki=$('mTipIntro'),mkS=$('mTipSay'),mkg=$('mTipG'),mkr=$('mTipReveal'),mkbr=$('mTipBinRow'),mkb=$('mTipBin'),mkcp=document.querySelectorAll('#mTipCopyPick .fly'),mkp=document.querySelectorAll('#mTipPick .fly'),mR15=$('mRung15'),mR15B=$('mRung15Btn'),mfki=$('mForkIntro'),mfks=$('mForkSay'),mfkg=$('mForkG'),mfkr=$('mForkReveal'),mfkbr=$('mForkBinRow'),mfkb=$('mForkBin'),mfkcp=document.querySelectorAll('#mForkCopyPick .fly'),mfkp=document.querySelectorAll('#mForkPick .fly'),mR16=$('mRung16'),mR16B=$('mRung16Btn'),mami=$('mArmIntro'),mams=$('mArmSay'),mamg=$('mArmG'),mamr=$('mArmReveal'),mamcp=document.querySelectorAll('#mArmCopyPick .fly'),mamp=document.querySelectorAll('#mArmPick .fly'),mamsd=document.querySelectorAll('#mArmSide .fly'),mR17=$('mRung17'),mR17B=$('mRung17Btn'),mtwi=$('mTwinIntro'),mtws=$('mTwinSay'),mtwg=$('mTwinG'),mtwr=$('mTwinReveal'),mtwcp=document.querySelectorAll('#mTwinCopyPick .fly'),mtwp=document.querySelectorAll('#mTwinPick .fly'),mtwsd=document.querySelectorAll('#mTwinSide .fly'),mR18=$('mRung18'),mR18B=$('mRung18Btn'),mtni=$('mTurnIntro'),mtns=$('mTurnSay'),mtng=$('mTurnG'),mtnr=$('mTurnReveal'),mtncp=document.querySelectorAll('#mTurnCopyPick .fly'),mtnp=document.querySelectorAll('#mTurnPick .fly'),mtnsd=document.querySelectorAll('#mTurnSide .fly'),mtndp=document.querySelectorAll('#mTurnDepth .fly'),mR19=$('mRung19'),mR19B=$('mRung19Btn'),mwgi=$('mWigIntro'),mwgs=$('mWigSay'),mwgg=$('mWigG'),mwgr=$('mWigReveal'),mwgzb=$('mWigZoomBox'),mwgcp=document.querySelectorAll('#mWigCopyPick .fly'),mwgp=document.querySelectorAll('#mWigPick .fly'),mwgsd=document.querySelectorAll('#mWigSide .fly'),mwgz=document.querySelectorAll('#mWigZoom .fly');
-function put(el,en,zh){el.dataset.en=en;el.dataset.zh=zh;el.textContent=window.__zh?zh:en;}
+// Step 76: a redraw writes only what changed. put and putHTML skip a write that would leave the element as it is (a guess redraws the whole rung: its intro, the table skeleton, all equal), so the browser re-parses and lays out only what the guess changed; a plot's width comes from plotW, the ladder's width a ResizeObserver last saw, never a geometry read between the panel's writes.
+function put(el,en,zh){var t=window.__zh?zh:en;if(el.dataset.en===en&&el.dataset.zh===zh&&el.textContent===t)return;el.dataset.en=en;el.dataset.zh=zh;el.textContent=t;}
+function putHTML(el,s){if(el._h===s)return;el._h=s;el.innerHTML=s;}
+var ladW=0;try{new ResizeObserver(function(es){var w=es[es.length-1].contentRect.width;if(w>0)ladW=w;}).observe(mLD);}catch(e){}
+function plotW(el){return ladW||el.clientWidth;}
 function sb(n){return String(n).split('').map(function(d){return '₀₁₂₃₄₅₆₇₈₉'[+d];}).join('');}
 function cz(p){return cplx(p[0],p[1],3);}
 function ln(r){return r<1e4?r.toFixed(3):r.toExponential(2);}
@@ -291,7 +295,7 @@ put(mwgr,'Worst gap between a white tick and the amber one it lands on, after ea
 function sig(a){var d=a*180/Math.PI;return (d>=0.1?d.toFixed(2):d.toPrecision(2))+'°';}
 function powDeg(p){return (p>=0?String(Math.pow(10,p)):'0.'+'0'.repeat(-p-1)+'1')+'°';}
 function dieName(q){return q.id==='less'?['about '+q.v+'×','大約 '+q.v+' 倍']:[q.v+'×',q.v+' 倍'];}
-function diePlot(R,d){var w=Math.max(280,Math.round(mwdpl.clientWidth||360)),G=M.ratePlot(R,w),b=G.box,zh=!!window.__zh,i;
+function diePlot(R,d){var w=Math.max(280,Math.round(plotW(mwdpl)||360)),G=M.ratePlot(R,w),b=G.box,zh=!!window.__zh,i;
 var tx=function(x,y,en,zhs,a,extra){return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+a+'" fill="#f2f0ea" font-size="12"'+(extra||'')+' data-en="'+en+'" data-zh="'+zhs+'">'+(zh?zhs:en)+'</text>';};
 var s='<svg viewBox="0 0 '+G.w+' '+G.h+'" width="'+G.w+'" height="'+G.h+'" style="display:block;width:100%;height:auto" role="img" aria-label="'+(zh?'對數圖：每個差對住佢個圈':'Log-log plot: each gap against its circle')+'">';
 s+='<rect x="'+b[0]+'" y="'+b[1]+'" width="'+(b[2]-b[0])+'" height="'+(b[3]-b[1])+'" fill="none" stroke="rgba(242,240,234,.3)"/>';
@@ -302,10 +306,10 @@ s+=tx((b[0]+b[2])/2,b[3]+34,'the circle, 10× smaller each step →','個圈，�
 s+=tx(14,(b[1]+b[3])/2,'gap','差','middle',' transform="rotate(-90 14 '+((b[1]+b[3])/2).toFixed(1)+')"');
 [[G.j,'#f2f0ea'],[G.m,'#f5a623']].forEach(function(S){var l=S[0].line;s+='<line x1="'+l[0][0].toFixed(1)+'" y1="'+l[0][1].toFixed(1)+'" x2="'+l[1][0].toFixed(1)+'" y2="'+l[1][1].toFixed(1)+'" stroke="'+S[1]+'" stroke-width="2"/>';
 for(i=0;i<S[0].pts.length;i++)s+='<circle cx="'+S[0].pts[i][0].toFixed(1)+'" cy="'+S[0].pts[i][1].toFixed(1)+'" r="5" fill="'+S[1]+'" stroke="#0b0b10" stroke-width="2"/>';});
-mwdpl.innerHTML=s+'</svg>';}
+putHTML(mwdpl,s+'</svg>');}
 // Rung 21: the climb of gap / r predicted from dρ/dc against rung 20's measured climb.
 function logName(id){return id==='same'?['All the same','全部一樣']:['1/'+id.split('.')[1]+' fork','1/'+id.split('.')[1]+' 分叉'];}
-function logPlot(G,d){var w=Math.max(280,Math.round(mlgpl.clientWidth||360)),h=Math.round(Math.max(190,Math.min(300,0.55*w))),x0=48,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh,i;
+function logPlot(G,d){var w=Math.max(280,Math.round(plotW(mlgpl)||360)),h=Math.round(Math.max(190,Math.min(300,0.55*w))),x0=48,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh,i;
 var ms=G.R.mperR,pl=G.line,hi=Math.ceil(Math.max.apply(null,ms.concat(pl))),X=function(k){return x0+(x1-x0)*k/4;},Y=function(v){return y1-(y1-y0)*(v-1)/(hi-1);};
 var tx=function(x,y,en,zhs,a,extra){return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+a+'" fill="#f2f0ea" font-size="12"'+(extra||'')+' data-en="'+en+'" data-zh="'+zhs+'">'+(zh?zhs:en)+'</text>';};
 var s='<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" style="display:block;width:100%;height:auto" role="img" aria-label="'+(zh?'差 / r 每個圈：量到（黃點）同預計（白線）':'gap / r on each circle: measured (amber dots) and predicted (white line)')+'">';
@@ -317,10 +321,10 @@ s+=tx((x0+x1)/2,y1+34,'the circle, 10× smaller each step →','個圈，每格�
 s+=tx(14,(y0+y1)/2,'gap / r','差 / r','middle',' transform="rotate(-90 14 '+((y0+y1)/2).toFixed(1)+')"');
 s+='<line x1="'+X(0).toFixed(1)+'" y1="'+Y(pl[0]).toFixed(1)+'" x2="'+X(4).toFixed(1)+'" y2="'+Y(pl[4]).toFixed(1)+'" stroke="#f2f0ea" stroke-width="2" stroke-dasharray="6 4"/>';
 for(i=0;i<5;i++)s+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(ms[i]).toFixed(1)+'" r="5" fill="#f5a623" stroke="#0b0b10" stroke-width="2"/>';
-mlgpl.innerHTML=s+'</svg>';}
+putHTML(mlgpl,s+'</svg>');}
 function startName(id){return {less:['Smaller','細啲'],same:['About the same','差唔多一樣'],few:['A few times bigger (2–5×)','大幾倍（2–5 倍）'],ten:['Ten times bigger or more','大十倍或以上']}[id];}
 function degs(a){var g=a*180/Math.PI;return (g<0.1?g.toFixed(4):g<1?g.toFixed(3):g.toFixed(2))+'°';}
-function startPlot(G,d){var w=Math.max(280,Math.round(mstpl.clientWidth||360)),h=Math.round(Math.max(190,Math.min(300,0.55*w))),x0=48,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh,i;
+function startPlot(G,d){var w=Math.max(280,Math.round(plotW(mstpl)||360)),h=Math.round(Math.max(190,Math.min(300,0.55*w))),x0=48,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh,i;
 var ms=G.mline,pl=G.pline,jl=G.stages[0].line,hi=Math.ceil(Math.max.apply(null,ms.concat(pl))),X=function(k){return x0+(x1-x0)*k/4;},Y=function(v){return y1-(y1-y0)*v/hi;};
 var tx=function(x,y,en,zhs,a,extra){return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+a+'" fill="#f2f0ea" font-size="12"'+(extra||'')+' data-en="'+en+'" data-zh="'+zhs+'">'+(zh?zhs:en)+'</text>';};
 var s='<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" style="display:block;width:100%;height:auto" role="img" aria-label="'+(zh?'每個圈嘅差 / r：量到（黃點）、預計（白色虛線）、J_c 經 λ（灰線）':'gap / r on each circle: measured (amber dots), predicted (dashed white), J_c through λ (grey)')+'">';
@@ -336,16 +340,16 @@ s+='<polyline points="'+poly([1,1,1,1,1])+'" fill="none" stroke="#9a97a3" stroke
 s+='<polyline points="'+poly(jl)+'" fill="none" stroke="#9a97a3" stroke-width="2"/>';
 s+='<polyline points="'+poly(pl)+'" fill="none" stroke="#f2f0ea" stroke-width="2" stroke-dasharray="6 4"/>';
 for(i=0;i<5;i++)s+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(ms[i]).toFixed(1)+'" r="5" fill="#f5a623" stroke="#0b0b10" stroke-width="2"/>';
-mstpl.innerHTML=s+'</svg>';}
+putHTML(mstpl,s+'</svg>');}
 var startRows=null;
 function startRowLanded(){var L2=ex.ladder();if(L2.md===22&&L2.wstart&&L2.wstart.guess!==null)startTable(L2.wstart);}
 function startTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!startRows){startRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!startRows[i]&&M.chainReady(22,p[0],p[1]))startRows[i]=M.rowKeep('start',M.wiggleStart(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;};
-mstb.innerHTML=all.map(function(p,i){var G=startRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mstb,all.map(function(p,i){var G=startRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!G)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td class="x">'+G.a.measured.toFixed(2)+'</td><td>'+G.a.predicted.toFixed(2)+'</td><td>'+G.first.toFixed(2)+'</td><td>'+G.rest[0].toFixed(2)+'–'+G.rest[1].toFixed(2)+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td class="x">'+G.a.measured.toFixed(2)+'</td><td>'+G.a.predicted.toFixed(2)+'</td><td>'+G.first.toFixed(2)+'</td><td>'+G.rest[0].toFixed(2)+'–'+G.rest[1].toFixed(2)+'</td></tr>';}).join(''));
 var next=startRows.indexOf(null);
 if(next<0){var fs=startRows.map(function(G){return G.first;}),lo=Math.min.apply(null,startRows.map(function(G){return G.rest[0];})).toFixed(2),hi=Math.max.apply(null,startRows.map(function(G){return G.rest[1];})).toFixed(2),flo=Math.min.apply(null,fs).toFixed(2),fhi=Math.max.apply(null,fs).toFixed(2);
 put(mstsm,'All 12 copy × fork, measured / predicted: on r/10 to r/10⁴ '+lo+'–'+hi+' (within 7%); on the biggest circle r '+flo+'–'+fhi+' (the first order runs out there).','12 個複製品 × 分叉，量到 / 預計：r/10 至 r/10⁴ '+lo+'–'+hi+'（7% 以內）；最大嗰個圈 r '+flo+'–'+fhi+'（一階喺嗰度唔夠）。');return;}
@@ -356,12 +360,12 @@ for(i=0;i<mstcp.length;i++){var d=mstcp[i].dataset;mstcp[i].setAttribute('aria-p
 for(i=0;i<mstp.length;i++){var e=mstp[i].dataset;mstp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mstd.length;i++)mstd[i].setAttribute('aria-pressed',String(+mstd[i].dataset.d===K.d));
 var g=K.guess!==null;mstw.hidden=!K.pending;msts.hidden=K.pending;mstg.hidden=!G;mstpl.hidden=!G||!g;mstr.hidden=!G||!g;msta.hidden=!G||!g;
-if(K.pending){put(msti,'','');mstpl.innerHTML='';return;}
-if(!G){put(msti,'','');put(msts,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mstpl.innerHTML='';return;}
+if(K.pending){put(msti,'','');putHTML(mstpl,'');return;}
+if(!G){put(msti,'','');put(msts,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mstpl,'');return;}
 var X=G.X,C=X.C,lo=C.lo.join('/'),hi=C.hi.join('/'),cx=function(a){return cplx(a[0],a[1],0);},C0=G.circles[0];
 put(msti,'Rung 21 predicted how fast the Mandelbrot gap / r climbs round the copy\'s fork c = '+cz(X.point)+' (between '+lo+' and '+hi+'), but still divided by the measured first circle\'s gap / r: the a in gap ≈ r × (a + b · log(1/r)). Here the whole gap is predicted from the Julia set J_c alone. A point c′ = c + ε is on a parameter ray where it sits on its own Julia set\'s ray, so ε = λη · exp((D − α₂/α) λη + (β₂/β) η): rung 18\'s picture (J_c through λ), bent by the hops (α₂/α = '+cx(G.a2a)+', β₂/β = '+cx(G.b2b)+') and drifted by D, how J_c\'s own ray moves when c moves. D climbs by −ρ′/ρ every trip round the loop (rung 21\'s drift) from a start D₀ = '+cx(G.d0)+'. On the picture: rung 20\'s circles, the measured rays (amber), and once guessed the predicted rays (dashed white).','第 21 級預計到 Mandelbrot 集合嘅差 / r 喺複製品嘅分叉 c = '+cz(X.point)+'（'+lo+' 同 '+hi+' 之間）升得幾快，但仲係除以第一個圈量到嘅差 / r：差 ≈ r ×（a + b · log(1/r)）入面嘅 a。呢度成個差都預計，淨係用 Julia 集合 J_c。一點 c′ = c + ε 喺參數射線上面，即係佢喺自己個 Julia 集合嘅射線上面，所以 ε = λη · exp((D − α₂/α) λη + (β₂/β) η)：第 18 級嘅圖（J_c 經 λ），加跳嘅彎（α₂/α = '+cx(G.a2a)+'，β₂/β = '+cx(G.b2b)+'）同偏差 D：c 郁嘅時候 J_c 自己條射線點郁。D 每兜一個圈升 −ρ′/ρ（第 21 級嘅偏差），由起點 D₀ = '+cx(G.d0)+' 開始。圖上：第 20 級嘅圈、量到嘅射線（黃色），估完之後仲有預計嘅射線（白色虛線）。');
-mstg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===G.choices.right,nm=startName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
-if(!g){put(msts,'On the biggest circle r the Julia set\'s gap (rung 20) is '+degs(C0.jgap)+'. The Mandelbrot set\'s gap on the same circle is…','喺最大嗰個圈 r，Julia 集合嘅差（第 20 級）係 '+degs(C0.jgap)+'。Mandelbrot 集合喺同一個圈嘅差係…');mstpl.innerHTML='';mstb.innerHTML='';put(mstr,'','');return;}
+putHTML(mstg,K.ids.map(function(id){var me=K.guess===id,right=id===G.choices.right,nm=startName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
+if(!g){put(msts,'On the biggest circle r the Julia set\'s gap (rung 20) is '+degs(C0.jgap)+'. The Mandelbrot set\'s gap on the same circle is…','喺最大嗰個圈 r，Julia 集合嘅差（第 20 級）係 '+degs(C0.jgap)+'。Mandelbrot 集合喺同一個圈嘅差係…');putHTML(mstpl,'');putHTML(mstb,'');put(mstr,'','');return;}
 var rn=startName(G.choices.right),gn=startName(K.guess);
 put(msts,(K.right?'Right: ':'Not '+gn[0].toLowerCase()+': ')+'it is '+degs(C0.mgap)+', '+G.against.toFixed(2)+'× the Julia gap. Predicted from J_c alone: '+degs(C0.pgap)+' (measured / predicted '+G.first.toFixed(2)+').',(K.right?'啱：':'唔係'+gn[1]+'：')+'係 '+degs(C0.mgap)+'，Julia 嘅差嘅 '+G.against.toFixed(2)+' 倍。淨係用 J_c 預計：'+degs(C0.pgap)+'（量到 / 預計 '+G.first.toFixed(2)+'）。');
 startPlot(G,K.d);
@@ -370,7 +374,7 @@ var on=K.d<0?['This is not one of the circles: tap a circle to come back.','呢�
 put(mstr,'Measured / predicted gap on each circle: '+per.join(', ')+'. On the plot, as multiples of the Julia gap / r: amber dots measured, dashed white predicted, grey J_c through λ alone. Built up on the biggest circle: J_c through λ '+st[0]+'×, + the climb '+st[1]+'×, + the drift\'s start D₀ '+st[2]+'×, + the hops\' bend '+st[3]+'×; measured '+G.a.measured.toFixed(2)+'×. '+on[0],'每個圈量到 / 預計嘅差：'+per.join('、')+'。圖上係 Julia 嘅差 / r 嘅倍數：黃點量到，白色虛線預計，灰線淨係 J_c 經 λ。喺最大嗰個圈一步步加：J_c 經 λ '+st[0]+' 倍，+ 升幅 '+st[1]+' 倍，+ 偏差嘅起點 D₀ '+st[2]+' 倍，+ 跳嘅彎 '+st[3]+' 倍；量到 '+G.a.measured.toFixed(2)+' 倍。'+on[1]);
 startTable(K);}
 function secondName(id){return {barely:['Barely moves it','差唔多唔郁'],part:['Closer, but still off','近咗，但仲差啲'],close:['Closes the gap (within 5%)','追返（5% 以內）'],over:['Overshoots','超過咗']}[id];}
-function secondPlot(S,d){var w=Math.max(280,Math.round(mscpl.clientWidth||360)),h=Math.round(Math.max(190,Math.min(300,0.55*w))),x0=48,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh,i;
+function secondPlot(S,d){var w=Math.max(280,Math.round(plotW(mscpl)||360)),h=Math.round(Math.max(190,Math.min(300,0.55*w))),x0=48,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh,i;
 var ms=S.mline,pl=S.pline,fl=S.fline,hi=Math.ceil(Math.max.apply(null,ms.concat(pl,fl))),X=function(k){return x0+(x1-x0)*k/4;},Y=function(v){return y1-(y1-y0)*v/hi;};
 var tx=function(x,y,en,zhs,a,extra){return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+a+'" fill="#f2f0ea" font-size="12"'+(extra||'')+' data-en="'+en+'" data-zh="'+zhs+'">'+(zh?zhs:en)+'</text>';};
 var s='<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" style="display:block;width:100%;height:auto" role="img" aria-label="'+(zh?'每個圈嘅差 / r：量到（黃點）、二階（白色虛線）、一階（灰色點線）':'gap / r on each circle: measured (amber dots), second order (dashed white), first order (dotted grey)')+'">';
@@ -385,16 +389,16 @@ var poly=function(ys){return ys.map(function(y,k){return X(k).toFixed(1)+','+Y(y
 s+='<polyline points="'+poly(fl)+'" fill="none" stroke="#9a97a3" stroke-width="2" stroke-dasharray="2 4"/>';
 s+='<polyline points="'+poly(pl)+'" fill="none" stroke="#f2f0ea" stroke-width="2" stroke-dasharray="6 4"/>';
 for(i=0;i<5;i++)s+='<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(ms[i]).toFixed(1)+'" r="5" fill="#f5a623" stroke="#0b0b10" stroke-width="2"/>';
-mscpl.innerHTML=s+'</svg>';}
+putHTML(mscpl,s+'</svg>');}
 var secondRows=null;
 function secondRowLanded(){var L2=ex.ladder();if(L2.md===23&&L2.wsecond&&L2.wsecond.guess!==null)secondTable(L2.wsecond);}
 function secondTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!secondRows){secondRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!secondRows[i]&&M.chainReady(23,p[0],p[1]))secondRows[i]=M.rowKeep('second',M.wiggleSecond(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;};
-mscb.innerHTML=all.map(function(p,i){var S=secondRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mscb,all.map(function(p,i){var S=secondRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!S)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+S.firstBig.toFixed(2)+'</td><td class="x">'+S.big.toFixed(2)+'</td><td>'+S.range[0].toFixed(2)+'–'+S.range[1].toFixed(2)+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+S.firstBig.toFixed(2)+'</td><td class="x">'+S.big.toFixed(2)+'</td><td>'+S.range[0].toFixed(2)+'–'+S.range[1].toFixed(2)+'</td></tr>';}).join(''));
 var next=secondRows.indexOf(null);
 if(next<0){var lo=Math.min.apply(null,secondRows.map(function(S){return S.range[0];})).toFixed(2),hi=Math.max.apply(null,secondRows.map(function(S){return S.range[1];})).toFixed(2),fs=secondRows.map(function(S){return S.firstBig;}),bs=secondRows.map(function(S){return S.big;}),flo=Math.min.apply(null,fs).toFixed(2),fhi=Math.max.apply(null,fs).toFixed(2),blo=Math.min.apply(null,bs).toFixed(2),bhi=Math.max.apply(null,bs).toFixed(2);
 put(mscsm,'All 12 copy × fork, measured / predicted on the biggest circle: first order '+flo+'–'+fhi+', second order '+blo+'–'+bhi+'; second order on all five circles '+lo+'–'+hi+'.','12 個複製品 × 分叉，最大嗰個圈量到 / 預計：一階 '+flo+'–'+fhi+'，二階 '+blo+'–'+bhi+'；二階五個圈全部 '+lo+'–'+hi+'。');return;}
@@ -405,12 +409,12 @@ for(i=0;i<msccp.length;i++){var d=msccp[i].dataset;msccp[i].setAttribute('aria-p
 for(i=0;i<mscp.length;i++){var e=mscp[i].dataset;mscp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mscd.length;i++)mscd[i].setAttribute('aria-pressed',String(+mscd[i].dataset.d===K.d));
 var g=K.guess!==null;mscw.hidden=!K.pending;mscs.hidden=K.pending;mscg.hidden=!S;mscpl.hidden=!S||!g;mscr.hidden=!S||!g;msca.hidden=!S||!g;
-if(K.pending){put(msci,'','');mscpl.innerHTML='';return;}
-if(!S){put(msci,'','');put(mscs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mscpl.innerHTML='';return;}
+if(K.pending){put(msci,'','');putHTML(mscpl,'');return;}
+if(!S){put(msci,'','');put(mscs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mscpl,'');return;}
 var X=S.X,C=X.C,lo=C.lo.join('/'),hi=C.hi.join('/'),cx=function(a){return cplx(a[0],a[1],0);},C0=S.circles[0],fb=S.firstBig.toFixed(2);
 put(msci,'Rung 22 predicted the whole gap round the copy\'s fork c = '+cz(X.point)+' (between '+lo+' and '+hi+') to first order: ε = λη · exp((D − α₂/α) λη + (β₂/β) η). Here it keeps the ε² terms too. Three new pieces: E = d²/dc² log ζ, how fast the drift D itself changes when c moves; the hops\' third derivatives (α₃/α = '+cx(S.a3)+', β₃/β = '+cx(S.b3)+'); and the cross term: rung 22 put λη for ε inside its own exponent, here the first-order ε goes back in. In all: log ε = log(λη) + b₂η + (b₃ − b₂²/2)η² + (D − a₂)ε + (½E − a₃ + a₂²/2)ε², a₂ = α₂/α, a₃ = α₃/α, b₂ = β₂/β, b₃ = β₃/β. Every derivative comes from power series in c, not from a chain rule written out. On the picture: rung 20\'s circles, the measured rays (amber), and once guessed the first order (dotted grey) and the second order (dashed white).','第 22 級喺複製品嘅分叉 c = '+cz(X.point)+'（'+lo+' 同 '+hi+' 之間）用一階預計成個差：ε = λη · exp((D − α₂/α) λη + (β₂/β) η)。呢度連 ε² 嗰幾項都留低。三樣新嘢：E = d²/dc² log ζ，c 郁嘅時候偏差 D 自己變得幾快；跳嘅三階導數（α₃/α = '+cx(S.a3)+'，β₃/β = '+cx(S.b3)+'）；同交叉項：第 22 級喺佢自己個指數入面用 λη 代替 ε，呢度將一階嘅 ε 放返入去。總共：log ε = log(λη) + b₂η + (b₃ − b₂²/2)η² + (D − a₂)ε + (½E − a₃ + a₂²/2)ε²，a₂ = α₂/α，a₃ = α₃/α，b₂ = β₂/β，b₃ = β₃/β。每個導數都係由 c 嘅冪級數計出嚟，唔係手寫連鎖律。圖上：第 20 級嘅圈、量到嘅射線（黃色），估完之後仲有一階（灰色點線）同二階（白色虛線）。');
-mscg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===S.choices.right,nm=secondName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
-if(!g){put(mscs,'On the biggest circle r the Mandelbrot gap is '+degs(C0.mgap)+'; rung 22\'s first order predicts '+degs(C0.gaps.first)+' (measured / predicted '+fb+'). With the ε² terms, measured / predicted…','喺最大嗰個圈 r，Mandelbrot 嘅差係 '+degs(C0.mgap)+'；第 22 級嘅一階預計 '+degs(C0.gaps.first)+'（量到 / 預計 '+fb+'）。加埋 ε² 嗰幾項，量到 / 預計…');mscpl.innerHTML='';mscb.innerHTML='';put(mscr,'','');return;}
+putHTML(mscg,K.ids.map(function(id){var me=K.guess===id,right=id===S.choices.right,nm=secondName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
+if(!g){put(mscs,'On the biggest circle r the Mandelbrot gap is '+degs(C0.mgap)+'; rung 22\'s first order predicts '+degs(C0.gaps.first)+' (measured / predicted '+fb+'). With the ε² terms, measured / predicted…','喺最大嗰個圈 r，Mandelbrot 嘅差係 '+degs(C0.mgap)+'；第 22 級嘅一階預計 '+degs(C0.gaps.first)+'（量到 / 預計 '+fb+'）。加埋 ε² 嗰幾項，量到 / 預計…');putHTML(mscpl,'');putHTML(mscb,'');put(mscr,'','');return;}
 var gn=secondName(K.guess);
 put(mscs,(K.right?'Right: ':'Not "'+gn[0].toLowerCase()+'": ')+'the second order predicts '+degs(C0.pgap)+' against '+degs(C0.mgap)+' measured: measured / predicted '+fb+' → '+S.big.toFixed(2)+'.',(K.right?'啱：':'唔係「'+gn[1]+'」：')+'二階預計 '+degs(C0.pgap)+'，量到 '+degs(C0.mgap)+'：量到 / 預計 '+fb+' → '+S.big.toFixed(2)+'。');
 secondPlot(S,K.d);
@@ -420,7 +424,7 @@ put(mscr,'Measured / predicted on each circle, first order → second order: '+p
 secondTable(K);}
 function reachName(id){return {barely:['Barely further (under 1.5×)','差唔多冇得再遠（少過 1.5 倍）'],two:['About 2× further (1.5–3×)','遠大約 2 倍（1.5–3 倍）'],more:['3× further or more','遠 3 倍或以上'],edge:['All the way to the edge','一直去到邊']}[id];}
 function reachAt(o,d){return o.reach===null?'< 0.01':o.toEdge?'≥ '+o.reach:o.reach.toFixed(d||2);}
-function reachPlot(X,d){var w=Math.max(280,Math.round(mrcpl.clientWidth||360)),h=Math.round(Math.max(200,Math.min(320,0.6*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh,i;
+function reachPlot(X,d){var w=Math.max(280,Math.round(plotW(mrcpl)||360)),h=Math.round(Math.max(200,Math.min(320,0.6*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh,i;
 var C=X.circles,E=X.edge,held=C.slice(0,E),XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[0.95,1.05];
 held.forEach(function(c){if(c.r1!==null)vals.push(c.r1);if(c.r2!==null)vals.push(c.r2);});
 var lo=Math.floor(Math.min.apply(null,vals)*20)/20,hi=Math.ceil(Math.max.apply(null,vals)*20)/20,Y=function(v){return y1-(y1-y0)*(v-lo)/(hi-lo);};
@@ -440,9 +444,9 @@ s+=tx(14,(y0+y1)/2,'measured / predicted','量到 / 預計','middle',' transform
 s+='<polyline points="'+pts.map(function(c){return XS(c.s).toFixed(1)+','+Y(c[o[0]]).toFixed(1);}).join(' ')+'" fill="none" stroke="'+o[1]+'" stroke-width="2" stroke-dasharray="'+o[2]+'"/>';
 pts.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(c[o[0]]).toFixed(1)+'" r="4" fill="'+o[1]+'" stroke="#0b0b10" stroke-width="2"/>';});
 if(o[3].reach!==null&&!o[3].toEdge)s+='<line x1="'+XS(o[3].reach).toFixed(1)+'" x2="'+XS(o[3].reach).toFixed(1)+'" y1="'+(y1-14)+'" y2="'+y1+'" stroke="'+o[1]+'" stroke-width="3"/>';});
-mrcpl.innerHTML=s+'</svg>';}
+putHTML(mrcpl,s+'</svg>');}
 function thirdName(id){return {nearer:['Nearer in (under 0.8× as far)','近啲（少過 0.8 倍咁遠）'],same:['About the same place (0.8–1.25×)','差唔多同一個地方（0.8–1.25 倍）'],further:['Further out (1.25× or more)','再遠啲（1.25 倍或以上）']}[id];}
-function thirdPlot(T,d){var w=Math.max(280,Math.round(mthpl.clientWidth||360)),h=Math.round(Math.max(200,Math.min(320,0.6*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function thirdPlot(T,d){var w=Math.max(280,Math.round(plotW(mthpl)||360)),h=Math.round(Math.max(200,Math.min(320,0.6*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=T.circles,E=T.edge,held=C.slice(0,E),XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[0.95,1.05];
 held.forEach(function(c){['r2','r3','rs'].forEach(function(k){if(c[k]!==null)vals.push(c[k]);});});
 var lo=Math.max(0.7,Math.floor(Math.min.apply(null,vals)*20)/20),hi=Math.min(1.3,Math.ceil(Math.max.apply(null,vals)*20)/20),Y=function(v){return y1-(y1-y0)*(v-lo)/(hi-lo);};
@@ -464,16 +468,16 @@ s+='<g clip-path="url(#thClip)">';
 s+='<polyline points="'+pts.map(function(c){return XS(c.s).toFixed(1)+','+Y(c[o[0]]).toFixed(1);}).join(' ')+'" fill="none" stroke="'+o[1]+'" stroke-width="'+(o[2]?2:1.5)+'"'+(o[2]?' stroke-dasharray="'+o[2]+'"':'')+'/>';
 pts.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(c[o[0]]).toFixed(1)+'" r="4" fill="'+o[4]+'" stroke="'+(o[2]?'#0b0b10':o[1])+'" stroke-width="2"/>';});
 if(o[3].reach!==null&&!o[3].toEdge)s+='<line x1="'+XS(o[3].reach).toFixed(1)+'" x2="'+XS(o[3].reach).toFixed(1)+'" y1="'+(y1-14)+'" y2="'+y1+'" stroke="'+o[1]+'" stroke-width="3"/>';});
-mthpl.innerHTML=s+'</g></svg>';}
+putHTML(mthpl,s+'</g></svg>');}
 var thirdRows=null;
 function thirdRowLanded(){var L2=ex.ladder();if(L2.md===25&&L2.wthird&&L2.wthird.guess!==null)thirdTable(L2.wthird);}
 function thirdTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!thirdRows){thirdRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!thirdRows[i]&&M.chainReady(25,p[0],p[1]))thirdRows[i]=M.rowKeep('third',M.wiggleThird(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},wl=function(x){return x===null?'—':x.toFixed(2);};
-mthb.innerHTML=all.map(function(p,i){var T=thirdRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mthb,all.map(function(p,i){var T=thirdRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!T)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+reachAt(T.second)+'</td><td class="x">'+reachAt(T.third)+'</td><td>'+wl(T.wall.third)+'</td><td>'+(T.worst*100).toFixed(1)+'%</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+reachAt(T.second)+'</td><td class="x">'+reachAt(T.third)+'</td><td>'+wl(T.wall.third)+'</td><td>'+(T.worst*100).toFixed(1)+'%</td></tr>';}).join(''));
 var next=thirdRows.indexOf(null);
 if(next<0){var rg=function(xs,dg){return Math.min.apply(null,xs).toFixed(dg)+'–'+Math.max.apply(null,xs).toFixed(dg);},by=function(n){return thirdRows.filter(function(T){return T.f.n===n;});};
 var t2=rg(by(2).map(function(T){return T.third.reach;}),2),t3=rg(by(3).map(function(T){return T.third.reach;}),2),wa=rg(by(2).concat(by(3)).map(function(T){return T.wall.third;}),2),dr=rg(thirdRows.map(function(T){return T.dReach;}),2),wo=(Math.max.apply(null,thirdRows.map(function(T){return T.worst;}))*100).toFixed(1),e4=by(4).every(function(T){return T.third.toEdge;});
@@ -481,7 +485,7 @@ put(mthsm,'All 12 copy × fork: the third order leaves 5% at '+t2+' of the copy 
 put(mthsm,'','');
 all.forEach(function(p,i){if(!thirdRows[i])M.chainAsk(25,p[0],p[1],thirdRowLanded);});}
 function pastName(id){return {whole:['Still holds, all the way to the whole copy','照樣啱，一直去到成個複製品'],most:['Holds most of the way, leaves at half the copy or further out','大部分都啱，喺複製品一半或者再遠先走出'],soon:['Leaves soon past the edge (before half the copy)','過咗邊唔耐就走出（未到複製品一半）']}[id];}
-function pastPlot(V,d){var w=Math.max(280,Math.round(mpepl.clientWidth||360)),h=Math.round(Math.max(200,Math.min(320,0.6*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function pastPlot(V,d){var w=Math.max(280,Math.round(plotW(mpepl)||360)),h=Math.round(Math.max(200,Math.min(320,0.6*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=V.circles,E=V.edge,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[0.95,1.05];
 C.forEach(function(c){['qthird','qsolved'].forEach(function(k){if(c[k]!==null)vals.push(c[k]);});});
 var lo=Math.max(0.7,Math.floor(Math.min.apply(null,vals)*20)/20),hi=Math.min(1.3,Math.ceil(Math.max.apply(null,vals)*20)/20),Y=function(v){return y1-(y1-y0)*(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo);};
@@ -503,16 +507,16 @@ s+='<g clip-path="url(#peClip)">';
 s+='<polyline points="'+pts.map(function(c){return XS(c.s).toFixed(1)+','+Y(c[o[0]]).toFixed(1);}).join(' ')+'" fill="none" stroke="'+o[1]+'" stroke-width="'+(o[2]?2:1.5)+'"'+(o[2]?' stroke-dasharray="'+o[2]+'"':'')+'/>';
 pts.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(c[o[0]]).toFixed(1)+'" r="4" fill="'+o[4]+'" stroke="'+(o[2]?'#0b0b10':o[1])+'" stroke-width="2"/>';});
 if(o[3].reach!==null&&!o[3].toEdge)s+='<line x1="'+XS(o[3].reach).toFixed(1)+'" x2="'+XS(o[3].reach).toFixed(1)+'" y1="'+(y1-14)+'" y2="'+y1+'" stroke="'+o[1]+'" stroke-width="3"/>';});
-mpepl.innerHTML=s+'</g></svg>';}
+putHTML(mpepl,s+'</g></svg>');}
 var pastRows=null;
 function pastRowLanded(){var L2=ex.ladder();if(L2.md===26&&L2.wpast&&L2.wpast.guess!==null)pastTable(L2.wpast);}
 function pastTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!pastRows){pastRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!pastRows[i]&&M.chainReady(26,p[0],p[1]))pastRows[i]=M.rowKeep('past',M.wigglePast(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},pc=function(x){return (x*100).toFixed(1)+'%';};
-mpeb.innerHTML=all.map(function(p,i){var V=pastRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mpeb,all.map(function(p,i){var V=pastRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!V)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+(V.edgeSize===null?'—':V.edgeSize)+'</td><td>'+pc(V.worstBefore)+'</td><td>'+(V.edge<V.circles.length?pc(V.worstPast):'—')+'</td><td class="x">'+(V.solved.toEdge?'≥ 1':V.solved.reach.toFixed(2))+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+(V.edgeSize===null?'—':V.edgeSize)+'</td><td>'+pc(V.worstBefore)+'</td><td>'+(V.edge<V.circles.length?pc(V.worstPast):'—')+'</td><td class="x">'+(V.solved.toEdge?'≥ 1':V.solved.reach.toFixed(2))+'</td></tr>';}).join(''));
 var next=pastRows.indexOf(null);
 if(next<0){var rg=function(xs,dg){return Math.min.apply(null,xs).toFixed(dg)+'–'+Math.max.apply(null,xs).toFixed(dg);},by=function(n){return pastRows.filter(function(V){return V.f.n===n;});},wo=function(n){return rg(by(n).map(function(V){return V.worst*100;}),1);};
 var l4=by(4).filter(function(V){return !V.solved.toEdge;}),r4=l4.length?rg(l4.map(function(V){return V.solved.reach;}),2):null,h23=by(2).concat(by(3)).every(function(V){return V.solved.toEdge;});
@@ -521,7 +525,7 @@ put(mpesm,'','');
 all.forEach(function(p,i){if(!pastRows[i])M.chainAsk(26,p[0],p[1],pastRowLanded);});}
 var FINE_NAMES={first:['first order','一階'],second:['second order','二階'],third:['third order','三階'],solved:['series pieces solved','級數件解出'],hops:['A whole','A 成條'],ray:['ζ whole','ζ 成條'],whole:['both whole','兩邊成條']};
 function fineName(id){return {out:['Further out, by more than 0.05','走遠咗，多過 0.05'],stays:['About the same (within 0.05)','差唔多（0.05 以內）'],'in':['Nearer in, by more than 0.05','近咗，多過 0.05']}[id];}
-function finePlot(F,d){var w=Math.max(280,Math.round(mfnpl.clientWidth||360)),h=Math.round(Math.max(200,Math.min(320,0.6*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function finePlot(F,d){var w=Math.max(280,Math.round(plotW(mfnpl)||360)),h=Math.round(Math.max(200,Math.min(320,0.6*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=F.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[0.95,1.05];
 C.forEach(function(c){['qsolved','fsolved','ruler'].forEach(function(k){if(c[k]!==null)vals.push(c[k]);});});
 var lo=Math.max(0.7,Math.floor(Math.min.apply(null,vals)*20)/20),hi=Math.min(1.3,Math.ceil(Math.max.apply(null,vals)*20)/20),Y=function(v){return y1-(y1-y0)*(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo);};
@@ -543,7 +547,7 @@ s+='<g clip-path="url(#fnClip)">';
 s+='<polyline points="'+pts.map(function(c){return XS(c.s).toFixed(1)+','+Y(c[o[0]]).toFixed(1);}).join(' ')+'" fill="none" stroke="'+o[1]+'" stroke-width="'+o[5]+'"'+(o[2]?' stroke-dasharray="'+o[2]+'"':'')+'/>';
 if(o[4])pts.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(c[o[0]]).toFixed(1)+'" r="'+(o[0]==='fsolved'?3:4)+'" fill="'+o[4]+'" stroke="'+(o[0]==='fsolved'?'#0b0b10':o[1])+'" stroke-width="2"/>';});
 if(o[3]&&o[3].reach!==null&&!o[3].toEdge)s+='<line x1="'+XS(o[3].reach).toFixed(1)+'" x2="'+XS(o[3].reach).toFixed(1)+'" y1="'+(y1-14)+'" y2="'+y1+'" stroke="'+o[1]+'" stroke-width="3"/>';});
-mfnpl.innerHTML=s+'</g></svg>';}
+putHTML(mfnpl,s+'</g></svg>');}
 var fineRows=null;
 function fineRowLanded(){var L2=ex.ladder();if(L2.md===28&&L2.wfine&&L2.wfine.guess!==null)fineTable(L2.wfine);}
 function fineBig(F){return M.FINE_ORDERS.reduce(function(b,k){return Math.abs(F.move[k])>Math.abs(F.move[b])?k:b;},'first');}
@@ -551,10 +555,10 @@ function fineTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.for
 if(!fineRows){fineRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!fineRows[i]&&M.fineReady(p[0],p[1]))fineRows[i]=M.rowKeep('fine',M.wiggleFine(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},pc=function(x,dg){return (x*100).toFixed(dg)+'%';},rc=function(r){return r.toEdge?'≥ 1':r.reach===null?'—':r.reach.toFixed(2);},zh=!!window.__zh;
-mfnb.innerHTML=all.map(function(p,i){var F=fineRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mfnb,all.map(function(p,i){var F=fineRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!F)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
 var b=fineBig(F);
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td class="x">'+pc(F.noise,2)+'</td><td>'+rc(F.coarse.solved)+' → '+rc(F.fine.solved)+'</td><td>'+(zh?FINE_NAMES[b][1]:FINE_NAMES[b][0])+' '+(F.move[b]>=0?'+':'−')+Math.abs(F.move[b]).toFixed(3)+'</td><td>'+pc(F.worst.coarse.whole,1)+' → '+pc(F.worst.fine.whole,4)+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td class="x">'+pc(F.noise,2)+'</td><td>'+rc(F.coarse.solved)+' → '+rc(F.fine.solved)+'</td><td>'+(zh?FINE_NAMES[b][1]:FINE_NAMES[b][0])+' '+(F.move[b]>=0?'+':'−')+Math.abs(F.move[b]).toFixed(3)+'</td><td>'+pc(F.worst.coarse.whole,1)+' → '+pc(F.worst.fine.whole,4)+'</td></tr>';}).join(''));
 var next=fineRows.indexOf(null);
 if(next<0){var rg=function(xs,dg){return Math.min.apply(null,xs).toFixed(dg)+'–'+Math.max.apply(null,xs).toFixed(dg);},mx=function(f){return Math.max.apply(null,fineRows.map(f));};
 var nz=rg(fineRows.map(function(F){return F.noise*100;}),1),bigF=fineRows.reduce(function(a,F){return Math.abs(F.move[fineBig(F)])>Math.abs(a.move[fineBig(a)])?F:a;}),bk=fineBig(bigF),bm=Math.abs(bigF.move[bk]);
@@ -570,14 +574,14 @@ for(i=0;i<mfncp.length;i++){var d=mfncp[i].dataset;mfncp[i].setAttribute('aria-p
 for(i=0;i<mfnp.length;i++){var e=mfnp[i].dataset;mfnp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mfnd.length;i++)mfnd[i].setAttribute('aria-pressed',String(+mfnd[i].dataset.i===K.d));
 var g=K.guess!==null;mfnw.hidden=!K.pending;mfns.hidden=K.pending;mfng.hidden=!F;mfnpl.hidden=!F||!g;mfnr.hidden=!F||!g;mfna.hidden=!F||!g;
-if(K.pending){put(mfni,'','');mfnpl.innerHTML='';return;}
-if(!F){put(mfni,'','');put(mfns,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mfnpl.innerHTML='';return;}
+if(K.pending){put(mfni,'','');putHTML(mfnpl,'');return;}
+if(!F){put(mfni,'','');put(mfns,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mfnpl,'');return;}
 var CC=F.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return (x*100).toFixed(1)+'%';},sv=F.coarse.solved,np=F.rays.map(M.rayPts).join(', '),cp=F.R.mrays.map(M.rayPts).join(', ');
 put(mfni,'Every gap rungs 20–27 measured was read off the Mandelbrot set\'s rays as rung 10 traces them: 8 points a level down to depth 16, then one point every 2% of the depth. A cut on a circle is read off the straight chord between two points, so where they sit far apart the cut is off. Here the same rays round the copy\'s fork c = '+cz(F.point)+' (between '+lo+' and '+hi+') are traced 8 points a level all the way ('+np+' points, against '+cp+'), down past rung 20\'s smallest circle, and every order is read again. On the picture: the circle (amber) and the one |ρ| times smaller (white), the coarse rays (amber), and once guessed the fine rays (dashed white).',
 '第 20–27 級量到嘅差，全部係喺 Mandelbrot 射線上面讀，射線係第 10 級咁畫：深度 16 之前每層 8 點，之後每行深度嘅 2% 先有一點。切圈嘅位係喺兩點之間條直線讀，兩點離得遠，切點就唔準。呢度圍住複製品嘅分叉 c = '+cz(F.point)+'（'+lo+' 同 '+hi+' 之間），同一啲射線每層 8 點一直畫落去（'+np+' 點，粗尺 '+cp+' 點），畫過第 20 級最細嘅圈，每一階再讀過。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、粗尺嘅射線（黃色），估完之後仲有幼尺嘅射線（白色虛線）。');
-mfng.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===F.choices.right,nm=fineName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
+putHTML(mfng,K.ids.map(function(id){var me=K.guess===id,right=id===F.choices.right,nm=fineName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
 if(!g){put(mfns,(sv.toEdge?'The coarse ruler reads rung 22\'s equation, solved with its series pieces, holding within 5% out to the whole copy here (worst '+pc(F.worst.coarse.solved)+').':'The coarse ruler reads rung 22\'s equation, solved with its series pieces, leaving 5% at '+sv.reach.toFixed(2)+' of the copy here (worst '+pc(F.worst.coarse.solved)+').')+' Traced 8 points a level all the way, does that move by more than 0.05 of the copy?',
-(sv.toEdge?'粗尺讀，第 22 級條方程用級數件解出，喺呢度一直去到成個複製品都喺 5% 以內（最多差 '+pc(F.worst.coarse.solved)+'）。':'粗尺讀，第 22 級條方程用級數件解出，喺呢度喺複製品 '+sv.reach.toFixed(2)+' 走出 5%（最多差 '+pc(F.worst.coarse.solved)+'）。')+'每層 8 點一直畫落去，會唔會郁多過複製品 0.05？');mfnpl.innerHTML='';return;}
+(sv.toEdge?'粗尺讀，第 22 級條方程用級數件解出，喺呢度一直去到成個複製品都喺 5% 以內（最多差 '+pc(F.worst.coarse.solved)+'）。':'粗尺讀，第 22 級條方程用級數件解出，喺呢度喺複製品 '+sv.reach.toFixed(2)+' 走出 5%（最多差 '+pc(F.worst.coarse.solved)+'）。')+'每層 8 點一直畫落去，會唔會郁多過複製品 0.05？');putHTML(mfnpl,'');return;}
 var gn=fineName(K.guess),fs=F.fine.solved,mv=F.move.solved,rcE=function(r){return r.toEdge?'the whole copy':r.reach===null?'—':r.reach.toFixed(3);},rcZ=function(r){return r.toEdge?'成個複製品':r.reach===null?'—':r.reach.toFixed(3);};
 var orders=M.FINE_ORDERS.map(function(k){return [FINE_NAMES[k][0]+' '+rcE(F.coarse[k])+' → '+rcE(F.fine[k]),FINE_NAMES[k][1]+' '+rcZ(F.coarse[k])+' → '+rcZ(F.fine[k])];});
 var worstAt=F.circles.reduce(function(b,c){return c.ruler!==null&&Math.abs(c.ruler-1)>Math.abs(b.ruler-1)?c:b;}),R=F.rate,f4=function(x){return x.toFixed(4);},f3=function(x){return x.toFixed(3);};
@@ -591,7 +595,7 @@ var on=!C?['This is not one of the circles: tap a circle to come back.','呢個�
 put(mfnr,'Measured / predicted on each circle (the series pieces solved), coarse / fine ruler: '+per.join(', ')+'. On the plot (log scale): the amber line is measured = predicted, the amber band 5% either side, amber rings the coarse ruler, white dots the fine ruler, dashed grey coarse / fine itself, a short bar where each leaves 5%. '+on[0],'每個圈量到 / 預計（級數件解出），粗尺 / 幼尺：'+perZ.join('，')+'。圖上（log 刻度）：黃線係量到 = 預計，黃色帶係上下 5%，黃色圈係粗尺，白色點係幼尺，灰色虛線係粗 / 幼本身，短棒係各自走出 5% 嘅地方。'+on[1]);
 fineTable(K);}
 function leaveName(id){return {further:['Further out, by more than 0.1','遠過預計，多過 0.1'],close:['Within 0.1 of it','0.1 以內'],nearer:['Nearer in, by more than 0.1','近過預計，多過 0.1']}[id];}
-function leavePlot(Q,d){var w=Math.max(280,Math.round(mlvpl.clientWidth||360)),h=Math.round(Math.max(200,Math.min(320,0.6*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function leavePlot(Q,d){var w=Math.max(280,Math.round(plotW(mlvpl)||360)),h=Math.round(Math.max(200,Math.min(320,0.6*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=Q.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[0.06];
 C.forEach(function(c){['pred','meas'].forEach(function(k){if(c[k]!==null)vals.push(c[k]);});});
 var hi=Math.min(0.2,Math.ceil(Math.max.apply(null,vals)*50)/50),Y=function(v){return y1-(y1-y0)*Math.max(0,Math.min(hi,v))/hi;};
@@ -613,16 +617,16 @@ s+='<g clip-path="url(#lvClip)">';
 s+='<polyline points="'+pts.map(function(c){return XS(c.s).toFixed(1)+','+Y(c[o[0]]).toFixed(1);}).join(' ')+'" fill="none" stroke="'+o[1]+'" stroke-width="'+o[5]+'"/>';
 pts.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(c[o[0]]).toFixed(1)+'" r="'+o[4]+'" fill="'+o[3]+'" stroke="'+(o[0]==='meas'?'#0b0b10':o[1])+'" stroke-width="2"/>';});
 if(o[2]&&o[2].reach!==null&&!o[2].toEdge)s+='<line x1="'+XS(o[2].reach).toFixed(1)+'" x2="'+XS(o[2].reach).toFixed(1)+'" y1="'+(y1-14)+'" y2="'+y1+'" stroke="'+o[1]+'" stroke-width="3"/>';});
-mlvpl.innerHTML=s+'</g></svg>';}
+putHTML(mlvpl,s+'</g></svg>');}
 var leaveRows=null;
 function leaveRowLanded(){var L2=ex.ladder();if(L2.md===29&&L2.wleave&&L2.wleave.guess!==null)leaveTable(L2.wleave);}
 function leaveTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!leaveRows){leaveRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!leaveRows[i]&&M.leaveReady(p[0],p[1]))leaveRows[i]=M.rowKeep('leave',M.wiggleLeave(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},pc=function(x){return (x*100).toFixed(1)+'%';},zh=!!window.__zh,rc=function(r){return r.toEdge?(zh?'企得住':'holds'):r.reach===null?'—':r.reach.toFixed(2);};
-mlvb.innerHTML=all.map(function(p,i){var Q=leaveRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mlvb,all.map(function(p,i){var Q=leaveRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!Q)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td'+(Math.abs(Q.off)>0.1?' class="x"':'')+'>'+(Q.off>=0?'+':'−')+Math.abs(Q.off).toFixed(2)+'</td><td>'+pc(Q.worst.pred)+' / '+pc(Q.worst.meas)+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td'+(Math.abs(Q.off)>0.1?' class="x"':'')+'>'+(Q.off>=0?'+':'−')+Math.abs(Q.off).toFixed(2)+'</td><td>'+pc(Q.worst.pred)+' / '+pc(Q.worst.meas)+'</td></tr>';}).join(''));
 var next=leaveRows.indexOf(null);
 if(next<0){var rg=function(xs,dg){return Math.min.apply(null,xs).toFixed(dg)+'–'+Math.max.apply(null,xs).toFixed(dg);},by=function(n){return leaveRows.filter(function(Q){return Q.f.n===n;});};
 var h23=by(2).concat(by(3)),said=h23.every(function(Q){return Q.predicted.toEdge;}),did=h23.every(function(Q){return Q.measured.toEdge;}),p4=by(4),pr4=rg(p4.map(function(Q){return M.reachNum(Q.predicted);}),2);
@@ -632,7 +636,7 @@ put(mlvsm,'All 12 copy × fork: on the 1/2 and 1/3 forks the dropped terms say '
 put(mlvsm,'','');
 all.forEach(function(p,i){if(!leaveRows[i])M.chainAsk(29,p[0],p[1],leaveRowLanded);});}
 function finerName(id){return {shrinks:['Shrinks: it was the ruler','收窄：係把尺'],stays:['Stays within 0.1 points: it is the prediction\'s','0.1 個百分點以內唔變：係預計'],grows:['Grows','拉闊']}[id];}
-function finerPlot(Q,d){var w=Math.max(280,Math.round(mfrpl.clientWidth||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function finerPlot(Q,d){var w=Math.max(280,Math.round(plotW(mfrpl)||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=Q.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[0.06];
 C.forEach(function(c){['pred','walk','meas'].forEach(function(k){if(c[k]!==null)vals.push(Math.abs(c[k]-1));});if(c.was.meas!==null)vals.push(Math.abs(c.was.meas-1));});
 var hi=Math.min(0.12,Math.ceil(Math.max.apply(null,vals)*50)/50),Y=function(v){return (y0+y1)/2-(y1-y0)/2*Math.max(-hi,Math.min(hi,v))/hi;};
@@ -658,16 +662,16 @@ s+='<polyline points="'+kp.map(function(c){return XS(c.s).toFixed(1)+','+Y(c.wal
 s+='<polyline points="'+pts.map(function(c){return XS(c.s).toFixed(1)+','+Y(c[o[0]]-1).toFixed(1);}).join(' ')+'" fill="none" stroke="'+o[1]+'" stroke-width="'+o[5]+'"/>';
 pts.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(c[o[0]]-1).toFixed(1)+'" r="'+o[4]+'" fill="'+o[3]+'" stroke="'+(o[0]==='meas'?'#0b0b10':o[1])+'" stroke-width="2"/>';});
 if(o[2]&&o[2].reach!==null&&!o[2].toEdge)s+='<line x1="'+XS(o[2].reach).toFixed(1)+'" x2="'+XS(o[2].reach).toFixed(1)+'" y1="'+(y1-14)+'" y2="'+y1+'" stroke="'+o[1]+'" stroke-width="3"/>';});
-mfrpl.innerHTML=s+'</g></svg>';}
+putHTML(mfrpl,s+'</g></svg>');}
 var finerRows=null;
 function finerRowLanded(){var L2=ex.ladder();if(L2.md===32&&L2.wfiner&&L2.wfiner.guess!==null)finerTable(L2.wfiner);}
 function finerTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!finerRows){finerRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!finerRows[i]&&M.finerReady(p[0],p[1]))finerRows[i]=M.rowKeep('finer',M.wiggleFiner(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},zh=!!window.__zh,rc=function(r){return r.toEdge?(zh?'企得住':'holds'):r.reach===null?'—':r.reach.toFixed(2);};
-mfrb.innerHTML=all.map(function(p,i){var Q=finerRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mfrb,all.map(function(p,i){var Q=finerRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!Q)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td'+(Q.ruler>0.001?' class="x"':'')+'>'+(Q.ruler*100).toFixed(2)+'%</td><td'+(Math.abs(Q.off)>0.05?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.walk)+'</td><td>'+rc(Q.measured)+'</td><td'+(Q.signs<Q.of?' class="x"':'')+'>'+Q.signs+' / '+Q.of+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td'+(Q.ruler>0.001?' class="x"':'')+'>'+(Q.ruler*100).toFixed(2)+'%</td><td'+(Math.abs(Q.off)>0.05?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.walk)+'</td><td>'+rc(Q.measured)+'</td><td'+(Q.signs<Q.of?' class="x"':'')+'>'+Q.signs+' / '+Q.of+'</td></tr>';}).join(''));
 var next=finerRows.indexOf(null);
 if(next<0){var p4=finerRows.filter(function(Q){return Q.f.n===4;}),sg=finerRows.reduce(function(a,Q){return a+Q.signs;},0),of=finerRows.reduce(function(a,Q){return a+Q.of;},0);
 var pr4=p4.map(function(Q){return rc(Q.predicted);}).join(', '),ms4=p4.map(function(Q){return rc(Q.measured);}).join(', '),near=p4.filter(function(Q){return Math.abs(Q.off)<=0.05;}).length,rl=Math.max.apply(null,finerRows.map(function(Q){return Q.ruler;})),ch=Math.max.apply(null,finerRows.map(function(Q){return Q.chord.walk;})),cp=Math.max.apply(null,finerRows.map(function(Q){return Q.chord.whole;}));
@@ -680,15 +684,15 @@ for(i=0;i<mfrcp.length;i++){var d=mfrcp[i].dataset;mfrcp[i].setAttribute('aria-p
 for(i=0;i<mfrp.length;i++){var e=mfrp[i].dataset;mfrp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mfrd.length;i++)mfrd[i].setAttribute('aria-pressed',String(+mfrd[i].dataset.i===K.d));
 var g=K.guess!==null;mfrw.hidden=!K.pending;mfrs.hidden=K.pending;mfrg.hidden=!Q;mfrpl.hidden=!Q||!g;mfrr.hidden=!Q||!g;mfra.hidden=!Q||!g;
-if(K.pending){put(mfri,'','');mfrpl.innerHTML='';return;}
-if(!Q){put(mfri,'','');put(mfrs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mfrpl.innerHTML='';return;}
+if(K.pending){put(mfri,'','');putHTML(mfrpl,'');return;}
+if(!Q){put(mfri,'','');put(mfrs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mfrpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return x===null?'—':(x>=0?'+':'−')+Math.abs(x*100).toFixed(2)+'%';},E=Q.edge,pts=function(x){return Math.abs(x*100).toFixed(2);};
 put(mfri,'Rung 31 read the Julia rays of c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+') between 8 points a level. Here each is traced 16 points a level, '+Q.levels.join(', ')+' levels deep (8 past the smallest circle), rung 22\'s root solved again on every point, and the solved gaps, the measured miss and rung 31\'s predictions all re-read. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed the finer solved rays (grey dotted) and the same rays moved by e^δ̃ (white dashed).',
 '第 31 級喺每層 8 點之間讀 c = '+cz(Q.point)+'（複製品嘅分叉，'+lo+' 同 '+hi+' 之間）嘅 Julia 射線。呢度每條每層追 16 點，追 '+Q.levels.join('、')+' 層咁深（過咗最細個圈再多 8 層），第 22 級嘅根每一點再解過，解出嘅差、量到嘅誤差同第 31 級嘅預計全部再讀。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、Mandelbrot 射線（黃色），估完之後仲有幼啲嘅解出射線（灰色點線）同乘咗 e^δ̃ 嘅同一啲射線（白色虛線）。');
-mfrg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=finerName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
+putHTML(mfrg,K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=finerName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
 var rcE=function(r){return r.toEdge?'holds to the whole copy':'leaves 5% at '+M.reachNum(r).toFixed(2);},rcZ=function(r){return r.toEdge?'一直去到成個複製品都企得住':'喺 '+M.reachNum(r).toFixed(2)+' 走出 5%';};
 if(!g){put(mfrs,'Rung 31\'s second order says '+pc(E.was.pred-1)+' at the copy\'s edge; the fine ruler measured '+pc(E.was.meas-1)+' ('+pts(E.was.pred-E.was.meas)+' points apart), on solved rays read between 8 points a level. Traced 16 points a level, does that difference shrink, stay within 0.1 points, or grow?',
-'第 31 級二階話複製品邊係 '+pc(E.was.pred-1)+'；幼尺量到 '+pc(E.was.meas-1)+'（差 '+pts(E.was.pred-E.was.meas)+' 個百分點），解出嘅射線係喺每層 8 點之間讀。每層追 16 點，呢個差會收窄、0.1 個百分點以內唔變，定係拉闊？');mfrpl.innerHTML='';return;}
+'第 31 級二階話複製品邊係 '+pc(E.was.pred-1)+'；幼尺量到 '+pc(E.was.meas-1)+'（差 '+pts(E.was.pred-E.was.meas)+' 個百分點），解出嘅射線係喺每層 8 點之間讀。每層追 16 點，呢個差會收窄、0.1 個百分點以內唔變，定係拉闊？');putHTML(mfrpl,'');return;}
 var gn=finerName(K.guess);
 var en='at the edge the second order says '+pc(E.pred-1)+', measured '+pc(E.meas-1)+' ('+pts(E.pred-E.meas)+' points apart; it moved by '+Math.abs(Q.choices.move*100).toFixed(3)+'); all orders on the ray '+pc(E.walk-1)+', the moved points '+pc(E.moved-1)+'. The solved gaps moved by at most '+(Q.ruler*100).toFixed(3)+'%. The second order '+rcE(Q.predicted)+', measured it '+rcE(Q.measured)+'; the sign is right on '+Q.signs+' of '+Q.of+' circles past 0.2.';
 var zhs='喺個邊二階話 '+pc(E.pred-1)+'，量到 '+pc(E.meas-1)+'（差 '+pts(E.pred-E.meas)+' 個百分點；郁咗 '+Math.abs(Q.choices.move*100).toFixed(3)+'）；沿射線全部階 '+pc(E.walk-1)+'，推咗嘅點 '+pc(E.moved-1)+'。解出嘅差最多郁 '+(Q.ruler*100).toFixed(3)+'%。二階'+rcZ(Q.predicted)+'，量到'+rcZ(Q.measured)+'；0.2 以外 '+Q.of+' 個圈有 '+Q.signs+' 個正負啱。';
@@ -700,7 +704,7 @@ var on=!C?['This is not one of the circles: tap a circle to come back.','呢個�
 put(mfrr,'The miss on each circle, with its sign, measured 8 a level / measured 16 a level / second order / all orders on the ray: '+per.join(', ')+'. On the plot (log scale): the amber lines are ±5%, the grey dashed line the 8-a-level ruler, white dots the 16-a-level one, amber rings the second order, the amber dotted line all orders on the ray, a short bar where each leaves 5%. '+on[0],'每個圈嘅誤差（有正負），每層 8 點量到 / 每層 16 點量到 / 二階 / 沿射線全部階：'+perZ.join('，')+'。圖上（log 刻度）：黃線係 ±5%，灰色虛線係每層 8 點嘅尺，白色點係每層 16 點嘅尺，黃色圈係二階，黃色點線係沿射線全部階，短棒係各自走出 5% 嘅地方。'+on[1]);
 finerTable(K);}
 function solvedName(id){return {close:['Within 0.5 points','0.5 個百分點以內'],better:['Closer, but more than 0.5 off','近咗，但仲差超過 0.5'],worse:['No closer','冇近到']}[id];}
-function solvedPlot(Q,d){var w=Math.max(280,Math.round(msvpl.clientWidth||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function solvedPlot(Q,d){var w=Math.max(280,Math.round(plotW(msvpl)||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=Q.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[0.06];
 C.forEach(function(c){['pred','moved','meas'].forEach(function(k){if(c[k]!==null)vals.push(Math.abs(c[k]-1));});});
 var hi=Math.min(0.12,Math.ceil(Math.max.apply(null,vals)*50)/50),Y=function(v){return (y0+y1)/2-(y1-y0)/2*Math.max(-hi,Math.min(hi,v))/hi;};
@@ -724,16 +728,16 @@ s+='<polyline points="'+mp.map(function(c){return XS(c.s).toFixed(1)+','+Y(c.mov
 s+='<polyline points="'+pts.map(function(c){return XS(c.s).toFixed(1)+','+Y(c[o[0]]-1).toFixed(1);}).join(' ')+'" fill="none" stroke="'+o[1]+'" stroke-width="'+o[5]+'"/>';
 pts.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(c[o[0]]-1).toFixed(1)+'" r="'+o[4]+'" fill="'+o[3]+'" stroke="'+(o[0]==='meas'?'#0b0b10':o[1])+'" stroke-width="2"/>';});
 if(o[2]&&o[2].reach!==null&&!o[2].toEdge)s+='<line x1="'+XS(o[2].reach).toFixed(1)+'" x2="'+XS(o[2].reach).toFixed(1)+'" y1="'+(y1-14)+'" y2="'+y1+'" stroke="'+o[1]+'" stroke-width="3"/>';});
-msvpl.innerHTML=s+'</g></svg>';}
+putHTML(msvpl,s+'</g></svg>');}
 var solvedRows=null;
 function solvedRowLanded(){var L2=ex.ladder();if(L2.md===33&&L2.wsolved&&L2.wsolved.guess!==null)solvedTable(L2.wsolved);}
 function solvedTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!solvedRows){solvedRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!solvedRows[i]&&M.solvedReady(p[0],p[1]))solvedRows[i]=M.rowKeep('solved',M.wiggleSolved(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},zh=!!window.__zh,rc=function(r){return r.toEdge?(zh?'企得住':'holds'):r.reach===null?'—':r.reach.toFixed(2);};
-msvb.innerHTML=all.map(function(p,i){var Q=solvedRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(msvb,all.map(function(p,i){var Q=solvedRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!Q)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+rc(Q.moved)+'</td><td'+(Math.abs(Q.off)>0.05?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td'+(Q.closer?'':' class="x"')+'>'+(Q.closer?(zh?'係':'yes'):(zh?'唔係':'no'))+'</td><td'+(Q.signs<Q.ofSign?' class="x"':'')+'>'+Q.signs+' / '+Q.ofSign+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+rc(Q.moved)+'</td><td'+(Math.abs(Q.off)>0.05?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td'+(Q.closer?'':' class="x"')+'>'+(Q.closer?(zh?'係':'yes'):(zh?'唔係':'no'))+'</td><td'+(Q.signs<Q.ofSign?' class="x"':'')+'>'+Q.signs+' / '+Q.ofSign+'</td></tr>';}).join(''));
 var next=solvedRows.indexOf(null);
 if(next<0){var p4=solvedRows.filter(function(Q){return Q.f.n===4;}),sg=solvedRows.reduce(function(a,Q){return a+Q.signs;},0),of=solvedRows.reduce(function(a,Q){return a+Q.ofSign;},0),cl=solvedRows.filter(function(Q){return Q.closer;}).length;
 var pr4=p4.map(function(Q){return rc(Q.predicted);}).join(', '),ms4=p4.map(function(Q){return rc(Q.measured);}).join(', '),near=p4.filter(function(Q){return Math.abs(Q.off)<=0.05;}).length,lf=solvedRows.reduce(function(a,Q){return a+Q.left;},0),pts=solvedRows.reduce(function(a,Q){return a+Q.of;},0);
@@ -746,15 +750,15 @@ for(i=0;i<msvcp.length;i++){var d=msvcp[i].dataset;msvcp[i].setAttribute('aria-p
 for(i=0;i<msvp.length;i++){var e=msvp[i].dataset;msvp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<msvd.length;i++)msvd[i].setAttribute('aria-pressed',String(+msvd[i].dataset.i===K.d));
 var g=K.guess!==null;msvw.hidden=!K.pending;msvs.hidden=K.pending;msvg.hidden=!Q;msvpl.hidden=!Q||!g;msvr.hidden=!Q||!g;msva.hidden=!Q||!g;
-if(K.pending){put(msvi,'','');msvpl.innerHTML='';return;}
-if(!Q){put(msvi,'','');put(msvs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');msvpl.innerHTML='';return;}
+if(K.pending){put(msvi,'','');putHTML(msvpl,'');return;}
+if(!Q){put(msvi,'','');put(msvs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(msvpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return x===null?'—':(x>=0?'+':'−')+Math.abs(x*100).toFixed(2)+'%';},E=Q.edge,pts=function(x){return Math.abs(x*100).toFixed(2);};
 put(msvi,'Rung 30 put the dropped terms δ back by adding δ̃ = δ / (1 − (D − a₂)ε) to rung 22\'s root: first order in δ. Here rung 22\'s equation X = b₂η + (D − a₂)ε + δ(ε, η) is solved with δ inside it for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), δ read at the root itself, Newton from rung 22\'s root on every point of rung 32\'s finer rays. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed rung 32\'s solved rays (grey dotted) and the rays solved with δ inside (white dashed).',
 '第 30 級將掉咗嘅項 δ 放返入去，係將 δ̃ = δ / (1 − (D − a₂)ε) 加落第 22 級個根：δ 嘅一階。呢度第 22 級嘅方程 X = b₂η + (D − a₂)ε + δ(ε, η) 連 δ 一齊解，c = '+cz(Q.point)+'（複製品嘅分叉，'+lo+' 同 '+hi+' 之間），δ 喺個根本身度讀，喺第 32 級幼啲嘅射線每一點由第 22 級嘅根開始用 Newton 解。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、Mandelbrot 射線（黃色），估完之後仲有第 32 級嘅解出射線（灰色點線）同連 δ 一齊解出嘅射線（白色虛線）。');
-msvg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=solvedName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
+putHTML(msvg,K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=solvedName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
 var rcE=function(r){return r.toEdge?'holds to the whole copy':'leaves 5% at '+M.reachNum(r).toFixed(2);},rcZ=function(r){return r.toEdge?'一直去到成個複製品都企得住':'喺 '+M.reachNum(r).toFixed(2)+' 走出 5%';};
 if(!g){put(msvs,'δ̃ added to rung 22\'s root says '+pc(E.moved-1)+' at the copy\'s edge; the fine ruler measured '+pc(E.meas-1)+' ('+pts(E.moved-E.meas)+' points apart). With δ solved into the equation instead, does the edge land within 0.5 points of the measured, come closer but stay more than 0.5 off, or come no closer?',
-'將 δ̃ 加落第 22 級個根，話複製品邊係 '+pc(E.moved-1)+'；幼尺量到 '+pc(E.meas-1)+'（差 '+pts(E.moved-E.meas)+' 個百分點）。改為將 δ 解入個方程，個邊會去到量到嘅 0.5 個百分點以內、近咗但仲差超過 0.5，定係冇近到？');msvpl.innerHTML='';return;}
+'將 δ̃ 加落第 22 級個根，話複製品邊係 '+pc(E.moved-1)+'；幼尺量到 '+pc(E.meas-1)+'（差 '+pts(E.moved-E.meas)+' 個百分點）。改為將 δ 解入個方程，個邊會去到量到嘅 0.5 個百分點以內、近咗但仲差超過 0.5，定係冇近到？');putHTML(msvpl,'');return;}
 var gn=solvedName(K.guess);
 var en='at the edge, δ solved in says '+pc(E.pred-1)+', δ̃ added '+pc(E.moved-1)+', measured '+pc(E.meas-1)+' ('+pts(E.pred-E.meas)+' points off, was '+pts(E.moved-E.meas)+'). Newton settled on '+(Q.of-Q.left)+' of '+Q.of+' points. Solved in it '+rcE(Q.predicted)+', measured it '+rcE(Q.measured)+'; the sign is right on '+Q.signs+' of '+Q.ofSign+' circles past 0.2.';
 var zhs='喺個邊，δ 解入去話 '+pc(E.pred-1)+'，加 δ̃ '+pc(E.moved-1)+'，量到 '+pc(E.meas-1)+'（差 '+pts(E.pred-E.meas)+' 個百分點，之前 '+pts(E.moved-E.meas)+'）。Newton 喺 '+Q.of+' 點入面解到 '+(Q.of-Q.left)+' 點。解入去'+rcZ(Q.predicted)+'，量到'+rcZ(Q.measured)+'；0.2 以外 '+Q.ofSign+' 個圈有 '+Q.signs+' 個正負啱。';
@@ -766,7 +770,7 @@ var on=!C?['This is not one of the circles: tap a circle to come back.','呢個�
 put(msvr,'The miss on each circle, with its sign, measured / δ̃ added / δ solved in: '+per.join(', ')+'. On the plot (log scale): the amber lines are ±5%, white dots the fine ruler, the grey dashed line δ̃ added to the root, amber rings δ solved in, a short bar where each leaves 5%. '+on[0],'每個圈嘅誤差（有正負），量到 / 加 δ̃ / δ 解入去：'+perZ.join('，')+'。圖上（log 刻度）：黃線係 ±5%，白色點係幼尺，灰色虛線係將 δ̃ 加落個根，黃色圈係 δ 解入去，短棒係各自走出 5% 嘅地方。'+on[1]);
 solvedTable(K);}
 function fourthName(id){return {close:['Within 0.5 points','0.5 個百分點以內'],better:['Closer, but more than 0.5 off','近咗，但仲差超過 0.5'],worse:['No closer','冇近到']}[id];}
-function fourthPlot(Q,d){var w=Math.max(280,Math.round(mfopl.clientWidth||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function fourthPlot(Q,d){var w=Math.max(280,Math.round(plotW(mfopl)||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=Q.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[0.06];
 C.forEach(function(c){['pred','third','meas'].forEach(function(k){if(c[k]!==null)vals.push(Math.abs(c[k]-1));});});
 var hi=Math.min(0.12,Math.ceil(Math.max.apply(null,vals)*50)/50),Y=function(v){return (y0+y1)/2-(y1-y0)/2*Math.max(-hi,Math.min(hi,v))/hi;};
@@ -790,16 +794,16 @@ s+='<polyline points="'+tp.map(function(c){return XS(c.s).toFixed(1)+','+Y(c.thi
 s+='<polyline points="'+pts.map(function(c){return XS(c.s).toFixed(1)+','+Y(c[o[0]]-1).toFixed(1);}).join(' ')+'" fill="none" stroke="'+o[1]+'" stroke-width="'+o[5]+'"/>';
 pts.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(c[o[0]]-1).toFixed(1)+'" r="'+o[4]+'" fill="'+o[3]+'" stroke="'+(o[0]==='meas'?'#0b0b10':o[1])+'" stroke-width="2"/>';});
 if(o[2]&&o[2].reach!==null&&!o[2].toEdge)s+='<line x1="'+XS(o[2].reach).toFixed(1)+'" x2="'+XS(o[2].reach).toFixed(1)+'" y1="'+(y1-14)+'" y2="'+y1+'" stroke="'+o[1]+'" stroke-width="3"/>';});
-mfopl.innerHTML=s+'</g></svg>';}
+putHTML(mfopl,s+'</g></svg>');}
 var fourthRows=null;
 function fourthRowLanded(){var L2=ex.ladder();if(L2.md===34&&L2.wfourth&&L2.wfourth.guess!==null)fourthTable(L2.wfourth);}
 function fourthTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!fourthRows){fourthRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!fourthRows[i]&&M.fourthReady(p[0],p[1]))fourthRows[i]=M.rowKeep('fourth',M.wiggleFourth(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},zh=!!window.__zh,rc=function(r){return r.toEdge?(zh?'企得住':'holds'):r.reach===null?'—':r.reach.toFixed(2);};
-mfob.innerHTML=all.map(function(p,i){var Q=fourthRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mfob,all.map(function(p,i){var Q=fourthRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!Q)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+rc(Q.third)+'</td><td'+(Math.abs(Q.off)>0.05?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td'+(Q.closer?'':' class="x"')+'>'+(Q.closer?(zh?'係':'yes'):(zh?'唔係':'no'))+'</td><td'+(Q.shrinks?'':' class="x"')+'>'+(Q.shrinks?(zh?'係':'yes'):(zh?'唔係':'no'))+' ('+Q.etaRatio.toFixed(2)+' / '+Q.epsRatio.toFixed(2)+')</td><td'+(Q.signs<Q.ofSign?' class="x"':'')+'>'+Q.signs+' / '+Q.ofSign+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+rc(Q.third)+'</td><td'+(Math.abs(Q.off)>0.05?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td'+(Q.closer?'':' class="x"')+'>'+(Q.closer?(zh?'係':'yes'):(zh?'唔係':'no'))+'</td><td'+(Q.shrinks?'':' class="x"')+'>'+(Q.shrinks?(zh?'係':'yes'):(zh?'唔係':'no'))+' ('+Q.etaRatio.toFixed(2)+' / '+Q.epsRatio.toFixed(2)+')</td><td'+(Q.signs<Q.ofSign?' class="x"':'')+'>'+Q.signs+' / '+Q.ofSign+'</td></tr>';}).join(''));
 var next=fourthRows.indexOf(null);
 if(next<0){var p4=fourthRows.filter(function(Q){return Q.f.n===4;}),sg=fourthRows.reduce(function(a,Q){return a+Q.signs;},0),of=fourthRows.reduce(function(a,Q){return a+Q.ofSign;},0),cl=fourthRows.filter(function(Q){return Q.closer;}).length,sh=fourthRows.filter(function(Q){return Q.shrinks;}).length;
 var pr4=p4.map(function(Q){return rc(Q.predicted);}).join(', '),ms4=p4.map(function(Q){return rc(Q.measured);}).join(', '),near=p4.filter(function(Q){return Math.abs(Q.off)<=0.05;}).length,lf=fourthRows.reduce(function(a,Q){return a+Q.left;},0),pts=fourthRows.reduce(function(a,Q){return a+Q.of;},0),inE=fourthRows.filter(function(Q){return Q.choices.right==='close';}).length;
@@ -812,15 +816,15 @@ for(i=0;i<mfocp.length;i++){var d=mfocp[i].dataset;mfocp[i].setAttribute('aria-p
 for(i=0;i<mfop.length;i++){var e=mfop[i].dataset;mfop[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mfod.length;i++)mfod[i].setAttribute('aria-pressed',String(+mfod[i].dataset.i===K.d));
 var g=K.guess!==null;mfow.hidden=!K.pending;mfos.hidden=K.pending;mfog.hidden=!Q;mfopl.hidden=!Q||!g;mfor.hidden=!Q||!g;mfoa.hidden=!Q||!g;
-if(K.pending){put(mfoi,'','');mfopl.innerHTML='';return;}
-if(!Q){put(mfoi,'','');put(mfos,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mfopl.innerHTML='';return;}
+if(K.pending){put(mfoi,'','');putHTML(mfopl,'');return;}
+if(!Q){put(mfoi,'','');put(mfos,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mfopl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return x===null?'—':(x>=0?'+':'−')+Math.abs(x*100).toFixed(2)+'%';},E=Q.edge,pts=function(x){return Math.abs(x*100).toFixed(2);};
 put(mfoi,'Rung 33 solved rung 22\'s equation with the dropped terms δ = h₂η² + h₃η³ + Hε² + Kε³ inside it: a series cut at third order. Here it goes one order further, δ + h₄η⁴ + Qε⁴ (h₄ from β₅, Q from α₅ and d⁴/dc⁴ log ζ), solved in the same way for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), Newton from rung 33\'s root on every point of rung 32\'s finer rays. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed rung 33\'s rays (grey dotted) and the fourth order\'s (white dashed).',
 '第 33 級將掉咗嘅項 δ = h₂η² + h₃η³ + Hε² + Kε³ 解入第 22 級嘅方程：一條去到三階就截斷嘅級數。呢度再推多一階，δ + h₄η⁴ + Qε⁴（h₄ 由 β₅ 嚟，Q 由 α₅ 同 d⁴/dc⁴ log ζ 嚟），用同一個方法解，c = '+cz(Q.point)+'（複製品嘅分叉，'+lo+' 同 '+hi+' 之間），喺第 32 級幼啲嘅射線每一點由第 33 級嘅根開始用 Newton。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、Mandelbrot 射線（黃色），估完之後仲有第 33 級嘅射線（灰色點線）同四階嘅射線（白色虛線）。');
-mfog.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=fourthName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
+putHTML(mfog,K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=fourthName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
 var rcE=function(r){return r.toEdge?'holds to the whole copy':'leaves 5% at '+M.reachNum(r).toFixed(2);},rcZ=function(r){return r.toEdge?'一直去到成個複製品都企得住':'喺 '+M.reachNum(r).toFixed(2)+' 走出 5%';};
 if(!g){put(mfos,'δ cut at third order says '+pc(E.third-1)+' at the copy\'s edge; the fine ruler measured '+pc(E.meas-1)+' ('+pts(E.third-E.meas)+' points apart). With one order more (h₄η⁴ + Qε⁴), does the edge land within 0.5 points of the measured, come closer but stay more than 0.5 off, or come no closer?',
-'δ 去到三階截斷，話複製品邊係 '+pc(E.third-1)+'；幼尺量到 '+pc(E.meas-1)+'（差 '+pts(E.third-E.meas)+' 個百分點）。再推多一階（h₄η⁴ + Qε⁴），個邊會去到量到嘅 0.5 個百分點以內、近咗但仲差超過 0.5，定係冇近到？');mfopl.innerHTML='';return;}
+'δ 去到三階截斷，話複製品邊係 '+pc(E.third-1)+'；幼尺量到 '+pc(E.meas-1)+'（差 '+pts(E.third-E.meas)+' 個百分點）。再推多一階（h₄η⁴ + Qε⁴），個邊會去到量到嘅 0.5 個百分點以內、近咗但仲差超過 0.5，定係冇近到？');putHTML(mfopl,'');return;}
 var gn=fourthName(K.guess),f2=function(x){return x.toFixed(2);};
 var en='at the edge, the fourth order says '+pc(E.pred-1)+', the third '+pc(E.third-1)+', measured '+pc(E.meas-1)+' ('+pts(E.pred-E.meas)+' points off, was '+pts(E.third-E.meas)+'). At the edge the η series\' fourth term is '+f2(Q.etaRatio)+'× its third and the ε series\' '+f2(Q.epsRatio)+'× (worst ray): '+(Q.shrinks?'both still shrink.':'it does not shrink there, so one order more is not a settled answer.')+' Newton settled on '+(Q.of-Q.left)+' of '+Q.of+' points. The fourth order '+rcE(Q.predicted)+', measured it '+rcE(Q.measured)+'; the sign is right on '+Q.signs+' of '+Q.ofSign+' circles past 0.2.';
 var zhs='喺個邊，四階話 '+pc(E.pred-1)+'，三階 '+pc(E.third-1)+'，量到 '+pc(E.meas-1)+'（差 '+pts(E.pred-E.meas)+' 個百分點，之前 '+pts(E.third-E.meas)+'）。喺個邊，η 級數第四項係第三項嘅 '+f2(Q.etaRatio)+' 倍，ε 級數係 '+f2(Q.epsRatio)+' 倍（最差嗰條射線）：'+(Q.shrinks?'兩條都仲收細緊。':'嗰度唔再收細，所以多推一階唔係一個定咗嘅答案。')+'Newton 喺 '+Q.of+' 點入面解到 '+(Q.of-Q.left)+' 點。四階'+rcZ(Q.predicted)+'，量到'+rcZ(Q.measured)+'；0.2 以外 '+Q.ofSign+' 個圈有 '+Q.signs+' 個正負啱。';
@@ -834,7 +838,7 @@ var on=!C?['This is not one of the circles: tap a circle to come back.','呢個�
 put(mfor,'The miss on each circle, with its sign, measured / third order / fourth order: '+per.join(', ')+'. '+tm[0]+'On the plot (log scale): the amber lines are ±5%, white dots the fine ruler, the grey dashed line the third order (rung 33), amber rings the fourth, a short bar where each leaves 5%. '+on[0],'每個圈嘅誤差（有正負），量到 / 三階 / 四階：'+perZ.join('，')+'。'+tm[1]+'圖上（log 刻度）：黃線係 ±5%，白色點係幼尺，灰色虛線係三階（第 33 級），黃色圈係四階，短棒係各自走出 5% 嘅地方。'+on[1]);
 fourthTable(K);}
 function etaName(id){return {close:['Within 0.5 points','0.5 個百分點以內'],better:['Closer, but more than 0.5 off','近咗，但仲差超過 0.5'],worse:['No closer','冇近到']}[id];}
-function etaPlot(Q,d){var w=Math.max(280,Math.round(mewpl.clientWidth||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function etaPlot(Q,d){var w=Math.max(280,Math.round(plotW(mewpl)||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=Q.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[0.06];
 C.forEach(function(c){['pred','fourth','meas'].forEach(function(k){if(c[k]!==null)vals.push(Math.abs(c[k]-1));});});
 var hi=Math.min(0.12,Math.ceil(Math.max.apply(null,vals)*50)/50),Y=function(v){return (y0+y1)/2-(y1-y0)/2*Math.max(-hi,Math.min(hi,v))/hi;};
@@ -858,16 +862,16 @@ s+='<polyline points="'+tp.map(function(c){return XS(c.s).toFixed(1)+','+Y(c.fou
 s+='<polyline points="'+pts.map(function(c){return XS(c.s).toFixed(1)+','+Y(c[o[0]]-1).toFixed(1);}).join(' ')+'" fill="none" stroke="'+o[1]+'" stroke-width="'+o[5]+'"/>';
 pts.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(c[o[0]]-1).toFixed(1)+'" r="'+o[4]+'" fill="'+o[3]+'" stroke="'+(o[0]==='meas'?'#0b0b10':o[1])+'" stroke-width="2"/>';});
 if(o[2]&&o[2].reach!==null&&!o[2].toEdge)s+='<line x1="'+XS(o[2].reach).toFixed(1)+'" x2="'+XS(o[2].reach).toFixed(1)+'" y1="'+(y1-14)+'" y2="'+y1+'" stroke="'+o[1]+'" stroke-width="3"/>';});
-mewpl.innerHTML=s+'</g></svg>';}
+putHTML(mewpl,s+'</g></svg>');}
 var etaRows=null;
 function etaRowLanded(){var L2=ex.ladder();if(L2.md===35&&L2.weta&&L2.weta.guess!==null)etaTable(L2.weta);}
 function etaTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!etaRows){etaRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!etaRows[i]&&M.etaReady(p[0],p[1]))etaRows[i]=M.rowKeep('eta',M.wiggleEta(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},zh=!!window.__zh,rc=function(r){return r.toEdge?(zh?'企得住':'holds'):r.reach===null?'—':r.reach.toFixed(2);};
-mewb.innerHTML=all.map(function(p,i){var Q=etaRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mewb,all.map(function(p,i){var Q=etaRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!Q)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+rc(Q.fourth)+'</td><td'+(Math.abs(Q.off)>0.05?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td'+(Q.closer?'':' class="x"')+'>'+(Q.closer?(zh?'係':'yes'):(zh?'唔係':'no'))+'</td><td'+(Q.shrinks?'':' class="x"')+'>'+(Q.shrinks?(zh?'係':'yes'):(zh?'唔係':'no'))+' ('+Math.round(Q.seriesMiss*100)+'% / '+Q.epsRatio.toFixed(2)+')</td><td'+(Q.signs<Q.ofSign?' class="x"':'')+'>'+Q.signs+' / '+Q.ofSign+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+rc(Q.fourth)+'</td><td'+(Math.abs(Q.off)>0.05?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td'+(Q.closer?'':' class="x"')+'>'+(Q.closer?(zh?'係':'yes'):(zh?'唔係':'no'))+'</td><td'+(Q.shrinks?'':' class="x"')+'>'+(Q.shrinks?(zh?'係':'yes'):(zh?'唔係':'no'))+' ('+Math.round(Q.seriesMiss*100)+'% / '+Q.epsRatio.toFixed(2)+')</td><td'+(Q.signs<Q.ofSign?' class="x"':'')+'>'+Q.signs+' / '+Q.ofSign+'</td></tr>';}).join(''));
 var next=etaRows.indexOf(null);
 if(next<0){var p4=etaRows.filter(function(Q){return Q.f.n===4;}),sg=etaRows.reduce(function(a,Q){return a+Q.signs;},0),of=etaRows.reduce(function(a,Q){return a+Q.ofSign;},0),cl=etaRows.filter(function(Q){return Q.closer;}).length,sh=etaRows.filter(function(Q){return Q.shrinks;}).length;
 var pr4=p4.map(function(Q){return rc(Q.predicted);}).join(', '),ms4=p4.map(function(Q){return rc(Q.measured);}).join(', '),near=p4.filter(function(Q){return Math.abs(Q.off)<=0.05;}).length,lf=etaRows.reduce(function(a,Q){return a+Q.left;},0),pts=etaRows.reduce(function(a,Q){return a+Q.of;},0),inE=etaRows.filter(function(Q){return Q.choices.right==='close';}).length;
@@ -880,16 +884,16 @@ for(i=0;i<mewcp.length;i++){var d=mewcp[i].dataset;mewcp[i].setAttribute('aria-p
 for(i=0;i<mewp.length;i++){var e=mewp[i].dataset;mewp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mewd.length;i++)mewd[i].setAttribute('aria-pressed',String(+mewd[i].dataset.i===K.d));
 var g=K.guess!==null;meww.hidden=!K.pending;mews.hidden=K.pending;mewg.hidden=!Q;mewpl.hidden=!Q||!g;mewr.hidden=!Q||!g;mewa.hidden=!Q||!g;
-if(K.pending){put(mewi,'','');mewpl.innerHTML='';return;}
-if(!Q){put(mewi,'','');put(mews,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mewpl.innerHTML='';return;}
+if(K.pending){put(mewi,'','');putHTML(mewpl,'');return;}
+if(!Q){put(mewi,'','');put(mews,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mewpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return x===null?'—':(x>=0?'+':'−')+Math.abs(x*100).toFixed(2)+'%';},E=Q.edge,pts=function(x){return Math.abs(x*100).toFixed(2);};
 put(mewi,'Rung 34 carried δ to fourth order; its η half, h₂η² + h₃η³ + h₄η⁴, is the series of log(ζ₀ / βη) − b₂η, ζ₀ = f_c^{L−1}(c + η) − w, and at the copy\'s edge that series no longer shrinks. Here the η half is read whole: log(ζ₀ / βη) exactly at each ray point (ζ₀ as an offset from c\'s own orbit; the log\'s branch followed along the ray from its tip), the ε half kept at fourth order (Hε² + Kε³ + Qε⁴), solved for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), Newton from rung 34\'s root on every point of rung 32\'s finer rays. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed rung 34\'s rays (grey dotted) and the η-whole rays (white dashed).',
 '第 34 級將 δ 推到四階；佢 η 嗰半，h₂η² + h₃η³ + h₄η⁴，係 log(ζ₀ / βη) − b₂η 嘅級數，ζ₀ = f_c^{L−1}(c + η) − w，而喺複製品邊嗰條級數唔再收細。呢度 η 嗰半成個照計：喺每一個射線點將 log(ζ₀ / βη) 計準（ζ₀ 當係 c 自己條軌道嘅偏移；log 嘅分支由射線個尖開始沿住射線跟），ε 嗰半照舊去到四階（Hε² + Kε³ + Qε⁴），c = '+cz(Q.point)+'（複製品嘅分叉，'+lo+' 同 '+hi+' 之間），喺第 32 級幼啲嘅射線每一點由第 34 級嘅根開始用 Newton。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、Mandelbrot 射線（黃色），估完之後仲有第 34 級嘅射線（灰色點線）同成個 η 嗰邊嘅射線（白色虛線）。');
 
-mewg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=etaName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
+putHTML(mewg,K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=etaName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
 var rcE=function(r){return r.toEdge?'holds to the whole copy':'leaves 5% at '+M.reachNum(r).toFixed(2);},rcZ=function(r){return r.toEdge?'一直去到成個複製品都企得住':'喺 '+M.reachNum(r).toFixed(2)+' 走出 5%';};
 if(!g){put(mews,'δ to fourth order says '+pc(E.fourth-1)+' at the copy\'s edge; the fine ruler measured '+pc(E.meas-1)+' ('+pts(E.fourth-E.meas)+' points apart), but there the η series\' fourth term outgrows its third. With the η side whole, log(ζ₀ / βη) read exactly, does the edge land within 0.5 points of the measured, come closer but stay more than 0.5 off, or come no closer?',
-'δ 推到四階，話複製品邊係 '+pc(E.fourth-1)+'；幼尺量到 '+pc(E.meas-1)+'（差 '+pts(E.fourth-E.meas)+' 個百分點），不過嗰度 η 級數第四項大過第三項。成個 η 嗰邊照計（log(ζ₀ / βη) 計準），個邊會去到量到嘅 0.5 個百分點以內、近咗但仲差超過 0.5，定係冇近到？');mewpl.innerHTML='';return;}
+'δ 推到四階，話複製品邊係 '+pc(E.fourth-1)+'；幼尺量到 '+pc(E.meas-1)+'（差 '+pts(E.fourth-E.meas)+' 個百分點），不過嗰度 η 級數第四項大過第三項。成個 η 嗰邊照計（log(ζ₀ / βη) 計準），個邊會去到量到嘅 0.5 個百分點以內、近咗但仲差超過 0.5，定係冇近到？');putHTML(mewpl,'');return;}
 var gn=etaName(K.guess),f2=function(x){return x.toFixed(2);};
 var en='at the edge, with the η side whole it says '+pc(E.pred-1)+', the fourth order '+pc(E.fourth-1)+', measured '+pc(E.meas-1)+' ('+pts(E.pred-E.meas)+' points off, was '+pts(E.fourth-E.meas)+'). There rung 34\'s η series sits '+Math.round(Q.seriesMiss*100)+'% off the whole η side (worst ray); the ε series\' fourth term is '+f2(Q.epsRatio)+'× its third: '+(Q.shrinks?'it still shrinks.':'it does not shrink there.')+' Newton settled on '+(Q.of-Q.left)+' of '+Q.of+' points. The η side whole '+rcE(Q.predicted)+', measured it '+rcE(Q.measured)+'; the sign is right on '+Q.signs+' of '+Q.ofSign+' circles past 0.2.';
 var zhs='喺個邊，成個 η 嗰邊照計話 '+pc(E.pred-1)+'，四階 '+pc(E.fourth-1)+'，量到 '+pc(E.meas-1)+'（差 '+pts(E.pred-E.meas)+' 個百分點，之前 '+pts(E.fourth-E.meas)+'）。嗰度第 34 級嘅 η 級數同成個 η 嗰邊差 '+Math.round(Q.seriesMiss*100)+'%（最差嗰條射線）；ε 級數第四項係第三項嘅 '+f2(Q.epsRatio)+' 倍：'+(Q.shrinks?'仲收細緊。':'嗰度唔再收細。')+'Newton 喺 '+Q.of+' 點入面解到 '+(Q.of-Q.left)+' 點。成個 η 嗰邊'+rcZ(Q.predicted)+'，量到'+rcZ(Q.measured)+'；0.2 以外 '+Q.ofSign+' 個圈有 '+Q.signs+' 個正負啱。';
@@ -903,7 +907,7 @@ var on=!C?['This is not one of the circles: tap a circle to come back.','呢個�
 put(mewr,'The miss on each circle, with its sign, measured / fourth order / η side whole: '+per.join(', ')+'. '+tm[0]+'On the plot (log scale): the amber lines are ±5%, white dots the fine ruler, the grey dashed line the fourth order (rung 34), amber rings the η side whole, a short bar where each leaves 5%. '+on[0],'每個圈嘅誤差（有正負），量到 / 四階 / 成個 η 嗰邊：'+perZ.join('，')+'。'+tm[1]+'圖上（log 刻度）：黃線係 ±5%，白色點係幼尺，灰色虛線係四階（第 34 級），黃色圈係成個 η 嗰邊，短棒係各自走出 5% 嘅地方。'+on[1]);
 etaTable(K);}
 function epsName(id){return {under:['Under 0.05 points','跌到 0.05 以下'],stays:['Stays over 0.05, no bigger','仲多過 0.05，冇大到'],grows:['Grows','變大']}[id];}
-function epsPlot(Q,d){var w=Math.max(280,Math.round(meppl.clientWidth||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function epsPlot(Q,d){var w=Math.max(280,Math.round(plotW(meppl)||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=Q.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},hi=0.15,Y=function(v){return (y0+y1)/2-(y1-y0)/2*Math.max(-hi,Math.min(hi,v))/hi;};
 var tx=function(x,y,en,zhs,a,extra){return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+a+'" fill="#f2f0ea" font-size="12"'+(extra||'')+' data-en="'+en+'" data-zh="'+zhs+'">'+(zh?zhs:en)+'</text>';};
 var s='<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" style="display:block;width:100%;height:auto" role="img" aria-label="'+(zh?'每個圈預測減量到（百分點，有正負）：成個 η 嗰邊（灰色虛線）、兩邊都成個（黃色線同圈），±0.05 線（黃色），幼尺自己嘅 ±0.13（白色虛線）':'each circle\'s prediction minus the measured, in points, with its sign: the η side whole (grey dashed), both sides whole (amber line and rings), the ±0.05 lines (amber), the fine ruler\'s own ±0.13 (white dashed)')+'">';
@@ -924,16 +928,16 @@ s+='<polyline points="'+tp.map(function(c){return XS(c.s).toFixed(1)+','+Y(off(c
 var pp=C.filter(function(c){return off(c,'pred')!==null;});
 s+='<polyline points="'+pp.map(function(c){return XS(c.s).toFixed(1)+','+Y(off(c,'pred')).toFixed(1);}).join(' ')+'" fill="none" stroke="#f5a623" stroke-width="1.5"/>';
 pp.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(off(c,'pred')).toFixed(1)+'" r="4" fill="#0b0b10" stroke="#f5a623" stroke-width="2"/>';});
-meppl.innerHTML=s+'</g></svg>';}
+putHTML(meppl,s+'</g></svg>');}
 var epsRows=null;
 function epsRowLanded(){var L2=ex.ladder();if(L2.md===36&&L2.weps&&L2.weps.guess!==null)epsTable(L2.weps);}
 function epsTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!epsRows){epsRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!epsRows[i]&&M.epsReady(p[0],p[1]))epsRows[i]=M.rowKeep('eps',M.wiggleEps(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},zh=!!window.__zh,rc=function(r){return r.toEdge?(zh?'企得住':'holds'):r.reach===null?'—':r.reach.toFixed(2);},pt=function(x){return (x*100).toFixed(3);};
-mepb.innerHTML=all.map(function(p,i){var Q=epsRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mepb,all.map(function(p,i){var Q=epsRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!Q)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+pt(Q.was)+'</td><td'+(Q.worst>0.0005?' class="x"':'')+'>'+pt(Q.worst)+'</td><td'+(Math.abs(Q.off)>0.05?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td>'+(Q.seriesMiss*100).toFixed(2)+'%</td><td'+(Q.signs<Q.ofSign?' class="x"':'')+'>'+Q.signs+' / '+Q.ofSign+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+pt(Q.was)+'</td><td'+(Q.worst>0.0005?' class="x"':'')+'>'+pt(Q.worst)+'</td><td'+(Math.abs(Q.off)>0.05?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td>'+(Q.seriesMiss*100).toFixed(2)+'%</td><td'+(Q.signs<Q.ofSign?' class="x"':'')+'>'+Q.signs+' / '+Q.ofSign+'</td></tr>';}).join(''));
 var next=epsRows.indexOf(null);
 if(next<0){var p4=epsRows.filter(function(Q){return Q.f.n===4;}),sg=epsRows.reduce(function(a,Q){return a+Q.signs;},0),of=epsRows.reduce(function(a,Q){return a+Q.ofSign;},0),un=epsRows.filter(function(Q){return Q.choices.right==='under';}).length,gr=epsRows.filter(function(Q){return Q.choices.right==='grows';}).length;
 var pr4=p4.map(function(Q){return rc(Q.predicted);}).join(', '),ms4=p4.map(function(Q){return rc(Q.measured);}).join(', '),near=p4.filter(function(Q){return Math.abs(Q.off)<=0.05;}).length,lf=epsRows.reduce(function(a,Q){return a+Q.left;},0),pts=epsRows.reduce(function(a,Q){return a+Q.of;},0);
@@ -947,15 +951,15 @@ for(i=0;i<mepcp.length;i++){var d=mepcp[i].dataset;mepcp[i].setAttribute('aria-p
 for(i=0;i<mepp.length;i++){var e=mepp[i].dataset;mepp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mepd.length;i++)mepd[i].setAttribute('aria-pressed',String(+mepd[i].dataset.i===K.d));
 var g=K.guess!==null;mepw.hidden=!K.pending;meps.hidden=K.pending;mepg.hidden=!Q;meppl.hidden=!Q||!g;mepr.hidden=!Q||!g;mepa.hidden=!Q||!g;
-if(K.pending){put(mepi,'','');meppl.innerHTML='';return;}
-if(!Q){put(mepi,'','');put(meps,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');meppl.innerHTML='';return;}
+if(K.pending){put(mepi,'','');putHTML(meppl,'');return;}
+if(!Q){put(mepi,'','');put(meps,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(meppl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return x===null?'—':(x>=0?'+':'−')+Math.abs(x*100).toFixed(2)+'%';},E=Q.edge,pt=function(x){return (x*100).toFixed(3);};
 put(mepi,'Rung 35 read the η side whole and left every circle within 0.11 points of the fine ruler, the ε half still a series: (D − a₂)ε + Hε² + Kε³ + Qε⁴, the series of log(ζ(c + ε) / ζ(c)) − log(A / αε). Here that half is read whole too, at the root itself: c + ε\'s own loop point (Newton), A = f^{L−1}(c + ε) − w(c + ε) from c + ε\'s own hops, ζ(c + ε) from the ray point retraced at c + ε, all as offsets from c\'s own orbits, for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), Newton from rung 35\'s root on every point of rung 32\'s finer rays. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed rung 35\'s rays (grey dotted) and the rays with both sides whole (white dashed).',
 '第 35 級將 η 嗰邊成個照計，每個圈同幼尺都差唔夠 0.11 個百分點，不過 ε 嗰半仲係級數：(D − a₂)ε + Hε² + Kε³ + Qε⁴，即係 log(ζ(c + ε) / ζ(c)) − log(A / αε) 嘅級數。呢度連 ε 嗰半都喺個根度成個照計：c + ε 自己嘅循環點（Newton）、由 c + ε 自己跳出嚟嘅 A = f^{L−1}(c + ε) − w(c + ε)、喺 c + ε 重新拉返嘅射線點計出嚟嘅 ζ(c + ε)，全部當係 c 自己條軌道嘅偏移，c = '+cz(Q.point)+'（複製品嘅分叉，'+lo+' 同 '+hi+' 之間），喺第 32 級幼啲嘅射線每一點由第 35 級嘅根開始用 Newton。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、Mandelbrot 射線（黃色），估完之後仲有第 35 級嘅射線（灰色點線）同兩邊都成個照計嘅射線（白色虛線）。');
-mepg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=epsName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
+putHTML(mepg,K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=epsName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
 var rcE=function(r){return r.toEdge?'holds to the whole copy':'leaves 5% at '+M.reachNum(r).toFixed(2);},rcZ=function(r){return r.toEdge?'一直去到成個複製品都企得住':'喺 '+M.reachNum(r).toFixed(2)+' 走出 5%';};
 if(!g){put(meps,'With the η side whole, the worst circle of this copy × fork is '+pt(Q.was)+' points off the fine ruler (at the edge: η side whole '+pc(E.eta-1)+', measured '+pc(E.meas-1)+'). With the ε side read whole too, does the worst circle drop under 0.05 points, stay over 0.05 (no bigger), or grow?',
-'成個 η 嗰邊照計，呢個複製品 × 分叉最差嗰個圈同幼尺差 '+pt(Q.was)+' 個百分點（個邊：成個 η 嗰邊 '+pc(E.eta-1)+'，量到 '+pc(E.meas-1)+'）。連 ε 嗰邊都成個照計，最差嗰個圈會跌到 0.05 個百分點以下、仲係多過 0.05（冇大到），定係變大？');meppl.innerHTML='';return;}
+'成個 η 嗰邊照計，呢個複製品 × 分叉最差嗰個圈同幼尺差 '+pt(Q.was)+' 個百分點（個邊：成個 η 嗰邊 '+pc(E.eta-1)+'，量到 '+pc(E.meas-1)+'）。連 ε 嗰邊都成個照計，最差嗰個圈會跌到 0.05 個百分點以下、仲係多過 0.05（冇大到），定係變大？');putHTML(meppl,'');return;}
 var gn=epsName(K.guess),inR=Q.worst<0.0013;
 var en='the worst circle is now '+pt(Q.worst)+' points off the fine ruler (was '+pt(Q.was)+' with the η side whole); at the edge both sides whole say '+pc(E.pred-1)+', the η side whole '+pc(E.eta-1)+', measured '+pc(E.meas-1)+'. There rung 35\'s ε series sits '+(Q.seriesMiss*100).toFixed(2)+'% off the whole ε side (worst ray). Rung 28 found the fine ruler itself within 0.13% of rays traced 32 points a level: '+pt(Q.worst)+' points is '+(inR?'inside':'outside')+' that. Newton settled on '+(Q.of-Q.left)+' of '+Q.of+' points. Both sides whole '+rcE(Q.predicted)+', measured it '+rcE(Q.measured)+'; the sign is right on '+Q.signs+' of '+Q.ofSign+' circles past 0.2.';
 var zhs='最差嗰個圈而家同幼尺差 '+pt(Q.worst)+' 個百分點（成個 η 嗰邊嗰陣 '+pt(Q.was)+'）；喺個邊，兩邊都成個照計話 '+pc(E.pred-1)+'，成個 η 嗰邊 '+pc(E.eta-1)+'，量到 '+pc(E.meas-1)+'。嗰度第 35 級嘅 ε 級數同成個 ε 嗰邊差 '+(Q.seriesMiss*100).toFixed(2)+'%（最差嗰條射線）。第 28 級搵到幼尺自己同每級 32 點畫嘅射線差唔夠 0.13%：'+pt(Q.worst)+' 個百分點'+(inR?'喺呢個以內':'出咗呢個')+'。Newton 喺 '+Q.of+' 點入面解到 '+(Q.of-Q.left)+' 點。兩邊都成個'+rcZ(Q.predicted)+'，量到'+rcZ(Q.measured)+'；0.2 以外 '+Q.ofSign+' 個圈有 '+Q.signs+' 個正負啱。';
@@ -969,7 +973,7 @@ var on=!C?['This is not one of the circles: tap a circle to come back.','呢個�
 put(mepr,'The miss on each circle, with its sign, measured / η side whole / both sides whole: '+per.join(', ')+'. '+tm[0]+'On the plot (log scale), each circle\'s prediction minus the measured, in points: the grey dashed line the η side whole (rung 35), amber rings both sides whole; the amber lines ±0.05 points, the white dashed lines ±0.13 (the fine ruler\'s own convergence). '+on[0],'每個圈嘅誤差（有正負），量到 / 成個 η 嗰邊 / 兩邊都成個：'+perZ.join('，')+'。'+tm[1]+'圖上（log 刻度）係每個圈預測減量到，單位百分點：灰色虛線係成個 η 嗰邊（第 35 級），黃色圈係兩邊都成個；黃線係 ±0.05 個百分點，白色虛線係 ±0.13（幼尺自己收斂到幾準）。'+on[1]);
 epsTable(K);}
 function rulerName(id){return {under:['Under 0.03 points','跌到 0.03 以下'],stays:['Stays over 0.03, no bigger','仲多過 0.03，冇大到'],grows:['Grows','變大']}[id];}
-function rulerPlot(Q,d){var w=Math.max(280,Math.round(mrlpl.clientWidth||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function rulerPlot(Q,d){var w=Math.max(280,Math.round(plotW(mrlpl)||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=Q.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},hi=0.12,Y=function(v){return (y0+y1)/2-(y1-y0)/2*Math.max(-hi,Math.min(hi,v))/hi;};
 var tx=function(x,y,en,zhs,a,extra){return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+a+'" fill="#f2f0ea" font-size="12"'+(extra||'')+' data-en="'+en+'" data-zh="'+zhs+'">'+(zh?zhs:en)+'</text>';};
 var s='<svg viewBox="0 0 '+w+' '+h+'" width="'+w+'" height="'+h+'" style="display:block;width:100%;height:auto" role="img" aria-label="'+(zh?'每個圈第 36 級預測減量到（百分點，有正負），三把尺：每級 8 點（灰色虛線）、16 點（黃色線同圈）、32 點（白色虛線同點），±0.03 線（黃色）':'each circle\'s rung 36 prediction minus the measured, in points, with its sign, on three rulers: 8 points a level (grey dashed), 16 (amber line and rings), 32 (white dashed and dots), the ±0.03 lines (amber)')+'">';
@@ -987,7 +991,7 @@ var off=function(c,S){return c['d'+S]===null?null:c['d'+S]*100;},line=function(S
 line(8,'#9a97a3',3,'5 4');
 line(32,'#f2f0ea',1.5,'3 4').forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(off(c,32)).toFixed(1)+'" r="2.5" fill="#f2f0ea"/>';});
 line(16,'#f5a623',1.5).forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(off(c,16)).toFixed(1)+'" r="4" fill="#0b0b10" stroke="#f5a623" stroke-width="2"/>';});
-mrlpl.innerHTML=s+'</g></svg>';}
+putHTML(mrlpl,s+'</g></svg>');}
 var rulerRows=null;
 function rulerRowLanded(){var L2=ex.ladder();if(L2.md===37&&L2.wruler&&L2.wruler.guess!==null)rulerTable(L2.wruler);}
 function rulerPt(x){var v=x*100;return v<0.0005?v.toExponential(1):v.toFixed(3);}
@@ -995,9 +999,9 @@ function rulerTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.fo
 if(!rulerRows){rulerRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!rulerRows[i]&&M.rulerReady(p[0],p[1]))rulerRows[i]=M.rowKeep('ruler',M.wiggleRuler(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},zh=!!window.__zh,rc=function(r){return r.toEdge?(zh?'企得住':'holds'):r.reach===null?'—':r.reach.toFixed(2);},pt=rulerPt;
-mrlb.innerHTML=all.map(function(p,i){var Q=rulerRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mrlb,all.map(function(p,i){var Q=rulerRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!Q)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+pt(Q.worst[8])+'</td><td'+(Q.worst[16]>0.0003?' class="x"':'')+'>'+pt(Q.worst[16])+'</td><td>'+pt(Q.worst[32])+'</td><td'+(Q.move>0.001?' class="x"':'')+'>'+rc(Q.measured[8])+' / '+rc(Q.measured[16])+' / '+rc(Q.measured[32])+'</td><td>'+rc(Q.predicted)+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+pt(Q.worst[8])+'</td><td'+(Q.worst[16]>0.0003?' class="x"':'')+'>'+pt(Q.worst[16])+'</td><td>'+pt(Q.worst[32])+'</td><td'+(Q.move>0.001?' class="x"':'')+'>'+rc(Q.measured[8])+' / '+rc(Q.measured[16])+' / '+rc(Q.measured[32])+'</td><td>'+rc(Q.predicted)+'</td></tr>';}).join(''));
 var next=rulerRows.indexOf(null);
 if(next<0){var mx=function(S){return Math.max.apply(null,rulerRows.map(function(Q){return Q.worst[S];}));},un=rulerRows.filter(function(Q){return Q.choices.right==='under';}).length,mv=Math.max.apply(null,rulerRows.map(function(Q){return Q.move;}));
 put(mrlsm,'All 12 copy × fork: against 8 points a level the worst circle of all is '+pt(mx(8))+' points; against 16 a level '+pt(mx(16))+' ('+un+' of 12 under 0.03: the measured rays are rung 36\'s rays point for point); against 32 a level '+pt(mx(32))+', the predicted rays\' own 16-a-level chord. No measured reach moves by more than '+mv.toFixed(4)+' of the copy. The last 0.09 points were the ruler.',
@@ -1009,15 +1013,15 @@ for(i=0;i<mrlcp.length;i++){var d=mrlcp[i].dataset;mrlcp[i].setAttribute('aria-p
 for(i=0;i<mrlp.length;i++){var e=mrlp[i].dataset;mrlp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mrld.length;i++)mrld[i].setAttribute('aria-pressed',String(+mrld[i].dataset.i===K.d));
 var g=K.guess!==null;mrlw.hidden=!K.pending;mrls.hidden=K.pending;mrlg.hidden=!Q;mrlpl.hidden=!Q||!g;mrlr.hidden=!Q||!g;mrla.hidden=!Q||!g;
-if(K.pending){put(mrli,'','');mrlpl.innerHTML='';return;}
-if(!Q){put(mrli,'','');put(mrls,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mrlpl.innerHTML='';return;}
+if(K.pending){put(mrli,'','');putHTML(mrlpl,'');return;}
+if(!Q){put(mrli,'','');put(mrls,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mrlpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return x===null?'—':(x>=0?'+':'−')+Math.abs(x*100).toFixed(3);},pt=rulerPt;
 put(mrli,'Rung 36 read rung 27\'s whole equation with nothing expanded: its root is the parameter ray\'s own point, so what is left on each circle is two rulers disagreeing. The predicted rays are rung 32\'s Julia rays, 16 points a level, solved through; the measured are rung 28\'s Mandelbrot rays, 8 points a level; each cut is read off the chord between two points. Here the Mandelbrot rays are traced again at 16 and 32 points a level, down to the same inner circle, for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), and rung 36\'s gaps read against each with the same reader. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed rung 36\'s rays (grey dotted) and the Mandelbrot rays traced 32 points a level (white dashed).',
 '第 36 級照住第 27 級成條方程計，乜都冇展開：佢個根就係參數射線自己嗰點，所以每個圈剩低嘅係兩把尺唔夾。預測嘅射線係第 32 級嘅 Julia 射線，每級 16 點，再解過去；量到嘅係第 28 級嘅 Mandelbrot 射線，每級 8 點；每一刀都係由兩點之間嗰條弦讀出嚟。呢度將 Mandelbrot 射線每級再畫 16 點同 32 點，畫到同一個內圈，c = '+cz(Q.point)+'（複製品嘅分叉，'+lo+' 同 '+hi+' 之間），用同一個讀法將第 36 級嘅差逐把尺對一次。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、Mandelbrot 射線（黃色），估完之後仲有第 36 級嘅射線（灰色點線）同每級 32 點畫嘅 Mandelbrot 射線（白色虛線）。');
-mrlg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=rulerName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
+putHTML(mrlg,K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=rulerName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
 var rcE=function(r){return r.toEdge?'holds to the whole copy':'leaves 5% at '+M.reachNum(r).toFixed(3);},rcZ=function(r){return r.toEdge?'一直去到成個複製品都企得住':'喺 '+M.reachNum(r).toFixed(3)+' 走出 5%';};
 if(!g){put(mrls,'Rung 36\'s worst circle on this copy × fork is '+pt(Q.worst[8])+' points off the 8-a-level ruler (at '+Q.at[8]+'× the copy). Measured 16 points a level instead of 8, does the worst circle drop under 0.03 points, stay over 0.03 (no bigger), or grow?',
-'第 36 級喺呢個複製品 × 分叉最差嗰個圈，同每級 8 點嘅尺差 '+pt(Q.worst[8])+' 個百分點（複製品 '+Q.at[8]+' 倍）。改用每級 16 點嚟量，最差嗰個圈會跌到 0.03 個百分點以下、仲係多過 0.03（冇大到），定係變大？');mrlpl.innerHTML='';return;}
+'第 36 級喺呢個複製品 × 分叉最差嗰個圈，同每級 8 點嘅尺差 '+pt(Q.worst[8])+' 個百分點（複製品 '+Q.at[8]+' 倍）。改用每級 16 點嚟量，最差嗰個圈會跌到 0.03 個百分點以下、仲係多過 0.03（冇大到），定係變大？');putHTML(mrlpl,'');return;}
 var gn=rulerName(K.guess);
 var en='against 16 points a level the worst circle is '+pt(Q.worst[16])+' points (against 8: '+pt(Q.worst[8])+', at '+Q.at[8]+'×; against 32: '+pt(Q.worst[32])+', at '+Q.at[32]+'×). At 16 a level the Mandelbrot rays are rung 36\'s rays point for point (its root at level j / 16 is the parameter ray\'s own point there), so both rulers read the same chords and only Newton\'s digits are left. At 32 a level the measured ray is the finer one, and what shows is the predicted rays\' own 16-a-level chord. Measured, the copy '+rcE(Q.measured[8])+' (8 a level), '+rcE(Q.measured[16])+' (16), '+rcE(Q.measured[32])+' (32); both sides whole '+rcE(Q.predicted)+'. The 16- and 32-a-level traces took '+(Q.ms[16]+Q.ms[32])+' ms.';
 var zhs='對每級 16 點，最差嗰個圈係 '+pt(Q.worst[16])+' 個百分點（對每級 8 點：'+pt(Q.worst[8])+'，喺 '+Q.at[8]+' 倍；對每級 32 點：'+pt(Q.worst[32])+'，喺 '+Q.at[32]+' 倍）。每級 16 點嗰陣，Mandelbrot 射線同第 36 級嘅射線一點一點都係同一啲點（佢喺 j / 16 級嘅根就係參數射線自己喺嗰度嘅點），兩把尺讀嘅係同一條弦，剩低嘅只係 Newton 嘅位數。每級 32 點嗰陣，幼啲嗰條係量到嘅射線，見到嘅係預測射線自己每級 16 點嘅弦。量到：每級 8 點'+rcZ(Q.measured[8])+'，16 點'+rcZ(Q.measured[16])+'，32 點'+rcZ(Q.measured[32])+'；兩邊都成個'+rcZ(Q.predicted)+'。每級 16 同 32 點嘅射線用咗 '+(Q.ms[16]+Q.ms[32])+' 毫秒。';
@@ -1032,7 +1036,7 @@ function limitName(id){return {stand:['All nine stand','九個都企得住'],one
 var LIMIT_V={out:['further out','出啲'],stays:['stays','唔郁'],'in':['nearer in','入啲'],further:['further','遠啲'],close:['close','貼近'],nearer:['nearer','近啲'],better:['closer','近咗'],worse:['no closer','冇近到'],shrinks:['shrinks','細咗'],grows:['grows','大咗'],under:['under','跌到以下']};
 function limitV(id,zh){var v=LIMIT_V[id]||[id,id];return zh?v[1]:v[0];}
 function limitPt(x){if(x===null||x===undefined)return '—';var v=x*100;return Math.abs(v)<0.0005?v.toExponential(1):v.toFixed(3);}
-function limitPlot(Q,d){var w=Math.max(280,Math.round(mlmpl.clientWidth||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function limitPlot(Q,d){var w=Math.max(280,Math.round(plotW(mlmpl)||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=Q.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;};
 var pts=function(c,j){return c.order?(c.k[j]-1)*100:null;},hi=0.02;
 C.forEach(function(c){for(var j=1;j<5;j++){var v=pts(c,j);if(v!==null)hi=Math.max(hi,Math.abs(v)+(j===4?c.bound/c.g[0]*100:0));}});
@@ -1052,19 +1056,19 @@ var line=function(j,st,wd,da){var pp=C.filter(function(c){return pts(c,j)!==null
 line(1,'#9a97a3',2,'5 4');line(2,'#f2f0ea',1.2,'3 4');
 line(3,'#f2f0ea',1.5).forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(pts(c,3)).toFixed(1)+'" r="2.5" fill="#f2f0ea"/>';});
 line(4,'#f5a623',1.5).forEach(function(c){var x=XS(c.s),y=pts(c,4),b=c.bound/c.g[0]*100;s+='<line x1="'+x.toFixed(1)+'" x2="'+x.toFixed(1)+'" y1="'+Y(y+b).toFixed(1)+'" y2="'+Y(y-b).toFixed(1)+'" stroke="#f5a623" stroke-width="2"/><circle cx="'+x.toFixed(1)+'" cy="'+Y(y).toFixed(1)+'" r="4" fill="#0b0b10" stroke="#f5a623" stroke-width="2"/>';});
-mlmpl.innerHTML=s+'</g></svg>';}
+putHTML(mlmpl,s+'</g></svg>');}
 function limitTable(K){var Q=K.Q,zh=!!window.__zh;
-mlmb.innerHTML=M.LIMIT_RUNGS.map(function(md){var a=Q.reads[8][md],b=Q.reads.lim[md],ch=a.right!==b.right;
-return '<tr'+(ch?' class="now"':'')+'><td>'+md+'</td><td>'+limitV(a.right,zh)+'</td><td>'+limitV(b.right,zh)+'</td><td>'+limitPt(a.worst)+'</td><td>'+limitPt(b.worst)+(b.at===null?'':' ('+b.at+'×)')+'</td></tr>';}).join('');}
+putHTML(mlmb,M.LIMIT_RUNGS.map(function(md){var a=Q.reads[8][md],b=Q.reads.lim[md],ch=a.right!==b.right;
+return '<tr'+(ch?' class="now"':'')+'><td>'+md+'</td><td>'+limitV(a.right,zh)+'</td><td>'+limitV(b.right,zh)+'</td><td>'+limitPt(a.worst)+'</td><td>'+limitPt(b.worst)+(b.at===null?'':' ('+b.at+'×)')+'</td></tr>';}).join(''));}
 var limitRows=null;
 function limitRowLanded(){var L2=ex.ladder();if(L2.md===38&&L2.wlimit&&L2.wlimit.guess!==null)limitAll(L2.wlimit);}
 function limitAll(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!limitRows)limitRows=all.map(function(){return null;});
 all.forEach(function(p,i){if(!limitRows[i]&&M.limitReady(p[0],p[1]))limitRows[i]=M.rowKeep('limit',M.wiggleLimit(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},zh=!!window.__zh;
-mlmab.innerHTML=all.map(function(p,i){var Q=limitRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mlmab,all.map(function(p,i){var Q=limitRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!Q)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+Q.order.early.toFixed(2)+' / '+Q.order.late.toFixed(2)+'</td><td>'+limitPt(Q.move)+'</td><td'+(Q.changed.length?' class="x"':'')+'>'+(Q.changed.length?Q.changed.map(function(md){return md+': '+limitV(Q.reads[8][md].right,zh)+' → '+limitV(Q.reads.lim[md].right,zh);}).join(', '):'0')+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+Q.order.early.toFixed(2)+' / '+Q.order.late.toFixed(2)+'</td><td>'+limitPt(Q.move)+'</td><td'+(Q.changed.length?' class="x"':'')+'>'+(Q.changed.length?Q.changed.map(function(md){return md+': '+limitV(Q.reads[8][md].right,zh)+' → '+limitV(Q.reads.lim[md].right,zh);}).join(', '):'0')+'</td></tr>';}).join(''));
 var next=limitRows.indexOf(null);
 if(next<0){var n=0,list=[],listZ=[],mono=0,of=0,mv=0;limitRows.forEach(function(Q){n+=Q.changed.length;mono+=Q.order.mono;of+=Q.order.of;mv=Math.max(mv,Q.move);Q.changed.forEach(function(md){var C=M.pairName(Q.c),t=C.lo.join('/')+' · '+C.hi.join('/')+'\'s 1/'+Q.f.n+' fork';list.push('rung '+md+' on '+t+' ('+limitV(Q.reads[8][md].right)+' → '+limitV(Q.reads.lim[md].right)+')');listZ.push('第 '+md+' 級喺 '+C.lo.join('/')+' · '+C.hi.join('/')+' 嘅 1/'+Q.f.n+' 分叉（'+limitV(Q.reads[8][md].right,1)+' → '+limitV(Q.reads.lim[md].right,1)+'）');});});
 var tot=limitRows.length*M.LIMIT_RUNGS.length,lo=function(k){return Math.min.apply(null,limitRows.map(function(Q){return Q.order[k];})).toFixed(1);},hi=function(k){return Math.max.apply(null,limitRows.map(function(Q){return Q.order[k];})).toFixed(1);};
@@ -1077,14 +1081,14 @@ for(i=0;i<mlmcp.length;i++){var d=mlmcp[i].dataset;mlmcp[i].setAttribute('aria-p
 for(i=0;i<mlmp.length;i++){var e=mlmp[i].dataset;mlmp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mlmd.length;i++)mlmd[i].setAttribute('aria-pressed',String(+mlmd[i].dataset.i===K.d));
 var g=K.guess!==null;mlmw.hidden=!K.pending;mlms.hidden=K.pending;mlmg.hidden=!Q;mlmpl.hidden=!Q||!g;mlmr.hidden=!Q||!g;mlma.hidden=!Q||!g;
-if(K.pending){put(mlmi,'','');mlmpl.innerHTML='';return;}
-if(!Q){put(mlmi,'','');put(mlms,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mlmpl.innerHTML='';return;}
+if(K.pending){put(mlmi,'','');putHTML(mlmpl,'');return;}
+if(!Q){put(mlmi,'','');put(mlms,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mlmpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pt=limitPt,zh=!!window.__zh;
 put(mlmi,'Every rung from 28 to 36 read its measured gaps off a chord ruler: the Mandelbrot set\'s rays traced 8 points a level, each cut read off the straight chord between two points. Here the rays are traced 8, 16, 32 and 64 points a level for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), each circle\'s gap read off each, the order it converges at measured, and the gap carried to a ruler with no chord. Then the nine rungs\' answers are read again against that limit. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed rung 36\'s rays (grey dotted) and the rays traced 64 points a level (white dashed).',
 '第 28 到 36 級，每一級量到嘅差都係由一把弦尺讀出嚟：Mandelbrot 集合嘅射線每級畫 8 點，每一刀由兩點之間嗰條直弦讀。呢度每級畫 8、16、32 同 64 點，c = '+cz(Q.point)+'（複製品嘅分叉，'+lo+' 同 '+hi+' 之間），每個圈逐把尺讀一次差，量佢收斂嘅階，再推去一把冇弦嘅尺。然後用呢個極限將九級嘅答案再讀一次。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、Mandelbrot 射線（黃色），估完之後仲有第 36 級嘅射線（灰色點線）同每級 64 點畫嘅射線（白色虛線）。');
-mlmg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=limitName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(zh?nm[1]:nm[0])+'</button>';}).join('');
+putHTML(mlmg,K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=limitName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(zh?nm[1]:nm[0])+'</button>';}).join(''));
 if(!g){put(mlms,'On this copy × fork, rungs 28–36 gave nine answers, each read off the 8-a-level chord ruler. Against a ruler with no chord, do all nine stand, does one change, or do two or more?',
-'喺呢個複製品 × 分叉，第 28 到 36 級畀咗九個答案，個個都係由每級 8 點嘅弦尺讀出嚟。換一把冇弦嘅尺，九個都企得住、有一個變，定係兩個或以上變？');mlmpl.innerHTML='';return;}
+'喺呢個複製品 × 分叉，第 28 到 36 級畀咗九個答案，個個都係由每級 8 點嘅弦尺讀出嚟。換一把冇弦嘅尺，九個都企得住、有一個變，定係兩個或以上變？');putHTML(mlmpl,'');return;}
 var gn=limitName(K.guess),O=Q.order,n=Q.changed.length;
 var chE=n?Q.changed.map(function(md){return 'rung '+md+' ('+limitV(Q.reads[8][md].right)+' → '+limitV(Q.reads.lim[md].right)+', worst circle '+pt(Q.reads[8][md].worst)+' → '+pt(Q.reads.lim[md].worst)+' points)';}).join(', '):'';
 var chZ=n?Q.changed.map(function(md){return '第 '+md+' 級（'+limitV(Q.reads[8][md].right,1)+' → '+limitV(Q.reads.lim[md].right,1)+'，最差嘅圈 '+pt(Q.reads[8][md].worst)+' → '+pt(Q.reads.lim[md].worst)+' 個百分點）';}).join('，'):'';
@@ -1100,7 +1104,7 @@ put(mlmr,'Each circle\'s measured gap minus the 8-a-level one, in points, at 16 
 limitTable(K);limitAll(K);}
 function bothName(id){return {under:['Drops under 0.005','跌到 0.005 以下'],stays:['Stays over 0.005, no bigger','仲多過 0.005，冇大到'],grows:['Grows','大咗']}[id];}
 function bothPt(x){if(x===null||x===undefined)return '—';var v=Math.abs(x)*100;return v<0.0005?v.toExponential(1):v.toFixed(3);}
-function bothPlot(Q,d){var w=Math.max(280,Math.round(mbtpl.clientWidth||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=72,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function bothPlot(Q,d){var w=Math.max(280,Math.round(plotW(mbtpl)||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=72,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=Q.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[];
 C.forEach(function(c){if(c.d!==null)vals.push(Math.abs(c.d)*100);if(c.was!==null)vals.push(Math.abs(c.was)*100);});
 var lo=Math.max(-14,Math.floor(Math.log10(Math.max(1e-12,Math.min.apply(null,vals.filter(function(v){return v>0;}).concat([1e-3])))))),hi=-1;
@@ -1120,17 +1124,17 @@ var pw=C.filter(function(c){return c.was!==null;});
 s+='<polyline points="'+pw.map(function(c){return XS(c.s).toFixed(1)+','+Y(Math.abs(c.was)*100).toFixed(1);}).join(' ')+'" fill="none" stroke="#9a97a3" stroke-width="2" stroke-dasharray="5 4"/>';
 pw.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(Math.abs(c.was)*100).toFixed(1)+'" r="2.5" fill="#9a97a3"/>';});
 C.filter(function(c){return c.d!==null;}).forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(Math.abs(c.d)*100).toFixed(1)+'" r="4" fill="#0b0b10" stroke="#f5a623" stroke-width="2"/>';});
-mbtpl.innerHTML=s+'</g></svg>';}
+putHTML(mbtpl,s+'</g></svg>');}
 var bothRows=null;
 function bothRowLanded(){var L2=ex.ladder();if(L2.md===39&&L2.wboth&&L2.wboth.guess!==null)bothAll(L2.wboth);}
 function bothAll(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!bothRows)bothRows=all.map(function(){return null;});
 all.forEach(function(p,i){if(!bothRows[i]&&M.bothReady(p[0],p[1]))bothRows[i]=M.rowKeep('both',M.wiggleBoth(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},zh=!!window.__zh;
-mbtab.innerHTML=all.map(function(p,i){var Q=bothRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mbtab,all.map(function(p,i){var Q=bothRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!Q)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
 var nmA=bothName(Q.choices.right);
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+bothPt(Q.rung38)+'</td><td>'+bothPt(Q.worst)+' ('+Q.at+'×)</td><td>'+Q.order.early.toFixed(2)+' / '+Q.order.late.toFixed(2)+'</td><td>'+(zh?nmA[1]:nmA[0])+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+bothPt(Q.rung38)+'</td><td>'+bothPt(Q.worst)+' ('+Q.at+'×)</td><td>'+Q.order.early.toFixed(2)+' / '+Q.order.late.toFixed(2)+'</td><td>'+(zh?nmA[1]:nmA[0])+'</td></tr>';}).join(''));
 var next=bothRows.indexOf(null);
 if(next<0){var w=0,wb=0,u=0,ms=0;bothRows.forEach(function(Q){w=Math.max(w,Q.worst);wb=Math.max(wb,Q.rung38);ms=Math.max(ms,Q.ms[64]);if(Q.choices.right==='under')u++;});
 put(mbtsm,'All 12 copy × fork: with the predicted side at 16 points a level rung 38 left a worst circle up to '+bothPt(wb)+' points; with both rulers at their limit every circle of all 12 is within '+bothPt(w)+' points (under 0.005 on '+u+' of 12). The 64-a-level predicted trace and solve took at most '+ms+' ms per copy × fork, in the Web Worker.',
@@ -1142,14 +1146,14 @@ for(i=0;i<mbtcp.length;i++){var d=mbtcp[i].dataset;mbtcp[i].setAttribute('aria-p
 for(i=0;i<mbtp.length;i++){var e=mbtp[i].dataset;mbtp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mbtd.length;i++)mbtd[i].setAttribute('aria-pressed',String(+mbtd[i].dataset.i===K.d));
 var g=K.guess!==null;mbtw.hidden=!K.pending;mbts.hidden=K.pending;mbtg.hidden=!Q;mbtpl.hidden=!Q||!g;mbtr.hidden=!Q||!g;mbta.hidden=!Q||!g;
-if(K.pending){put(mbti,'','');mbtpl.innerHTML='';return;}
-if(!Q){put(mbti,'','');put(mbts,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mbtpl.innerHTML='';return;}
+if(K.pending){put(mbti,'','');putHTML(mbtpl,'');return;}
+if(!Q){put(mbti,'','');put(mbts,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mbtpl,'');return;}
 var lo=Q.C.lo.join('/'),hi=Q.C.hi.join('/'),pt=bothPt,zh=!!window.__zh;
 put(mbti,'Rung 38 carried the measured side (the Mandelbrot rays) to a ruler with no chord, but rung 36\'s predicted rays kept their own: rung 32\'s Julia rays, 16 points a level, solved through. Here the predicted side is traced 8, 16, 32 and 64 points a level too for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), each circle\'s predicted gap read off each, its order measured and carried to no chord, and set against rung 38\'s measured limit. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot rays (amber), and once guessed rung 36\'s rays (grey dotted) and the predicted rays traced 64 points a level (white dashed).',
 '第 38 級將量到嗰邊（Mandelbrot 射線）推去一把冇弦嘅尺，但第 36 級預測嘅射線保留自己把尺：第 32 級每級 16 點、再解過去嘅 Julia 射線。呢度預測嗰邊都每級畫 8、16、32 同 64 點，c = '+cz(Q.point)+'（複製品嘅分叉，'+lo+' 同 '+hi+' 之間），每個圈逐把尺讀預測嘅差，量佢收斂嘅階，推去冇弦嘅尺，再同第 38 級量到嘅極限比。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、Mandelbrot 射線（黃色），估完之後仲有第 36 級嘅射線（灰色點線）同每級 64 點畫嘅預測射線（白色虛線）。');
-mbtg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=bothName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(zh?nm[1]:nm[0])+'</button>';}).join('');
+putHTML(mbtg,K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=bothName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(zh?nm[1]:nm[0])+'</button>';}).join(''));
 if(!g){put(mbts,'On this copy × fork, rung 38 left rung 36\'s worst circle '+pt(Q.rung38)+' points off ('+Q.wasAt+'× the copy), with the predicted side still read 16 points a level. With both rulers at their limit, does the worst circle drop under 0.005 points, stay over it (no bigger), or grow?',
-'喺呢個複製品 × 分叉，預測嗰邊仲係每級 16 點嗰陣，第 38 級留低第 36 級最差嘅圈差 '+pt(Q.rung38)+' 個百分點（複製品 '+Q.wasAt+' 倍）。兩把尺都去到極限，最差嗰個圈會跌到 0.005 以下、仲多過 0.005（冇大到），定係大咗？');mbtpl.innerHTML='';return;}
+'喺呢個複製品 × 分叉，預測嗰邊仲係每級 16 點嗰陣，第 38 級留低第 36 級最差嘅圈差 '+pt(Q.rung38)+' 個百分點（複製品 '+Q.wasAt+' 倍）。兩把尺都去到極限，最差嗰個圈會跌到 0.005 以下、仲多過 0.005（冇大到），定係大咗？');putHTML(mbtpl,'');return;}
 var gn=bothName(K.guess),O=Q.order,pr=Q.perRuler.map(pt);
 var en='the worst circle with both rulers at their limit is '+pt(Q.worst)+' points ('+Q.at+'× the copy), from '+pt(Q.rung38)+'. On every ruler the predicted gap is the measured one: 8 / 16 / 32 / 64 points a level differ by at most '+pr.join(' / ')+' points, because the whole equation\'s root at level j / S is the parameter ray\'s own point. So the predicted side converges at the measured side\'s order (2^'+O.early.toFixed(2)+' per doubling 8 → 16 → 32, 2^'+O.late.toFixed(2)+' 16 → 32 → 64; '+O.mono+' of '+O.of+' circles monotone), its 16-a-level chord moves a gap by at most '+pt(Q.move)+' points to the limit, and the two limits agree to Newton\'s digits. Not a miss of the whole equation: rung 36\'s last points were the predicted side\'s chord. The 64-a-level predicted rays took '+Q.ms[64]+' ms in the Web Worker.';
 var zhs='兩把尺都去到極限，最差嗰個圈係 '+pt(Q.worst)+' 個百分點（複製品 '+Q.at+' 倍），本來係 '+pt(Q.rung38)+'。每把尺預測嘅差就係量到嘅差：每級 8 / 16 / 32 / 64 點最多差 '+pr.join(' / ')+' 個百分點，因為成條方程喺第 j / S 級嘅根就係參數射線自己嗰點。所以預測嗰邊收斂嘅階就係量到嗰邊嘅（8 → 16 → 32 每加倍 2^'+O.early.toFixed(2)+'，16 → 32 → 64 每加倍 2^'+O.late.toFixed(2)+'；'+O.of+' 個圈有 '+O.mono+' 個單調），佢每級 16 點嘅弦令一個差去到極限最多郁 '+pt(Q.move)+' 個百分點，兩個極限差到得返 Newton 嘅位數。唔係成條方程差咗：第 36 級最後嗰啲百分點係預測嗰邊嘅弦。每級 64 點嘅預測射線喺 Web Worker 用咗 '+Q.ms[64]+' 毫秒。';
@@ -1162,7 +1166,7 @@ put(mbtr,'|predicted − measured| on each circle, in points, rung 38 (16-a-leve
 '每個圈 |預測 − 量到|，單位百分點，第 38 級（每級 16 點預測對量到極限）→ 兩邊都去到極限：'+perZ.join('，')+'。圖上（log 刻度）：灰色虛線係第 38 級，黃色圈係兩邊嘅極限，黃色虛線係 0.005 個百分點。個表：12 個複製品 × 分叉，Web Worker 計完一個就填一個。'+on[1]);
 bothAll(K);}
 function curveName(id){return {close:['Within 0.05 of the fine ruler','同幼尺差 0.05 以內'],better:['Closer, still more than 0.05 off','近咗，但仲差多過 0.05'],worse:['No closer','冇近到']}[id];}
-function curvePlot(Q,d){var w=Math.max(280,Math.round(mcvpl.clientWidth||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function curvePlot(Q,d){var w=Math.max(280,Math.round(plotW(mcvpl)||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=Q.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[0.06];
 C.forEach(function(c){['first','pred','meas'].forEach(function(k){if(c[k]!==null)vals.push(Math.abs(c[k]-1));});});
 var hi=Math.min(0.12,Math.ceil(Math.max.apply(null,vals)*50)/50),Y=function(v){return (y0+y1)/2-(y1-y0)/2*Math.max(-hi,Math.min(hi,v))/hi;};
@@ -1187,16 +1191,16 @@ if(Q.was&&Q.was.reach!==null&&!Q.was.toEdge)s+='<line x1="'+XS(Q.was.reach).toFi
 s+='<polyline points="'+pts.map(function(c){return XS(c.s).toFixed(1)+','+Y(c[o[0]]-1).toFixed(1);}).join(' ')+'" fill="none" stroke="'+o[1]+'" stroke-width="'+o[5]+'"/>';
 pts.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(c[o[0]]-1).toFixed(1)+'" r="'+o[4]+'" fill="'+o[3]+'" stroke="'+(o[0]==='meas'?'#0b0b10':o[1])+'" stroke-width="2"/>';});
 if(o[2]&&o[2].reach!==null&&!o[2].toEdge)s+='<line x1="'+XS(o[2].reach).toFixed(1)+'" x2="'+XS(o[2].reach).toFixed(1)+'" y1="'+(y1-14)+'" y2="'+y1+'" stroke="'+o[1]+'" stroke-width="3"/>';});
-mcvpl.innerHTML=s+'</g></svg>';}
+putHTML(mcvpl,s+'</g></svg>');}
 var curveRows=null;
 function curveRowLanded(){var L2=ex.ladder();if(L2.md===31&&L2.wcurve&&L2.wcurve.guess!==null)curveTable(L2.wcurve);}
 function curveTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!curveRows){curveRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!curveRows[i]&&M.curveReady(p[0],p[1]))curveRows[i]=M.rowKeep('curve',M.wiggleCurve(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},zh=!!window.__zh,rc=function(r){return r.toEdge?(zh?'企得住':'holds'):r.reach===null?'—':r.reach.toFixed(2);};
-mcvb.innerHTML=all.map(function(p,i){var Q=curveRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mcvb,all.map(function(p,i){var Q=curveRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!Q)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td'+(Math.abs(Q.wasOff)>0.05?' class="x"':'')+'>'+rc(Q.was)+'</td><td'+(Math.abs(Q.off)>0.05?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td'+(Q.signs<Q.of?' class="x"':'')+'>'+Q.signs+' / '+Q.of+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td'+(Math.abs(Q.wasOff)>0.05?' class="x"':'')+'>'+rc(Q.was)+'</td><td'+(Math.abs(Q.off)>0.05?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td'+(Q.signs<Q.of?' class="x"':'')+'>'+Q.signs+' / '+Q.of+'</td></tr>';}).join(''));
 var next=curveRows.indexOf(null);
 if(next<0){var p4=curveRows.filter(function(Q){return Q.f.n===4;}),sg=curveRows.reduce(function(a,Q){return a+Q.signs;},0),of=curveRows.reduce(function(a,Q){return a+Q.of;},0);
 var pr4=p4.map(function(Q){return rc(Q.predicted);}).join(', '),ms4=p4.map(function(Q){return rc(Q.measured);}).join(', '),near=p4.filter(function(Q){return Math.abs(Q.off)<=0.05;}).length,was=p4.filter(function(Q){return Math.abs(Q.wasOff)<=0.05;}).length,far=Math.max.apply(null,p4.map(function(Q){return Math.abs(Q.off);}));
@@ -1209,15 +1213,15 @@ for(i=0;i<mcvcp.length;i++){var d=mcvcp[i].dataset;mcvcp[i].setAttribute('aria-p
 for(i=0;i<mcvp.length;i++){var e=mcvp[i].dataset;mcvp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mcvd.length;i++)mcvd[i].setAttribute('aria-pressed',String(+mcvd[i].dataset.i===K.d));
 var g=K.guess!==null;mcvw.hidden=!K.pending;mcvs.hidden=K.pending;mcvg.hidden=!Q;mcvpl.hidden=!Q||!g;mcvr.hidden=!Q||!g;mcva.hidden=!Q||!g;
-if(K.pending){put(mcvi,'','');mcvpl.innerHTML='';return;}
-if(!Q){put(mcvi,'','');put(mcvs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mcvpl.innerHTML='';return;}
+if(K.pending){put(mcvi,'','');putHTML(mcvpl,'');return;}
+if(!Q){put(mcvi,'','');put(mcvs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mcvpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return (x>=0?'+':'−')+Math.abs(x*100).toFixed(1)+'%';},pr=Q.predicted,ms=Q.measured,was=Q.was;
 put(mcvi,'Rung 30 moved each Julia ray\'s cut of c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+') by the signed dropped terms δ̃, to first order: Im δ̃ − Re δ̃ · dθ/d log r. Here the same move to second order: the stretch Re δ̃ carries the cut along the ray, and the ray\'s winding changes on the way (½θ″a²), so does the stretch (θ′aa′), and the turn is read where the point came from (− b′a). On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed the solved rays (grey dotted) and the same rays moved by e^δ̃ (white dashed): the cut the second order reads.',
 '第 30 級將 c = '+cz(Q.point)+'（複製品嘅分叉，'+lo+' 同 '+hi+' 之間）每條 Julia 射線嘅切點，用有正負嘅掉咗嘅項 δ̃ 推，一階：Im δ̃ − Re δ̃ · dθ/d log r。呢度同一個推去到二階：拉 Re δ̃ 將切點沿住射線帶走，一路帶，射線嘅捲度會變（½θ″a²），拉本身都會變（θ′aa′），而個轉要喺嗰點原本嘅位置讀（− b′a）。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、Mandelbrot 射線（黃色），估完之後仲有解出嘅射線（灰色點線）同乘咗 e^δ̃ 嘅同一啲射線（白色虛線）：二階讀嘅就係呢啲切點。');
-mcvg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=curveName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
+putHTML(mcvg,K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=curveName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
 var rcE=function(r){return r.toEdge?'holds to the whole copy':'leaves 5% at '+M.reachNum(r).toFixed(2);},rcZ=function(r){return r.toEdge?'一直去到成個複製品都企得住':'喺 '+M.reachNum(r).toFixed(2)+' 走出 5%';},sgn=function(x){return (x>=0?'+':'−')+Math.abs(x).toFixed(2);};
 if(!g){put(mcvs,'Rung 30, to first order, said rung 22\'s solved equation '+rcE(was)+' here; the fine ruler says it '+rcE(ms)+' ('+sgn(Q.wasOff)+'). With the cut\'s own curvature, does the prediction land within 0.05?',
-'第 30 級一階話第 22 級解出嘅方程喺呢度'+rcZ(was)+'；幼尺話佢'+rcZ(ms)+'（'+sgn(Q.wasOff)+'）。加埋切點自己嘅彎，個預計會唔會喺 0.05 以內？');mcvpl.innerHTML='';return;}
+'第 30 級一階話第 22 級解出嘅方程喺呢度'+rcZ(was)+'；幼尺話佢'+rcZ(ms)+'（'+sgn(Q.wasOff)+'）。加埋切點自己嘅彎，個預計會唔會喺 0.05 以內？');putHTML(mcvpl,'');return;}
 var gn=curveName(K.guess);
 var en='to second order it '+rcE(pr)+' (off by '+sgn(Q.off)+'; rung 30 '+sgn(Q.wasOff)+'); to all orders it '+rcE(Q.whole)+'; measured, it '+rcE(ms)+'. The sign is right on '+Q.signs+' of '+Q.of+' circles past 0.2 of the copy; predicted and measured miss are at most '+(Q.worst*100).toFixed(2)+' points apart.';
 var zhs='二階佢'+rcZ(pr)+'（差 '+sgn(Q.off)+'；第 30 級 '+sgn(Q.wasOff)+'）；全部階佢'+rcZ(Q.whole)+'；量到佢'+rcZ(ms)+'。複製品 0.2 以外 '+Q.of+' 個圈有 '+Q.signs+' 個正負啱；預計同量到嘅誤差最多差 '+(Q.worst*100).toFixed(2)+' 個百分點。';
@@ -1230,7 +1234,7 @@ var on=!C?['This is not one of the circles: tap a circle to come back.','呢個�
 put(mcvr,'The miss on each circle, with its sign, rung 30 / second order / measured: '+per.join(', ')+'. On the plot (log scale): the amber lines are ±5%, amber rings the second order, the grey dashed line rung 30, white dots the fine ruler, a short bar where each leaves 5%. '+on[0],'每個圈嘅誤差（有正負），第 30 級 / 二階 / 量到：'+perZ.join('，')+'。圖上（log 刻度）：黃線係 ±5%，黃色圈係二階，灰色虛線係第 30 級，白色點係幼尺，短棒係各自走出 5% 嘅地方。'+on[1]);
 curveTable(K);}
 function signName(id){return {close:['Within 0.1 of the fine ruler','同幼尺差 0.1 以內'],better:['Closer, still more than 0.1 off','近咗，但仲差多過 0.1'],worse:['No closer','冇近到']}[id];}
-function signPlot(Q,d){var w=Math.max(280,Math.round(msgpl.clientWidth||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function signPlot(Q,d){var w=Math.max(280,Math.round(plotW(msgpl)||360)),h=Math.round(Math.max(220,Math.min(340,0.65*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=Q.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[0.06];
 C.forEach(function(c){['pred','meas'].forEach(function(k){if(c[k]!==null)vals.push(Math.abs(c[k]-1));});});
 var hi=Math.min(0.12,Math.ceil(Math.max.apply(null,vals)*50)/50),Y=function(v){return (y0+y1)/2-(y1-y0)/2*Math.max(-hi,Math.min(hi,v))/hi;};
@@ -1252,16 +1256,16 @@ s+='<g clip-path="url(#sgClip)">';
 s+='<polyline points="'+pts.map(function(c){return XS(c.s).toFixed(1)+','+Y(c[o[0]]-1).toFixed(1);}).join(' ')+'" fill="none" stroke="'+o[1]+'" stroke-width="'+o[5]+'"/>';
 pts.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(c[o[0]]-1).toFixed(1)+'" r="'+o[4]+'" fill="'+o[3]+'" stroke="'+(o[0]==='meas'?'#0b0b10':o[1])+'" stroke-width="2"/>';});
 if(o[2]&&o[2].reach!==null&&!o[2].toEdge)s+='<line x1="'+XS(o[2].reach).toFixed(1)+'" x2="'+XS(o[2].reach).toFixed(1)+'" y1="'+(y1-14)+'" y2="'+y1+'" stroke="'+o[1]+'" stroke-width="3"/>';});
-msgpl.innerHTML=s+'</g></svg>';}
+putHTML(msgpl,s+'</g></svg>');}
 var signRows=null;
 function signRowLanded(){var L2=ex.ladder();if(L2.md===30&&L2.wsign&&L2.wsign.guess!==null)signTable(L2.wsign);}
 function signTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!signRows){signRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!signRows[i]&&M.signReady(p[0],p[1]))signRows[i]=M.rowKeep('sign',M.wiggleSign(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},zh=!!window.__zh,rc=function(r){return r.toEdge?(zh?'企得住':'holds'):r.reach===null?'—':r.reach.toFixed(2);};
-msgb.innerHTML=all.map(function(p,i){var Q=signRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(msgb,all.map(function(p,i){var Q=signRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!Q)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td'+(Math.abs(Q.wasOff)>0.1?' class="x"':'')+'>'+rc(Q.was)+'</td><td'+(Math.abs(Q.off)>0.1?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td'+(Q.signs<Q.of?' class="x"':'')+'>'+Q.signs+' / '+Q.of+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td'+(Math.abs(Q.wasOff)>0.1?' class="x"':'')+'>'+rc(Q.was)+'</td><td'+(Math.abs(Q.off)>0.1?' class="x"':'')+'>'+rc(Q.predicted)+'</td><td>'+rc(Q.measured)+'</td><td'+(Q.signs<Q.of?' class="x"':'')+'>'+Q.signs+' / '+Q.of+'</td></tr>';}).join(''));
 var next=signRows.indexOf(null);
 if(next<0){var p4=signRows.filter(function(Q){return Q.f.n===4;}),sg=signRows.reduce(function(a,Q){return a+Q.signs;},0),of=signRows.reduce(function(a,Q){return a+Q.of;},0);
 var pr4=p4.map(function(Q){return rc(Q.predicted);}).join(', '),ms4=p4.map(function(Q){return rc(Q.measured);}).join(', '),near=p4.filter(function(Q){return Math.abs(Q.off)<=0.1;}).length,was=p4.filter(function(Q){return Math.abs(Q.wasOff)<=0.1;}).length,far=Math.max.apply(null,p4.map(function(Q){return Math.abs(Q.off);}));
@@ -1274,15 +1278,15 @@ for(i=0;i<msgcp.length;i++){var d=msgcp[i].dataset;msgcp[i].setAttribute('aria-p
 for(i=0;i<msgp.length;i++){var e=msgp[i].dataset;msgp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<msgd.length;i++)msgd[i].setAttribute('aria-pressed',String(+msgd[i].dataset.i===K.d));
 var g=K.guess!==null;msgw.hidden=!K.pending;msgs.hidden=K.pending;msgg.hidden=!Q;msgpl.hidden=!Q||!g;msgr.hidden=!Q||!g;msga.hidden=!Q||!g;
-if(K.pending){put(msgi,'','');msgpl.innerHTML='';return;}
-if(!Q){put(msgi,'','');put(msgs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');msgpl.innerHTML='';return;}
+if(K.pending){put(msgi,'','');putHTML(msgpl,'');return;}
+if(!Q){put(msgi,'','');put(msgs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(msgpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return (x>=0?'+':'−')+Math.abs(x*100).toFixed(1)+'%';},pr=Q.predicted,ms=Q.measured,was=Q.was;
 put(msgi,'Rung 29 read the terms rung 22\'s solved equation drops as a size. Here they keep their sign, on every Julia ray of c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), each point mapped through λ and solved: δ is a turn (Im) and a stretch (Re) of ε. Over the equation\'s own slope, δ̃ = δ / (1 − (D − a₂)ε), it moves each ray\'s cut by Im δ̃ − Re δ̃ × the ray\'s winding there; a gap moves by a ray\'s shift on the circle |ρ| times smaller minus its partner\'s on the circle. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed the solved rays (dotted grey) and the same rays moved by δ̃ (dashed white).',
 '第 29 級將第 22 級解出嘅方程掉咗嘅項當大細讀。呢度佢哋保留正負，喺 c = '+cz(Q.point)+'（複製品嘅分叉，'+lo+' 同 '+hi+' 之間）每條 Julia 射線度讀，每點經 λ 映過去再解：δ 係 ε 嘅一個轉（Im）同一個拉（Re）。除以條方程自己嘅斜率，δ̃ = δ / (1 − (D − a₂)ε)，佢將每條射線嘅切點推 Im δ̃ − Re δ̃ × 條射線喺嗰度嘅捲；一個差就移一條射線喺細 |ρ| 倍嗰個圈嘅移動減佢拍檔喺個圈嘅移動。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、Mandelbrot 射線（黃色），估完之後仲有解出嘅射線（灰色點線）同埋推咗 δ̃ 嘅同一啲射線（白色虛線）。');
-msgg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=signName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
+putHTML(msgg,K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=signName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
 var rcE=function(r){return r.toEdge?'holds to the whole copy':'leaves 5% at '+M.reachNum(r).toFixed(2);},rcZ=function(r){return r.toEdge?'一直去到成個複製品都企得住':'喺 '+M.reachNum(r).toFixed(2)+' 走出 5%';},sgn=function(x){return (x>=0?'+':'−')+Math.abs(x).toFixed(2);};
 if(!g){put(msgs,'Rung 29, from the dropped terms\' size, said rung 22\'s solved equation '+rcE(was)+' here; the fine ruler says it '+rcE(ms)+' ('+sgn(Q.wasOff)+'). With the sign, where does the prediction land?',
-'第 29 級用掉咗嘅項嘅大細，話第 22 級解出嘅方程喺呢度'+rcZ(was)+'；幼尺話佢'+rcZ(ms)+'（'+sgn(Q.wasOff)+'）。加埋正負，個預計會落喺邊？');msgpl.innerHTML='';return;}
+'第 29 級用掉咗嘅項嘅大細，話第 22 級解出嘅方程喺呢度'+rcZ(was)+'；幼尺話佢'+rcZ(ms)+'（'+sgn(Q.wasOff)+'）。加埋正負，個預計會落喺邊？');putHTML(msgpl,'');return;}
 var gn=signName(K.guess);
 var en='with the sign it '+rcE(pr)+' (off by '+sgn(Q.off)+'; rung 29 '+sgn(Q.wasOff)+'); measured, it '+rcE(ms)+'. The sign is right on '+Q.signs+' of '+Q.of+' circles past 0.2 of the copy; predicted and measured miss are at most '+(Q.worst*100).toFixed(2)+' points apart.';
 var zhs='加埋正負佢'+rcZ(pr)+'（差 '+sgn(Q.off)+'；第 29 級 '+sgn(Q.wasOff)+'）；量到佢'+rcZ(ms)+'。複製品 0.2 以外 '+Q.of+' 個圈有 '+Q.signs+' 個正負啱；預計同量到嘅誤差最多差 '+(Q.worst*100).toFixed(2)+' 個百分點。';
@@ -1298,14 +1302,14 @@ for(i=0;i<mlvcp.length;i++){var d=mlvcp[i].dataset;mlvcp[i].setAttribute('aria-p
 for(i=0;i<mlvp.length;i++){var e=mlvp[i].dataset;mlvp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mlvd.length;i++)mlvd[i].setAttribute('aria-pressed',String(+mlvd[i].dataset.i===K.d));
 var g=K.guess!==null;mlvw.hidden=!K.pending;mlvs.hidden=K.pending;mlvg.hidden=!Q;mlvpl.hidden=!Q||!g;mlvr.hidden=!Q||!g;mlva.hidden=!Q||!g;
-if(K.pending){put(mlvi,'','');mlvpl.innerHTML='';return;}
-if(!Q){put(mlvi,'','');put(mlvs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mlvpl.innerHTML='';return;}
+if(K.pending){put(mlvi,'','');putHTML(mlvpl,'');return;}
+if(!Q){put(mlvi,'','');put(mlvs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mlvpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return (x*100).toFixed(1)+'%';},pr=Q.predicted,ms=Q.measured;
 put(mlvi,'Rung 26 found rung 22\'s solved equation off by no more than what it drops: h₂η² + h₃η³ from the hops, Hε² + Kε³ from the drift and the hops\' bend. Here those terms are read before any Mandelbrot ray is traced: along the first Julia ray of c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), each point mapped through λ. A gap sets a ray\'s cut on the circle |ρ| times smaller against its partner\'s on the circle, so what can move it is how much the dropped terms differ between those two circles; over the solved gap, that is the predicted miss, and where it reaches 5% is the predicted circle. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed the solved equation\'s rays (dotted grey) and the fine rays (dashed white).',
 '第 26 級搵到，第 22 級解出嘅方程差唔過佢掉咗嘅嘢：跳嗰邊嘅 h₂η² + h₃η³，漂移同跳嘅彎嗰邊嘅 Hε² + Kε³。呢度喺畫任何 Mandelbrot 射線之前就讀呢啲項：沿 c = '+cz(Q.point)+'（複製品嘅分叉，'+lo+' 同 '+hi+' 之間）第一條 Julia 射線，每點經 λ 映過去。一個差係一條射線喺細 |ρ| 倍嗰個圈嘅切點對住佢拍檔喺個圈嘅切點，所以推得郁佢嘅係掉咗嘅項喺兩個圈之間差幾多；除以解出嘅差，就係預計嘅誤差，到 5% 嗰度就係預計嘅圈。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、Mandelbrot 射線（黃色），估完之後仲有解出方程嘅射線（灰色點線）同幼尺嘅射線（白色虛線）。');
-mlvg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=leaveName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
+putHTML(mlvg,K.ids.map(function(id){var me=K.guess===id,right=id===Q.choices.right,nm=leaveName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
 if(!g){put(mlvs,(pr.toEdge?'From J_c alone, the dropped terms say rung 22\'s solved equation holds within 5% to the whole copy here (predicted worst '+pc(Q.worst.pred)+').':'From J_c alone, the dropped terms say rung 22\'s solved equation leaves 5% at '+M.reachNum(pr).toFixed(2)+' of the copy here.')+' Measured on the fine ruler, where does it leave?',
-(pr.toEdge?'淨係用 J_c，掉咗嘅項話第 22 級解出嘅方程喺呢度一直去到成個複製品都喺 5% 以內（預計最多差 '+pc(Q.worst.pred)+'）。':'淨係用 J_c，掉咗嘅項話第 22 級解出嘅方程喺呢度喺複製品 '+M.reachNum(pr).toFixed(2)+' 走出 5%。')+'用幼尺量，佢喺邊度走？');mlvpl.innerHTML='';return;}
+(pr.toEdge?'淨係用 J_c，掉咗嘅項話第 22 級解出嘅方程喺呢度一直去到成個複製品都喺 5% 以內（預計最多差 '+pc(Q.worst.pred)+'）。':'淨係用 J_c，掉咗嘅項話第 22 級解出嘅方程喺呢度喺複製品 '+M.reachNum(pr).toFixed(2)+' 走出 5%。')+'用幼尺量，佢喺邊度走？');putHTML(mlvpl,'');return;}
 var gn=leaveName(K.guess),off=Q.off,rcE=function(r){return r.toEdge?'holds to the whole copy':'leaves 5% at '+M.reachNum(r).toFixed(3);},rcZ=function(r){return r.toEdge?'一直去到成個複製品都企得住':'喺 '+M.reachNum(r).toFixed(3)+' 走出 5%';};
 var en='measured on the fine ruler it '+rcE(ms)+'; predicted, it '+rcE(pr)+' (off by '+(off>=0?'+':'−')+Math.abs(off).toFixed(3)+'). Worst miss: predicted '+pc(Q.worst.pred)+', measured '+pc(Q.worst.meas)+'. Read on one circle instead of between the two, the same terms would have said it '+rcE(Q.naive)+'.';
 var zhs='幼尺量到佢'+rcZ(ms)+'；預計佢'+rcZ(pr)+'（差 '+(off>=0?'+':'−')+Math.abs(off).toFixed(3)+'）。最多差：預計 '+pc(Q.worst.pred)+'，量到 '+pc(Q.worst.meas)+'。如果淨係喺一個圈讀，唔係兩個圈之間，同一啲項會話佢'+rcZ(Q.naive)+'。';
@@ -1317,7 +1321,7 @@ var on=!C?['This is not one of the circles: tap a circle to come back.','呢個�
 put(mlvr,'The miss on each circle, predicted / measured: '+per.join(', ')+'. On the plot (log scale): the amber line is 5%, amber rings the prediction, white dots the fine ruler, a short bar where each crosses 5%. '+on[0],'每個圈嘅誤差，預計 / 量到：'+perZ.join('，')+'。圖上（log 刻度）：黃線係 5%，黃色圈係預計，白色點係幼尺，短棒係各自過 5% 嘅地方。'+on[1]);
 leaveTable(K);}
 function wholeName(id){return {whole:['Holds within 5% to the whole copy','一直去到成個複製品都喺 5% 以內'],further:['Leaves 5% further out than the series pieces did','走出 5% 嘅地方遠過級數件'],same:['Leaves at about the same place, or nearer','差唔多喺同一個地方走出，或者仲近']}[id];}
-function wholePlot(W,d){var w=Math.max(280,Math.round(mwhpl.clientWidth||360)),h=Math.round(Math.max(200,Math.min(320,0.6*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
+function wholePlot(W,d){var w=Math.max(280,Math.round(plotW(mwhpl)||360)),h=Math.round(Math.max(200,Math.min(320,0.6*w))),x0=52,x1=w-16,y0=16,y1=h-44,zh=!!window.__zh;
 var C=W.circles,XS=function(v){return x0+(x1-x0)*(Math.log10(v)+2)/2;},vals=[0.95,1.05];
 C.forEach(function(c){['qsolved','qhops','qray','qwhole'].forEach(function(k){if(c[k]!==null)vals.push(c[k]);});});
 var lo=Math.max(0.7,Math.floor(Math.min.apply(null,vals)*20)/20),hi=Math.min(1.3,Math.ceil(Math.max.apply(null,vals)*20)/20),Y=function(v){return y1-(y1-y0)*(Math.max(lo,Math.min(hi,v))-lo)/(hi-lo);};
@@ -1339,16 +1343,16 @@ s+='<g clip-path="url(#whClip)">';
 s+='<polyline points="'+pts.map(function(c){return XS(c.s).toFixed(1)+','+Y(c[o[0]]).toFixed(1);}).join(' ')+'" fill="none" stroke="'+o[1]+'" stroke-width="'+o[5]+'"'+(o[2]?' stroke-dasharray="'+o[2]+'"':'')+'/>';
 if(o[4])pts.forEach(function(c){s+='<circle cx="'+XS(c.s).toFixed(1)+'" cy="'+Y(c[o[0]]).toFixed(1)+'" r="'+(o[0]==='qwhole'?3:4)+'" fill="'+o[4]+'" stroke="'+(o[0]==='qwhole'?'#0b0b10':o[1])+'" stroke-width="2"/>';});
 if(o[3].reach!==null&&!o[3].toEdge)s+='<line x1="'+XS(o[3].reach).toFixed(1)+'" x2="'+XS(o[3].reach).toFixed(1)+'" y1="'+(y1-14)+'" y2="'+y1+'" stroke="'+o[1]+'" stroke-width="3"/>';});
-mwhpl.innerHTML=s+'</g></svg>';}
+putHTML(mwhpl,s+'</g></svg>');}
 var wholeRows=null;
 function wholeRowLanded(){var L2=ex.ladder();if(L2.md===27&&L2.wwhole&&L2.wwhole.guess!==null)wholeTable(L2.wwhole);}
 function wholeTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.forEach(function(f){all.push([c,f]);});});
 if(!wholeRows){wholeRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!wholeRows[i]&&M.chainReady(27,p[0],p[1]))wholeRows[i]=M.rowKeep('whole',M.wiggleWhole(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},pc=function(x){return (x*100).toFixed(1)+'%';},rc=function(r){return r.toEdge?'≥ 1':r.reach===null?'—':r.reach.toFixed(2);};
-mwhb.innerHTML=all.map(function(p,i){var W=wholeRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mwhb,all.map(function(p,i){var W=wholeRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!W)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+rc(W.reach.solved)+'</td><td>'+rc(W.reach.hops)+'</td><td>'+rc(W.reach.ray)+'</td><td class="x">'+pc(W.worst.whole)+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+rc(W.reach.solved)+'</td><td>'+rc(W.reach.hops)+'</td><td>'+rc(W.reach.ray)+'</td><td class="x">'+pc(W.worst.whole)+'</td></tr>';}).join(''));
 var next=wholeRows.indexOf(null);
 if(next<0){var rg=function(xs,dg){return Math.min.apply(null,xs).toFixed(dg)+'–'+Math.max.apply(null,xs).toFixed(dg);},by=function(n){return wholeRows.filter(function(W){return W.f.n===n;});};
 var allWhole=wholeRows.every(function(W){return W.reach.whole.toEdge;}),wo=rg(wholeRows.map(function(W){return W.worst.whole*100;}),1),sf=Math.max.apply(null,wholeRows.map(function(W){return W.self;}));
@@ -1363,12 +1367,12 @@ for(i=0;i<mwhcp.length;i++){var d=mwhcp[i].dataset;mwhcp[i].setAttribute('aria-p
 for(i=0;i<mwhp.length;i++){var e=mwhp[i].dataset;mwhp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mwhd.length;i++)mwhd[i].setAttribute('aria-pressed',String(+mwhd[i].dataset.i===K.d));
 var g=K.guess!==null;mwhw.hidden=!K.pending;mwhs.hidden=K.pending;mwhg.hidden=!W;mwhpl.hidden=!W||!g;mwhr.hidden=!W||!g;mwha.hidden=!W||!g;
-if(K.pending){put(mwhi,'','');mwhpl.innerHTML='';return;}
-if(!W){put(mwhi,'','');put(mwhs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mwhpl.innerHTML='';return;}
+if(K.pending){put(mwhi,'','');putHTML(mwhpl,'');return;}
+if(!W){put(mwhi,'','');put(mwhs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mwhpl,'');return;}
 var CC=W.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return (x*100).toFixed(1)+'%';},sv=W.reach.solved;
 put(mwhi,'Rung 26 read rung 22\'s equation solved with its pieces as power series. Here neither side is expanded, round the copy\'s fork c = '+cz(W.point)+' (between '+lo+' and '+hi+'): A(ε) = z_L(c + ε) − w(c + ε) from c + ε\'s own hops, and ζ(c + ε) the Julia ray point pulled back from its own target at c + ε, then sent the same hops on; log A = log ζ is solved by Newton for each ray point, starting from rung 22\'s root. On the picture: the circle (amber) and the one |ρ| times smaller (white), the measured rays (amber), and once guessed rung 22\'s equation solved (dotted grey) and the whole equation (dashed white).','第 26 級讀嘅係第 22 級條方程，件件寫成冪級數再解。呢度兩邊都唔展開，圍住複製品嘅分叉 c = '+cz(W.point)+'（'+lo+' 同 '+hi+' 之間）：A(ε) = z_L(c + ε) − w(c + ε) 用 c + ε 自己嘅跳，ζ(c + ε) 係喺 c + ε 由自己目標拉返落嚟嘅 Julia 射線點，再跳同樣咁多下；log A = log ζ 每個射線點用 Newton 解，由第 22 級嘅根開始。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、量到嘅射線（黃色），估完之後仲有第 22 級解出嘅方程（灰色點線）同成條方程（白色虛線）。');
-mwhg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===W.choices.right,nm=wholeName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
-if(!g){put(mwhs,sv.toEdge?'Solved with the series pieces, rung 22\'s equation already holds within 5% out to the whole copy here (worst '+pc(W.worst.solved)+'). Worked out whole, does it still?':'Solved with the series pieces, rung 22\'s equation leaves 5% at '+sv.reach.toFixed(2)+' of the copy here (worst '+pc(W.worst.solved)+'). Worked out whole, does it hold to the whole copy?',sv.toEdge?'用級數件解，第 22 級條方程喺呢度已經一直去到成個複製品都喺 5% 以內（最多差 '+pc(W.worst.solved)+'）。成條計，仲係咁嗎？':'用級數件解，第 22 級條方程喺呢度複製品 '+sv.reach.toFixed(2)+' 走出 5%（最多差 '+pc(W.worst.solved)+'）。成條計，會唔會一直去到成個複製品？');mwhpl.innerHTML='';mwhb.innerHTML='';put(mwhr,'','');return;}
+putHTML(mwhg,K.ids.map(function(id){var me=K.guess===id,right=id===W.choices.right,nm=wholeName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
+if(!g){put(mwhs,sv.toEdge?'Solved with the series pieces, rung 22\'s equation already holds within 5% out to the whole copy here (worst '+pc(W.worst.solved)+'). Worked out whole, does it still?':'Solved with the series pieces, rung 22\'s equation leaves 5% at '+sv.reach.toFixed(2)+' of the copy here (worst '+pc(W.worst.solved)+'). Worked out whole, does it hold to the whole copy?',sv.toEdge?'用級數件解，第 22 級條方程喺呢度已經一直去到成個複製品都喺 5% 以內（最多差 '+pc(W.worst.solved)+'）。成條計，仲係咁嗎？':'用級數件解，第 22 級條方程喺呢度複製品 '+sv.reach.toFixed(2)+' 走出 5%（最多差 '+pc(W.worst.solved)+'）。成條計，會唔會一直去到成個複製品？');putHTML(mwhpl,'');putHTML(mwhb,'');put(mwhr,'','');return;}
 var gn=wholeName(K.guess),wr=W.reach.whole,rc=function(r){return r.toEdge?'holds to the whole copy':'leaves 5% at '+r.reach.toFixed(2);},rz=function(r){return r.toEdge?'去到成個複製品':'喺 '+r.reach.toFixed(2)+' 走出 5%';};
 var en=(wr.toEdge?'worked out whole, it holds within 5% out to the whole copy (worst '+pc(W.worst.whole)+'), and lands on the measured rays themselves: each root\'s own ray point at c + ε is c + ε (to '+W.self.toExponential(0)+'), the parameter ray\'s own definition. What is left is the measured rays\' 2% steps.':'worked out whole, it leaves 5% at '+wr.reach.toFixed(2)+' of the copy (worst '+pc(W.worst.whole)+').')+' One side whole at a time: A whole '+rc(W.reach.hops)+' (worst '+pc(W.worst.hops)+'), ζ whole '+rc(W.reach.ray)+' (worst '+pc(W.worst.ray)+').'+(W.far?' At the whole copy c + ε\'s own λ is '+W.far.stretch.toFixed(2)+' × rung 18\'s, turned '+(W.far.turn*180/Math.PI).toFixed(1)+'°.':'');
 var zhs=(wr.toEdge?'成條計，一直去到成個複製品都喺 5% 以內（最多差 '+pc(W.worst.whole)+'），仲落正量到嘅射線上面：每個根喺 c + ε 自己嘅射線點就係 c + ε（差 '+W.self.toExponential(0)+'），即係參數射線自己嘅定義。剩返嘅係量到嘅射線 2% 一步。':'成條計，喺複製品 '+wr.reach.toFixed(2)+' 走出 5%（最多差 '+pc(W.worst.whole)+'）。')+'一次淨係計一邊成條：A 成條'+rz(W.reach.hops)+'（最多差 '+pc(W.worst.hops)+'），ζ 成條'+rz(W.reach.ray)+'（最多差 '+pc(W.worst.ray)+'）。'+(W.far?'去到成個複製品，c + ε 自己嘅 λ 係第 18 級嘅 '+W.far.stretch.toFixed(2)+' 倍，轉咗 '+(W.far.turn*180/Math.PI).toFixed(1)+'°。':'');
@@ -1384,12 +1388,12 @@ for(i=0;i<mpecp.length;i++){var d=mpecp[i].dataset;mpecp[i].setAttribute('aria-p
 for(i=0;i<mpep.length;i++){var e=mpep[i].dataset;mpep[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mped.length;i++)mped[i].setAttribute('aria-pressed',String(+mped[i].dataset.i===K.d));
 var g=K.guess!==null;mpew.hidden=!K.pending;mpes.hidden=K.pending;mpeg.hidden=!V;mpepl.hidden=!V||!g;mper.hidden=!V||!g;mpea.hidden=!V||!g;
-if(K.pending){put(mpei,'','');mpepl.innerHTML='';return;}
-if(!V){put(mpei,'','');put(mpes,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mpepl.innerHTML='';return;}
+if(K.pending){put(mpei,'','');putHTML(mpepl,'');return;}
+if(!V){put(mpei,'','');put(mpes,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mpepl,'');return;}
 var CC=V.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return (x*100).toFixed(1)+'%';},ed=V.edge<V.circles.length;
 put(mpei,'Rung 24 read the gap by pairing each cut with the nearest cut, so it had to stop where the gap reaches half the narrowest spacing between cuts: the edge. Here the reader knows which ray is which, round the copy\'s fork c = '+cz(V.point)+' (between '+lo+' and '+hi+'): the ρ-zoom carries the ray at angle θ to the ray at θ′ with 2^l θ′ = 2^(l+d) θ (here ray '+V.pair.map(function(j,k){return (k+1)+' → '+(j+1);}).join(', ')+'), and each ray\'s offset is followed outwards circle by circle. On the picture: the circle (amber) and the one |ρ| times smaller (white), the measured rays (amber), and once guessed the third order (dotted grey) and rung 22\'s equation solved (dashed white).','第 24 級讀個差係將每個切點配最近嗰個切點，所以個差去到切點之間最窄距離一半嘅地方就要停：條邊。呢度讀法知道邊條射線係邊條，圍住複製品嘅分叉 c = '+cz(V.point)+'（'+lo+' 同 '+hi+' 之間）：ρ 放大將角度 θ 嘅射線帶去 θ′ 嗰條，2^l θ′ = 2^(l+d) θ（呢度射線 '+V.pair.map(function(j,k){return (k+1)+' → '+(j+1);}).join('、')+'），每條射線嘅偏移由裏面一個圈一個圈跟出去。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、量到嘅射線（黃色），估完之後仲有三階（灰色點線）同第 22 級解出嘅方程（白色虛線）。');
-mpeg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===V.choices.right,nm=pastName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
-if(!g){put(mpes,ed?'Solved, rung 22\'s equation holds within '+pc(V.worstBefore)+' up to the edge at '+V.lastSize+' of the copy. Past it, does it still hold within 5%?':'Here there is no edge: the nearest cut is the ray\'s own out to the whole copy, and the solved equation holds within '+pc(V.worstBefore)+'. Read ray by ray, does it still hold within 5% out to the whole copy?',ed?'解出嚟，第 22 級條方程去到複製品 '+V.lastSize+' 條邊都喺 '+pc(V.worstBefore)+' 以內。過咗邊，仲喺 5% 以內嗎？':'呢度冇邊：最近嘅切點一直到成個複製品都係自己條射線嘅，解出嘅方程喺 '+pc(V.worstBefore)+' 以內。逐條射線讀，仲係一直去到成個複製品都喺 5% 以內嗎？');mpepl.innerHTML='';mpeb.innerHTML='';put(mper,'','');return;}
+putHTML(mpeg,K.ids.map(function(id){var me=K.guess===id,right=id===V.choices.right,nm=pastName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
+if(!g){put(mpes,ed?'Solved, rung 22\'s equation holds within '+pc(V.worstBefore)+' up to the edge at '+V.lastSize+' of the copy. Past it, does it still hold within 5%?':'Here there is no edge: the nearest cut is the ray\'s own out to the whole copy, and the solved equation holds within '+pc(V.worstBefore)+'. Read ray by ray, does it still hold within 5% out to the whole copy?',ed?'解出嚟，第 22 級條方程去到複製品 '+V.lastSize+' 條邊都喺 '+pc(V.worstBefore)+' 以內。過咗邊，仲喺 5% 以內嗎？':'呢度冇邊：最近嘅切點一直到成個複製品都係自己條射線嘅，解出嘅方程喺 '+pc(V.worstBefore)+' 以內。逐條射線讀，仲係一直去到成個複製品都喺 5% 以內嗎？');putHTML(mpepl,'');putHTML(mpeb,'');put(mper,'','');return;}
 var gn=pastName(K.guess),sv=V.solved,lv=V.leave,dgs=function(a){return (a*180/Math.PI).toFixed(1)+'°';};
 var en=(sv.toEdge?'read ray by ray, the solved equation holds within 5% out to the whole copy (worst '+pc(V.worst)+').':'read ray by ray, the solved equation leaves 5% at '+sv.reach.toFixed(2)+' of the copy (worst '+pc(V.worst)+'); there its miss is '+dgs(lv.cut)+', the terms it drops '+dgs(lv.drop)+': it is the equation\'s own truncation.')+' The third order, read past the edge too, '+(V.reach.third.toEdge?'holds to the whole copy.':'leaves 5% at '+V.reach.third.reach.toFixed(2)+'.');
 var zhs=(sv.toEdge?'逐條射線讀，解出嘅方程一直去到成個複製品都喺 5% 以內（最多差 '+pc(V.worst)+'）。':'逐條射線讀，解出嘅方程喺複製品 '+sv.reach.toFixed(2)+' 走出 5%（最多差 '+pc(V.worst)+'）；嗰度誤差 '+dgs(lv.cut)+'，佢掉咗嗰幾項 '+dgs(lv.drop)+'：係條方程自己嘅截斷。')+'三階過咗邊都讀埋，'+(V.reach.third.toEdge?'去到成個複製品都啱。':'喺 '+V.reach.third.reach.toFixed(2)+' 走出 5%。');
@@ -1405,12 +1409,12 @@ for(i=0;i<mthcp.length;i++){var d=mthcp[i].dataset;mthcp[i].setAttribute('aria-p
 for(i=0;i<mthp.length;i++){var e=mthp[i].dataset;mthp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mthd.length;i++)mthd[i].setAttribute('aria-pressed',String(+mthd[i].dataset.i===K.d));
 var g=K.guess!==null;mthw.hidden=!K.pending;mths.hidden=K.pending;mthg.hidden=!T;mthpl.hidden=!T||!g;mthr.hidden=!T||!g;mtha.hidden=!T||!g;
-if(K.pending){put(mthi,'','');mthpl.innerHTML='';return;}
-if(!T){put(mthi,'','');put(mths,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mthpl.innerHTML='';return;}
+if(K.pending){put(mthi,'','');putHTML(mthpl,'');return;}
+if(!T){put(mthi,'','');put(mths,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mthpl,'');return;}
 var CC=T.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),sr=T.second,s2=sr.toEdge?'holds to the edge ('+T.lastSize+' of the copy)':'leaves 5% at '+sr.reach.toFixed(2)+' of the copy',z2=sr.toEdge?'一直去到邊（複製品 '+T.lastSize+'）都啱':'喺複製品 '+sr.reach.toFixed(2)+' 走出 5%';
 put(mthi,'Rung 24 carried rung 23\'s second order out to the whole copy round the copy\'s fork c = '+cz(T.point)+' (between '+lo+' and '+hi+'). Here the series goes one order further: the ε³ terms (α₄ and β₄, the hops\' fourth derivatives; F = d³/dc³ log ζ, D\'s second drift; and the cross terms that come with them), on the same thirteen circles with the same edge. One more line rides along: rung 22\'s own first-order equation, ε = λη · e^{b₂η + (D − a₂)ε}, solved on each ray point instead of expanded. On the picture: the circle (amber) and the one |ρ| times smaller (white), the measured rays (amber), and once guessed the second order (dotted grey) and the third order (dashed white).','第 24 級將第 23 級嘅二階帶到成個複製品，圍住複製品嘅分叉 c = '+cz(T.point)+'（'+lo+' 同 '+hi+' 之間）。呢度級數再多一階：ε³ 嗰幾項（α₄ 同 β₄，跳步嘅四階導數；F = d³/dc³ log ζ，D 嘅二次偏差；同埋跟住嚟嘅交叉項），用同樣十三個圈、同一條邊。仲多一條線：第 22 級自己嘅一階方程 ε = λη · e^{b₂η + (D − a₂)ε}，每個射線點直接解，唔展開。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、量到嘅射線（黃色），估完之後仲有二階（灰色點線）同三階（白色虛線）。');
-mthg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===T.choices.right,nm=thirdName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
-if(!g){put(mths,'Here the second order '+s2+'. Add the ε³ terms: where does the third order leave 5%, against the second?','呢度二階'+z2+'。加埋 ε³ 嗰幾項：三階喺邊度走出 5%，同二階比？');mthpl.innerHTML='';mthb.innerHTML='';put(mthr,'','');return;}
+putHTML(mthg,K.ids.map(function(id){var me=K.guess===id,right=id===T.choices.right,nm=thirdName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
+if(!g){put(mths,'Here the second order '+s2+'. Add the ε³ terms: where does the third order leave 5%, against the second?','呢度二階'+z2+'。加埋 ε³ 嗰幾項：三階喺邊度走出 5%，同二階比？');putHTML(mthpl,'');putHTML(mthb,'');put(mthr,'','');return;}
 var gn=thirdName(K.guess),tr=T.third,wl=T.wall.third,sv=T.solved;
 var en=(tr.toEdge?'the third order holds to the edge ('+T.lastSize+' of the copy), as the second order '+(sr.toEdge?'did':'did not')+'.':'the third order leaves 5% at '+tr.reach.toFixed(2)+' of the copy ('+(tr.reach/(sr.reach||1)).toFixed(2)+'× the second order\'s '+reachAt(sr)+'), where |(D − a₂)λη| = '+wl.toFixed(2)+': the series\' wall is 1/e ≈ 0.37.')+' Solved instead of expanded, rung 22\'s equation '+(sv.toEdge?'holds to the edge':'leaves at '+reachAt(sv))+(T.edgeSize===null?' (the whole copy)':'')+', missing by at most '+(T.worst*100).toFixed(1)+'%.';
 var zhs=(tr.toEdge?'三階一直去到邊（複製品 '+T.lastSize+'）都啱，二階'+(sr.toEdge?'都係':'就唔係')+'。':'三階喺複製品 '+tr.reach.toFixed(2)+' 走出 5%（二階 '+reachAt(sr)+' 嘅 '+(tr.reach/(sr.reach||1)).toFixed(2)+' 倍），嗰度 |(D − a₂)λη| = '+wl.toFixed(2)+'：級數嘅牆係 1/e ≈ 0.37。')+'唔展開、直接解，第 22 級條方程'+(sv.toEdge?'一直去到邊':'喺 '+reachAt(sv)+' 走出')+(T.edgeSize===null?'（成個複製品）':'')+'，最多差 '+(T.worst*100).toFixed(1)+'%。';
@@ -1427,9 +1431,9 @@ function reachTable(K){var all=[];M.COPY_LIST.forEach(function(c){M.FORK_LIST.fo
 if(!reachRows){reachRows=all.map(function(){return null;});}
 all.forEach(function(p,i){if(!reachRows[i]&&M.chainReady(24,p[0],p[1]))reachRows[i]=M.rowKeep('reach',M.wiggleReach(p[0],p[1]),p[0],p[1]);});
 var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;};
-mrcb.innerHTML=all.map(function(p,i){var X=reachRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
+putHTML(mrcb,all.map(function(p,i){var X=reachRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!X)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
-return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+reachAt(X.first,3)+'</td><td class="x">'+reachAt(X.second)+'</td><td>'+(X.edgeSize===null?'—':X.edgeSize)+'</td></tr>';}).join('');
+return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+reachAt(X.first,3)+'</td><td class="x">'+reachAt(X.second)+'</td><td>'+(X.edgeSize===null?'—':X.edgeSize)+'</td></tr>';}).join(''));
 var next=reachRows.indexOf(null);
 if(next<0){var rg=function(xs,dg){return Math.min.apply(null,xs).toFixed(dg)+'–'+Math.max.apply(null,xs).toFixed(dg);},by=function(n){return reachRows.filter(function(X){return X.f.n===n;});};
 var s3=rg(by(3).map(function(X){return X.second.reach;}),2),s2=rg(by(2).map(function(X){return X.second.reach;}),2),f34=rg(by(3).concat(by(4)).map(function(X){return X.first.reach;}),3),f2=rg(by(2).map(function(X){return X.first.reach;}),2),dr=rg(reachRows.map(function(X){return X.dReach;}),2),e4=by(4).every(function(X){return X.second.toEdge;});
@@ -1441,12 +1445,12 @@ for(i=0;i<mrccp.length;i++){var d=mrccp[i].dataset;mrccp[i].setAttribute('aria-p
 for(i=0;i<mrcp.length;i++){var e=mrcp[i].dataset;mrcp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mrcd.length;i++)mrcd[i].setAttribute('aria-pressed',String(+mrcd[i].dataset.i===K.d));
 var g=K.guess!==null;mrcw.hidden=!K.pending;mrcs.hidden=K.pending;mrcg.hidden=!X;mrcpl.hidden=!X||!g;mrcr.hidden=!X||!g;mrca.hidden=!X||!g;
-if(K.pending){put(mrci,'','');mrcpl.innerHTML='';return;}
-if(!X){put(mrci,'','');put(mrcs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mrcpl.innerHTML='';return;}
+if(K.pending){put(mrci,'','');putHTML(mrcpl,'');return;}
+if(!X){put(mrci,'','');put(mrcs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mrcpl,'');return;}
 var XX=X.S.X,CC=XX.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),C10=X.circles[M.REACH_START],q10=C10.r2.toFixed(2);
 put(mrci,'Rung 23\'s second order held within 5% on all of rung 20\'s circles round the copy\'s fork c = '+cz(X.point)+' (between '+lo+' and '+hi+'), the biggest a tenth of the copy. Here the circles go on out to the whole copy: thirteen of them, from a hundredth of the copy to all of it, each measured as rung 20 measures (the cuts on r and on r / |ρ|, turned by arg ρ) and set against the first order (rung 22) and the second order (rung 23). The measurement has its own edge: a gap is read by pairing each cut with the nearest one, so once the gap reaches half the narrowest spacing between cuts it can no longer tell a ray from its neighbour; circles past that edge are drawn, not counted. An order leaves 5% where it misses on two circles in a row (one stray miss is rounding in the rays). On the picture: the circle (amber) and the one |ρ| times smaller (white), the measured rays (amber), and once guessed the first order (dotted grey) and the second order (dashed white).','第 23 級嘅二階喺第 20 級所有圈都喺 5% 以內，圍住複製品嘅分叉 c = '+cz(X.point)+'（'+lo+' 同 '+hi+' 之間），最大嗰個係複製品十分一。呢度啲圈繼續向外，去到成個複製品：十三個，由複製品百分一到成個，每個都用第 20 級嘅方法量（r 同 r / |ρ| 上面嘅切點，轉 arg ρ），再同一階（第 22 級）同二階（第 23 級）比。量法有自己嘅邊：個差係將每個切點配最近嗰個嚟讀，所以差去到切點之間最窄距離嘅一半，就分唔到一條射線同佢隔籬嗰條；過咗呢條邊嘅圈照畫，但唔計。一個階連續兩個圈差過 5% 先算走出 5%（單獨一個係射線嘅捨入）。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、量到嘅射線（黃色），估完之後仲有一階（灰色點線）同二階（白色虛線）。');
-mrcg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=id===X.choices.right,nm=reachName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
-if(!g){put(mrcs,'On a tenth of the copy the second order holds: measured '+degs(C10.mgap)+', second order '+degs(C10.second)+' (measured / predicted '+q10+'). Going on out, how much further does it hold within 5%?','喺複製品十分一，二階啱：量到 '+degs(C10.mgap)+'，二階 '+degs(C10.second)+'（量到 / 預計 '+q10+'）。再向外，佢仲可以喺 5% 以內去到幾遠？');mrcpl.innerHTML='';mrcb.innerHTML='';put(mrcr,'','');return;}
+putHTML(mrcg,K.ids.map(function(id){var me=K.guess===id,right=id===X.choices.right,nm=reachName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
+if(!g){put(mrcs,'On a tenth of the copy the second order holds: measured '+degs(C10.mgap)+', second order '+degs(C10.second)+' (measured / predicted '+q10+'). Going on out, how much further does it hold within 5%?','喺複製品十分一，二階啱：量到 '+degs(C10.mgap)+'，二階 '+degs(C10.second)+'（量到 / 預計 '+q10+'）。再向外，佢仲可以喺 5% 以內去到幾遠？');putHTML(mrcpl,'');putHTML(mrcb,'');put(mrcr,'','');return;}
 var gn=reachName(K.guess),sr=X.second,fr=reachAt(X.first,3);
 var en=sr.toEdge?'the second order never leaves 5% before the edge: it holds on every circle out to '+X.lastSize+' of the copy; from '+X.edgeSize+' on the gap is half the cuts\' spacing and cannot be read. The first order leaves at '+fr+'.':'the second order leaves 5% at '+sr.reach.toFixed(2)+' of the copy, '+(sr.reach/0.1).toFixed(1)+'× further than a tenth; the first order at '+fr+'.';
 var zhs=sr.toEdge?'二階去到邊都未走出 5%：一直去到複製品 '+X.lastSize+' 每個圈都啱；由 '+X.edgeSize+' 開始，個差係切點距離嘅一半，讀唔到。一階喺 '+fr+' 走出。':'二階喺複製品 '+sr.reach.toFixed(2)+' 走出 5%，比十分一遠 '+(sr.reach/0.1).toFixed(1)+' 倍；一階喺 '+fr+'。';
@@ -1466,7 +1470,7 @@ var nm=function(c,f){var C=M.pairName(c);return C.lo.join('/')+' · 1/'+f.n;},zh
 var html=all.map(function(p,i){var G=logRows[i],now=p[0].k===K.c.k&&p[0].n===K.c.n&&p[1].n===K.f.n;
 if(!G)return '<tr><td>'+nm(p[0],p[1])+'</td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td><td class="sk"><i></i></td></tr>';
 return '<tr'+(now?' class="now"':'')+'><td>'+nm(p[0],p[1])+'</td><td>'+G.drift.toFixed(0)+'</td><td>'+G.predicted.toFixed(2)+'</td><td class="x">'+G.climb.toFixed(2)+'</td><td>'+G.ratio.toFixed(2)+'</td></tr>';}).join('');
-mlgb.innerHTML=html;
+putHTML(mlgb,html);
 var next=logRows.indexOf(null);
 if(next<0){var rs=logRows.map(function(G){return G.ratio;}),lo=Math.min.apply(null,rs).toFixed(2),hi=Math.max.apply(null,rs).toFixed(2);
 put(mlgsm,'All 12 copy × fork: measured / predicted '+lo+'..'+hi+'. The drift, counted once a trip round the loop, predicts the climb within 15%.','12 個複製品 × 分叉：量到 / 預計 '+lo+'..'+hi+'。偏差每兜一個圈數一次，預計到升幅，誤差 15% 以內。');return;}
@@ -1477,13 +1481,13 @@ for(i=0;i<mlgcp.length;i++){var d=mlgcp[i].dataset;mlgcp[i].setAttribute('aria-p
 for(i=0;i<mlgp.length;i++){var e=mlgp[i].dataset;mlgp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mlgd.length;i++)mlgd[i].setAttribute('aria-pressed',String(+mlgd[i].dataset.d===K.d));
 var g=K.guess!==null;mlgw.hidden=!K.pending;mlgs.hidden=K.pending;mlgg.hidden=!G;mlgpl.hidden=!G||!g;mlgr.hidden=!G||!g;mlga.hidden=!G||!g;
-if(K.pending){put(mlgi,'','');mlgpl.innerHTML='';return;}
-if(!G){put(mlgi,'','');put(mlgs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mlgpl.innerHTML='';return;}
+if(K.pending){put(mlgi,'','');putHTML(mlgpl,'');return;}
+if(!G){put(mlgi,'','');put(mlgs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mlgpl,'');return;}
 var X=G.X,C=X.C,lo=C.lo.join('/'),hi=C.hi.join('/'),dr=G.drho,dz=cplx(dr[0],dr[1],2),sz=G.size.toFixed(3),loops=G.loops.toFixed(1),pr=G.R.mperR.map(function(x){return x.toFixed(2);});
 put(mlgi,'Rung 20 found the Mandelbrot set\'s gap / r climbing a steady step each decade round the copy\'s fork c = '+cz(X.point)+' (between '+lo+' and '+hi+'): '+pr.join(', ')+'. Why? A point c′ near c has its own loop, whose multiplier ρ(c′) drifts off ρ as c′ moves: dρ/dc = '+dz+', |ρ′/ρ| = '+G.drift.toFixed(1)+'. Each trip round the loop turns c′\'s spiral by a little extra, Im(ρ′/ρ · (c′ − c)), and one trip stretches by |ρ| = '+sz+', so getting 10 times smaller takes log 10 / log|ρ| = '+loops+' trips. On the picture: rung 20\'s circles, amber ticks where the rays cut r, white where they cut r / |ρ|, turned by arg ρ.','第 20 級發現 Mandelbrot 集合嘅差 / r 喺複製品嘅分叉 c = '+cz(X.point)+'（'+lo+' 同 '+hi+' 之間）每個十倍都升差唔多一樣咁多：'+pr.join('、')+'。點解？c 附近一點 c′ 有自己嘅循環，佢嘅乘數 ρ(c′) 隨住 c′ 郁而偏離 ρ：dρ/dc = '+dz+'，|ρ′/ρ| = '+G.drift.toFixed(1)+'。每兜一個圈，c′ 嘅螺旋就多轉少少，Im(ρ′/ρ · (c′ − c))；兜一個圈拉長 |ρ| = '+sz+' 倍，所以細 10 倍要兜 log 10 / log|ρ| = '+loops+' 個圈。圖上：第 20 級嘅圈，黃色刻度係射線切 r 嘅位，白色係切 r / |ρ| 嘅位（轉咗 arg ρ）。');
 var ok=K.drifts.every(function(q){return q;}),dl=ok?K.drifts.map(function(q){return q.drift.toFixed(0)+' (1/'+q.f.n+')';}):[],sl=ok?K.drifts.map(function(q){return q.size.toFixed(2);}):[];
-mlgg.innerHTML=K.ids.map(function(id){var me=K.guess===id,right=K.choices&&id===K.choices.right,nm=logName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&!!right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
-if(!g){put(mlgs,'At this copy\'s forks the loop\'s multiplier drifts |ρ′/ρ| = '+dl.join(', ')+', and one trip stretches |ρ| = '+sl.join(', ')+' (a smaller stretch: more trips per decade). Whose gap / r climbs fastest per decade?','喺呢個複製品嘅分叉，循環嘅乘數偏離 |ρ′/ρ| = '+dl.join('、')+'，兜一個圈拉長 |ρ| = '+sl.join('、')+' 倍（拉得少：每個十倍兜多啲圈）。邊個嘅差 / r 每個十倍升得最快？');mlgpl.innerHTML='';mlgb.innerHTML='';return;}
+putHTML(mlgg,K.ids.map(function(id){var me=K.guess===id,right=K.choices&&id===K.choices.right,nm=logName(id),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+id+'" aria-pressed="'+(g&&!!right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
+if(!g){put(mlgs,'At this copy\'s forks the loop\'s multiplier drifts |ρ′/ρ| = '+dl.join(', ')+', and one trip stretches |ρ| = '+sl.join(', ')+' (a smaller stretch: more trips per decade). Whose gap / r climbs fastest per decade?','喺呢個複製品嘅分叉，循環嘅乘數偏離 |ρ′/ρ| = '+dl.join('、')+'，兜一個圈拉長 |ρ| = '+sl.join('、')+' 倍（拉得少：每個十倍兜多啲圈）。邊個嘅差 / r 每個十倍升得最快？');putHTML(mlgpl,'');putHTML(mlgb,'');return;}
 var Ch=K.choices,rn=logName(Ch.right),gn=logName(K.guess),per=Ch.forks.map(function(F){return '1/'+F.f.n+': '+F.predicted.toFixed(2)+' / '+F.climb.toFixed(2);});
 put(mlgs,(K.right?'Right: ':'Not '+(K.guess==='same'?'all the same':'the '+gn[0])+': ')+'the '+rn[0]+', drifting fastest and stretching least. Predicted / measured climb per decade: '+per.join(', ')+'.',(K.right?'啱：':'唔係'+gn[1]+'：')+rn[1]+'，偏得最快、拉得最少。每個十倍預計 / 量到嘅升幅：'+per.join('、')+'。');
 logPlot(G,K.d);
@@ -1495,12 +1499,12 @@ for(i=0;i<mwdcp.length;i++){var d=mwdcp[i].dataset;mwdcp[i].setAttribute('aria-p
 for(i=0;i<mwdp.length;i++){var e=mwdp[i].dataset;mwdp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mwdd.length;i++)mwdd[i].setAttribute('aria-pressed',String(+mwdd[i].dataset.d===K.d));
 var g=K.guess!==null;mwdw.hidden=!K.pending;mwds.hidden=K.pending;mwdg.hidden=!R;mwdpl.hidden=!R||!g;mwdr.hidden=!R||!g;
-if(K.pending){put(mwdi,'','');mwdpl.innerHTML='';return;}
-if(!R){put(mwdi,'','');put(mwds,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');mwdpl.innerHTML='';return;}
+if(K.pending){put(mwdi,'','');putHTML(mwdpl,'');return;}
+if(!R){put(mwdi,'','');put(mwds,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mwdpl,'');return;}
 var X=R.X,C=X.C,lo=C.lo.join('/'),hi=C.hi.join('/'),sz=R.size.toFixed(3),D=R.decades;
 put(mwdi,'Rung 19 zoomed in on the copy\'s fork c = '+cz(X.point)+' (between '+lo+' and '+hi+') by its loop\'s ρ, |ρ| = '+sz+', and measured the worst gap between the cuts before and after: the Julia set\'s shrank with the circle, the Mandelbrot set\'s more slowly. How much more slowly? Five circles round c, each 10 times smaller than the one before, from 0.1 × the copy\'s size down to 10⁻⁵ of it. On each: dashed amber, the circle r; dashed white, the circle |ρ| times smaller; amber lines, the Mandelbrot set\'s rays.','第 19 級喺複製品嘅分叉 c = '+cz(X.point)+'（'+lo+' 同 '+hi+' 之間）放大佢循環嘅 ρ 倍，|ρ| = '+sz+'，量放大前後切點最大嘅差：Julia 集合嘅差同個圈一齊縮，Mandelbrot 集合嘅縮得慢啲。慢幾多？c 附近五個圈，一個細過一個 10 倍，由複製品大細嘅 0.1 倍去到佢嘅 10⁻⁵。每個圈：黃色虛線係圈 r；白色虛線係細 |ρ| 倍嘅圈；黃色線係 Mandelbrot 集合嘅射線。');
-mwdg.innerHTML=R.choices.map(function(q){var me=K.guess===q.id,right=q.id==='less',nm=dieName(q),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+q.id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join('');
-if(!g){put(mwds,'The circle shrinks 10×: how much does the Mandelbrot set\'s gap shrink?','個圈細咗 10 倍：Mandelbrot 集合嘅差細咗幾多倍？');mwdpl.innerHTML='';return;}
+putHTML(mwdg,R.choices.map(function(q){var me=K.guess===q.id,right=q.id==='less',nm=dieName(q),cls='guess'+(g&&me&&!right?' miss':'');return '<button type="button" class="'+cls+'" data-id="'+q.id+'" aria-pressed="'+(g&&right)+'"'+(g?' disabled':'')+' data-en="'+nm[0]+'" data-zh="'+nm[1]+'">'+(window.__zh?nm[1]:nm[0])+'</button>';}).join(''));
+if(!g){put(mwds,'The circle shrinks 10×: how much does the Mandelbrot set\'s gap shrink?','個圈細咗 10 倍：Mandelbrot 集合嘅差細咗幾多倍？');putHTML(mwdpl,'');return;}
 var gn=dieName(R.choices.filter(function(q){return q.id===K.guess;})[0]),ms=R.mslope.toFixed(2),js=R.jslope.toFixed(2);
 put(mwds,(K.right?'Right: ':'Not '+gn[0]+': ')+'about '+R.about+'× per decade (slope '+ms+'); the Julia set\'s shrinks 10× (slope '+js+'), as fast as the circle. Ticks on circle r: amber, where the rays cut r; white, where they cut the circle |ρ| times smaller, turned by arg ρ. The gap between them is the wiggle at that size.',(K.right?'啱：':'唔係 '+gn[1]+'：')+'每個十倍大約細 '+R.about+' 倍（斜率 '+ms+'）；Julia 集合嘅細 10 倍（斜率 '+js+'），同個圈一樣快。圈 r 上面嘅刻度：黃色係射線切 r 嘅位；白色係佢哋切細 |ρ| 倍嗰個圈嘅位，轉咗 arg ρ。兩個之間嘅差就係嗰個大細嘅擺動。');
 diePlot(R,K.d);

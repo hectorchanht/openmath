@@ -4628,7 +4628,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const missW = W45.filter(([nm, pre, nb, fn]) => {
       const sk = `<div class="skwait" id="m${nm}Wait" aria-busy="true" hidden><span class="skl"></span><span class="skl"></span><span class="skl half"></span><div class="rtools">${'<span class="skb"></span>'.repeat(nb)}</div></div>\n<p class="big" id="m${nm}Say"`;
       const i = page.indexOf('function ' + fn + '(L){'), body = page.slice(i, page.indexOf('\nfunction ', i + 1));
-      return i < 0 || page.indexOf(sk) < 0 || page.indexOf(`${pre}w=$('m${nm}Wait')`) < 0 || body.indexOf(`${pre}w.hidden=!K.pending;${pre}s.hidden=K.pending;`) < 0 || body.indexOf(`if(K.pending){put(${pre}i,'','');${pre}pl.innerHTML='';return;}`) < 0;
+      return i < 0 || page.indexOf(sk) < 0 || page.indexOf(`${pre}w=$('m${nm}Wait')`) < 0 || body.indexOf(`${pre}w.hidden=!K.pending;${pre}s.hidden=K.pending;`) < 0 || body.indexOf(`if(K.pending){put(${pre}i,'','');putHTML(${pre}pl,'');return;}`) < 0;  // step 76: the plot's write goes through putHTML
     });
     ok(missW.length === 0, 'rungs 20–27 each show a skeleton (rung 28\'s markup, one bar per choice) while their entry is out, the panel hidden' + (missW.length ? ': ' + missW.map((x) => x[0]).join(',') : ''));
     const T45 = [['log', 21, 'wiggleLog'], ['start', 22, 'wiggleStart'], ['second', 23, 'wiggleSecond'], ['reach', 24, 'wiggleReach'], ['third', 25, 'wiggleThird'], ['past', 26, 'wigglePast'], ['whole', 27, 'wiggleWhole']];
@@ -7744,6 +7744,84 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       M.viewKeep('reach', E.reach); M.viewKeep('reach39', E.reach); M.viewKeep('sign', E.sign); M.viewKeep('ruler', E.ruler); console.log(JSON.stringify({ n: pairs.length, before, after: dbl() }));`;
     let r = {}; try { r = JSON.parse(require('child_process').execFileSync(process.execPath, ['--allow-natives-syntax', '-e', code], { encoding: 'utf8' })); } catch (e) { r = { err: e.message.slice(0, 200) }; }
     ok(r.n > 1000 && r.before === r.n && r.after === r.before, 'viewKeep of rungs 24, 30, 37 (and rung 39\'s reach39) flattens the rays and leaves every source [x, y] pair with double elements (' + r.before + ' of ' + r.n + ' before, ' + r.after + ' after)' + (r.err ? ': ' + r.err : ''));
+  }
+}
+
+// --- Step 76: a guess redraws only what changed (no geometry read between the panel's writes, the skeleton not re-parsed) ---
+// Measured first (step 75's recorder, --capture-ms=30, rung 31 at 4x): the guess's task re-parsed the guess buttons, then
+// curvePlot read mCurvePlot.clientWidth between innerHTML writes (UpdateLayoutTree + a whole-document Layout), parsed the
+// SVG, and rebuilt the 12-row table, naming each row again (pairName, ~3.5 ms). Now put / putHTML skip a write that leaves
+// the element as it is, a plot's width is plotW (the ladder's width a ResizeObserver last saw), and pairName is worked out once.
+{
+  const vm = require('vm'), esrc = fs.readFileSync(path.join(__dirname, 'explorer.js'), 'utf8');
+  const defOf = (name) => {
+    let i = esrc.indexOf('\nfunction ' + name + '(');
+    if (i >= 0) { i++; let d = 0, j = esrc.indexOf('{', i); for (; j < esrc.length; j++) { if (esrc[j] === '{') d++; else if (esrc[j] === '}' && --d === 0) break; } return esrc.slice(i, j + 1); }
+    i = esrc.indexOf('\nvar ' + name + '='); return i >= 0 ? esrc.slice(i + 1, esrc.indexOf('\n', i + 1)) : null;
+  };
+  // An element stand-in that counts what the panel does to it: text and HTML writes, and geometry reads (each one a forced layout once anything was written).
+  const counter = { writes: 0, html: 0, reads: 0, readsAfterWrite: 0 };
+  const mkEl = () => { let h = '', t = ''; const e = { dataset: {}, hidden: false, setAttribute() {}, _w: 0 };
+    Object.defineProperty(e, 'innerHTML', { get: () => h, set: (v) => { h = v; counter.html++; counter.writes++; } });
+    Object.defineProperty(e, 'textContent', { get: () => t, set: (v) => { t = v; counter.writes++; } });
+    Object.defineProperty(e, 'clientWidth', { get: () => { counter.reads++; if (counter.writes) counter.readsAfterWrite++; return 360; } });
+    return e; };
+  let roCb = null;
+  const base = { M, window: { __zh: false }, ex: { ladder: () => ({ md: 0 }) }, mLD: mkEl(), ResizeObserver: function (cb) { roCb = cb; this.observe = () => {}; } };
+  // 1. put / putHTML / plotW themselves
+  {
+    const ctx = vm.createContext(Object.assign({}, base, { __el: mkEl }));
+    vm.runInContext(['put', 'putHTML', 'ladW', 'plotW'].map(defOf).join('\n') + '\nvar a=__el(),b=__el(),p=__el();', ctx);
+    const z = () => { counter.writes = counter.html = counter.reads = counter.readsAfterWrite = 0; };
+    z(); vm.runInContext("put(a,'x','甲');put(a,'x','甲');", ctx); const w1 = counter.writes;
+    vm.runInContext("a.textContent='甲';put(a,'x','甲');", ctx); const w2 = counter.writes;  // the language button rewrote it: put puts it back
+    vm.runInContext("put(a,'y','乙');", ctx); const w3 = counter.writes, t3 = ctx.a.textContent;
+    ok(w1 === 1 && w2 === 3 && w3 === 4 && t3 === 'y' && ctx.a.dataset.en === 'y' && ctx.a.dataset.zh === '乙', `put writes only a change (same text twice: ${w1} write; rewritten behind its back: put again; new text: written)`);
+    z(); vm.runInContext("putHTML(b,'<i>1</i>');putHTML(b,'<i>1</i>');putHTML(b,'<i>2</i>');", ctx);
+    ok(counter.html === 2 && ctx.b.innerHTML === '<i>2</i>', `putHTML re-parses only a changed string (3 calls, 2 different: ${counter.html} parses)`);
+    z(); const before = vm.runInContext('plotW(p)', ctx), readsBefore = counter.reads;
+    ok(typeof roCb === 'function' && before === 360 && readsBefore === 1, 'plotW before the ResizeObserver has spoken reads the plot\'s own width (the old path, once)');
+    roCb([{ contentRect: { width: 0 } }]); roCb([{ contentRect: { width: 358 } }]); roCb([{ contentRect: { width: 0 } }]);  // a hidden ladder reports 0: the last real width is kept
+    z(); vm.runInContext("put(a,'z','丙');putHTML(b,'<i>3</i>');var w=plotW(p);putHTML(p,'<svg/>');", ctx);
+    ok(ctx.w === 358 && counter.reads === 0 && counter.writes === 3, `plotW after it: the ladder's width the observer last saw (358, a 0 from a hidden ladder ignored), no geometry read between the writes (${counter.reads} reads)`);
+  }
+  // 2. Rung 31's panel as the page runs it, three times on the same elements: open (not guessed), guessed, guessed again.
+  {
+    const c = M.COPY_LIST[3], f = M.FORK_LIST[2], Q = M.wiggleCurve(c, f), ids = ['close', 'better', 'worse'];
+    const K = (g) => { const k = { j: 0, c, f, pending: false, d: 2, circle: Q.circles[2], picked: true, forkPicked: true, guess: g, ids, right: g === Q.choices.right, Q }; ['G', 'F', 'T', 'S', 'R'].forEach((a) => { k[a] = Q[a]; }); return k; };
+    const defs = new Set(['curves', 'put', 'putHTML', 'ladW', 'plotW']), els = new Set(); let ctx = null, err = null;
+    const fresh = () => { ctx = vm.createContext(Object.assign({}, base, { __el: mkEl })); roCb = null; vm.runInContext([...defs].map(defOf).join('\n') + '\n' + [...els].map((e) => `var ${e}=__el();`).join(''), ctx); if (roCb) roCb([{ contentRect: { width: 358 } }]); };
+    for (let t = 0; t < 120; t++) { try { fresh(); ctx.__K = K(null); vm.runInContext('curves({wcurve:__K});', ctx); ctx.__K = K('better'); vm.runInContext('curves({wcurve:__K});', ctx); err = null; break; } catch (e) { const m = /^(\w+) is not defined/.exec(e.message); if (!m) { err = e.message; break; } (defOf(m[1]) ? defs : els).add(m[1]); err = 'unresolved'; } }
+    const snap = () => [...els].sort().map((e) => [e, ctx[e].innerHTML, ctx[e].textContent, ctx[e].hidden]);
+    let r = { err };
+    if (!err) {
+      fresh(); const run = (g) => { counter.writes = counter.html = counter.reads = counter.readsAfterWrite = 0; ctx.__K = K(g); vm.runInContext('curves({wcurve:__K});', ctx); return { writes: counter.writes, html: counter.html, reads: counter.reads, after: counter.readsAfterWrite, text: JSON.stringify(snap()) }; };
+      const open = run(null), g1 = run('better'), g2 = run('better');
+      // the same guess drawn on fresh elements, the step-75 way (every write made): the panel's text is the same
+      fresh(); run(null); const once = run('better');
+      r = { open: open.writes, g1: g1.writes, g1html: g1.html, g2: g2.writes, reads: open.reads + g1.reads + g2.reads, after: g1.after, same: g1.text === g2.text && g1.text === once.text, plotted: /<svg/.test(g1.text) };
+    }
+    ok(!r.err && r.reads === 0 && r.plotted && r.same && r.g2 === 0 && r.g1 > 0 && r.g1html < 4,
+      `rung 31's guess redraw: no geometry read anywhere in the panel (${r.reads}), only what the guess changed is written (open ${r.open} writes, guess ${r.g1} with ${r.g1html} re-parses: the buttons, the plot, the table only if its rows changed; the same guess again ${r.g2}), the same text as drawn from scratch` + (r.err ? ': ' + r.err : ''));
+  }
+  // 3. Every plot of rungs 20–39 takes its width from plotW; explorer.js reads clientWidth in plotW only; every write to a
+  //    rung 20–39 plot, guess row or table body goes through putHTML (nothing named putHTML shadows it).
+  {
+    const W = 'Die Log Start Second Reach Third Past Whole Fine Leave Sign Curve Finer Solved Fourth Eta Eps Ruler Limit Both'.split(' '), names = [];
+    const re = /(\w+)=\$\('m(\w+?)(Plot|G|Body|AllBody)'\)/g; let m; while ((m = re.exec(esrc))) if (W.includes(m[2])) names.push(m[1]);
+    const raw = names.filter((n) => new RegExp('\\b' + n + '\\.innerHTML=').test(esrc));
+    const plots = esrc.match(/\nfunction \w+Plot\(\w+,d\)\{var w=Math\.max\(280,Math\.round\(plotW\(\w+pl\)\|\|360\)\)/g) || [];
+    const cw = (esrc.match(/clientWidth/g) || []).length, inPlotW = /\nfunction plotW\(el\)\{return ladW\|\|el\.clientWidth;\}/.test(esrc);
+    ok(names.length === 60 && raw.length === 0 && plots.length === 20 && cw === 1 && inPlotW && !/var putHTML|putHTML=/.test(esrc),
+      `rungs 20–39: ${plots.length} of 20 plots size from plotW, clientWidth read ${cw} time (in plotW), ${names.length - raw.length} of ${names.length} plot / guess / table elements written through putHTML` + (raw.length ? ': ' + raw.join(',') : ''));
+  }
+  // 4. pairName is worked out once per angle and says what it always said
+  {
+    const pn = (k, n) => { const P = M.partnerOf(k, n); if (!P) return null; const first = k / n < P.k2 / P.n2; return { lo: first ? [k, n] : [P.k2, P.n2], hi: first ? [P.k2, P.n2] : [k, n] }; };
+    let all = 0; const bad = [];
+    for (const n of M.LAND_NS) for (let k = 1; k < n; k++) { const m = M.landState({ k, n }); if (!m || n % 2 === 0) continue; all++;
+      const a = M.pairName({ k, n }), b = M.pairName({ k, n }); if (JSON.stringify(a) !== JSON.stringify(pn(k, n)) || a !== b) bad.push(k + '/' + n); }
+    ok(all > 30 && bad.length === 0 && M.pairName({ k: 2, n: 4 }) === null, `pairName: the same lo / hi as worked out fresh on all ${all} odd angles, the same object the second time` + (bad.length ? ': ' + bad.join(',') : ''));
   }
 }
 

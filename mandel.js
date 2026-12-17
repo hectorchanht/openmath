@@ -1057,11 +1057,14 @@
   // the two in order of size (lo < hi), both blocks in binary, the wake between them and its width (hi − lo).
   // Just the two angles in order (lo < hi), no ray traced: what a table row's label needs (pairing traces two Mandelbrot
   // rays, ~130 ms a copy on the page's main thread the first time; test.js checks lo and hi = pairing's).
+  // Step 76: worked out once per angle (a table redraw names its 12 rows on every guess: ~3.5 ms at 4x); callers only read it.
+  var pairNames = {};
   function pairName(m) {
     m = pairState(m); if (!m) return null;
-    var P = partnerOf(m.k, m.n); if (!P) return null;
+    var key = m.k + '.' + m.n; if (key in pairNames) return pairNames[key];
+    var P = partnerOf(m.k, m.n); if (!P) return (pairNames[key] = null);
     var first = m.k / m.n < P.k2 / P.n2;
-    return { lo: first ? [m.k, m.n] : [P.k2, P.n2], hi: first ? [P.k2, P.n2] : [m.k, m.n] };
+    return (pairNames[key] = { lo: first ? [m.k, m.n] : [P.k2, P.n2], hi: first ? [P.k2, P.n2] : [m.k, m.n] });
   }
   var pairCache = {};
   function pairing(m) {
