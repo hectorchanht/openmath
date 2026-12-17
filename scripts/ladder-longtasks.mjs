@@ -14,6 +14,8 @@
 //     --thread runs one tab at a time and reads the fill on the thread clock (a light trace, the 120 ms control read from it)
 //     step 75: --capture=<dir> [--capture-ms=N] keeps each fill task over N ms of thread time as <dir>/table-md<N>-<k>.json
 //     step 76: with --thread (or --capture) the guess's own click task is read too: guess N ms (its thread time, taskAt)
+//     step 77: --capture also reads the frame after the guess (frameAfter: its stages, each Layout's dirty / total objects and
+//     roots) and every Layout of the fill (layoutsIn), names the boxes the guess revealed; --in-view scrolls its button to mid-screen
 // Each rung opens on 1/9 · 8/63's 1/4 fork (mc=1.9&mt=1.4), the slowest copy × fork. Needs Google Chrome; node ≥ 22.
 // Step 50: --cpu=N (anywhere in the arguments) runs each tab at a slow phone's CPU, Emulation.setCPUThrottlingRate rate N
 // (4 = ~4× slower main thread), set before navigation; the control task stays 120 ms of wall time (a busy loop on
@@ -43,7 +45,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { majorGc, summarizeTask, taskAt, tasksOver, threadTimes } from './trace-summary.mjs';
+import { frameAfter, layoutsIn, majorGc, summarizeTask, taskAt, tasksOver, threadTimes } from './trace-summary.mjs';
 import { heapSummary, readSnapshot } from './heap-summary.mjs';
 const argv = process.argv.slice(2), cpuArg = argv.find((a) => /^--cpu=/.test(a)), CPU = cpuArg ? +cpuArg.slice(6) : 1;
 const capArg = argv.find((a) => /^--capture=/.test(a)), CAP = capArg ? capArg.slice(10) : '', capMsArg = argv.find((a) => /^--capture-ms=/.test(a)), CAP_MS = capMsArg ? +capMsArg.slice(13) : 50;
@@ -51,9 +53,12 @@ const capArg = argv.find((a) => /^--capture=/.test(a)), CAP = capArg ? capArg.sl
 // GC first (HeapProfiler.collectGarbage), then Runtime.getHeapUsage (usedMB: the JS heap V8 marks; backingMB: typed arrays'
 // off-heap stores; embedderMB: Blink's). --snapshot=<dir> (implies --heap) also writes each rung's heap snapshot after its
 // clicks as <dir>/md<N>.heapsnapshot and names its top retainers (scripts/heap-summary.mjs: dominators, retained size).
+// Step 77: --in-view (table mode) scrolls the rung's guess button to the middle of the screen before the guess, as a reader's
+// thumb has it (the measure otherwise guesses with the page at its top and the whole rung ~3,500 px below the screen).
+const INVIEW = argv.includes('--in-view');
 const THREAD = argv.includes('--thread') || (!!CAP && argv.includes('table'));
 const HEAP = argv.includes('--heap') || argv.some((a) => /^--snapshot=/.test(a)), snapArg = argv.find((a) => /^--snapshot=/.test(a)), SNAP = snapArg ? snapArg.slice(11) : '';
-const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|capture-ms|snapshot)=/.test(a) && a !== '--heap' && a !== '--thread');
+const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|capture-ms|snapshot)=/.test(a) && a !== '--heap' && a !== '--thread' && a !== '--in-view');
 // Step 69: record mode (record 28,…,37) names what each rung's view reads of the chain the worker sends. Nothing is shipped
 // for it: the tab's mandel.js is patched in flight (CDP Fetch) so chainPut hands each reply to window.__rec first, which files
 // every entry behind a recording Proxy (one root per entry name: fine … limit). Then the rung is opened, guessed, its 12-row
@@ -135,7 +140,9 @@ const answered = (md) => `(function(){var r=document.getElementById('mRung${md}'
 const text = (md) => `(function(){var r=document.getElementById('mRung${md}');return r?r.innerText:null;})()`;
 const tableDone = (md) => `(function(){var r=document.getElementById('mRung${md}');if(!r)return false;var tb=r.querySelectorAll('tbody tr');return tb.length>=12&&!r.querySelector('tbody .sk');})()`;
 // Step 76: the click is marked (om-guess) in its own task, so the thread clock reads the guess's task itself (taskAt).
-const guess = (md) => `(function(){var b=document.querySelector('#mRung${md} [aria-labelledby$="Say"] button:not([disabled])');if(b){performance.mark('om-guess');b.click();}return !!b;})()`;
+// Step 77: and it returns which of the rung's elements the click revealed (hidden before, shown after: the plot, the reveal
+// line, the table), or false when there was no button to click.
+const guess = (md) => `(function(){var b=document.querySelector('#mRung${md} [aria-labelledby$="Say"] button:not([disabled])');if(!b)return false;var h=[].slice.call(document.querySelectorAll('#mRung${md} [id]')).filter(function(e){return e.hidden;});var y=Math.round(b.getBoundingClientRect().top),vh=innerHeight;performance.mark('om-guess');b.click();return {revealed:h.filter(function(e){return !e.hidden;}).map(function(e){return e.id;}),buttonTop:y,viewport:vh};})()`;
 // Step 48: the buttons a pick measure clicks, in order, per rung (a selector and how many of them; 'open' = the rung's
 // Open-its-Julia-set button, after which rungs 8 and 9 click every pick again, now on the Julia set).
 const PICKS = { 8: ['#mJbPick .fly', 'open:#mJbOpen', '#mJbPick .fly'], 9: ['#mRayPick .fly', 'open:#mRayOpen', '#mRayPick .fly'], 10: ['#mWakePick .fly'],
@@ -320,7 +327,8 @@ async function one(md) {
       await T.ev(`(function(){performance.mark('om-control-0');setTimeout(function(){var e=performance.now()+120;while(performance.now()<e);},0);})()`); await sleep(600);
       res.tMark = await T.ev(`performance.mark('om-table').startTime`);
     }
-    await T.ev(guess(md));
+    if (INVIEW) { await T.ev(`(function(){var b=document.querySelector('#mRung${md} [aria-labelledby$="Say"] button:not([disabled])');if(b)b.scrollIntoView({block:'center'});})()`); await sleep(600); }
+    res.revealed = await T.ev(guess(md));
     const t1 = Date.now(); let done = false;
     while (Date.now() - t1 < 1500000) { if (await T.ev(tableDone(md))) { done = true; break; } await sleep(250); }
     res.tableDone = done; res.tableMs = Date.now() - t1;
@@ -335,6 +343,18 @@ async function one(md) {
       if (gt.error) throw new Error(`md ${md}: the thread clock could not read the guess (${gt.error})`);
       res.guessMs = gt.threadMs; res.guessWallMs = gt.wallMs;
       if (CAP) {
+        // Step 77: the frame after the guess (the full trace has the rendering stages): its thread time, each stage, each
+        // Layout's dirty / total objects and roots; the guess and its frame kept as <dir>/table-md<N>-guess.json either way.
+        const fr = frameAfter(evs, 'om-guess', 500000);
+        if (fr.error) throw new Error(`md ${md}: the recorder could not read the frame after the guess (${fr.error})`);
+        res.frame = fr;
+        const mg0 = evs.find((e) => e.name === 'om-guess'), gfile = path.join(CAP, `table-md${md}-guess.json`);
+        fs.writeFileSync(gfile, JSON.stringify({ md, url, cpu: CPU, revealed: res.revealed, frame: fr, traceEvents: evs.filter((e) => e.ph === 'M' || (mg0 && e.ts >= mg0.ts - 100000 && e.ts <= mg0.ts + (fr.atMs + fr.wallMs) * 1000 + 100000)) }));
+        console.log(`frame md ${md}: guess ${fr.guess.threadMs} ms, revealed ${JSON.stringify(res.revealed)}, frame ${fr.threadMs} ms (wall ${fr.wallMs}) ${fr.atMs} ms after: stages ${JSON.stringify(fr.stages)}, layouts ${JSON.stringify(fr.layouts)}, styles ${JSON.stringify(fr.styles)} → ${gfile}`);
+        const lay = layoutsIn(evs, 'om-table', res.tableMs * 1000);
+        if (lay.error) throw new Error(`md ${md}: the recorder could not read the fill's layouts (${lay.error})`);
+        res.fillLayouts = lay;
+        console.log(`layouts md ${md}: the fill laid out ${lay.count} times, ${lay.ms} ms, ${lay.dirty} dirty objects (at most ${lay.maxDirty} at once), ${lay.fromDocument} from #document`);
         const over = tasksOver(evs, 'om-table', res.tableMs * 1000, CAP_MS);
         if (over.error) throw new Error(`md ${md}: the table recorder could not read the fill (${over.error})`);
         const lt = await T.ev('window.__lt'), lf = await T.ev('window.__loaf'), m = evs.find((e) => e.name === 'om-table');

@@ -5398,7 +5398,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       'ladder-longtasks pick --capture: every click\'s longest major GC read from its own cut of the trace, the rung line names the longest (maxMajorGcMs)');
     // 3. The measure: --heap reads the live heap per rung after a full GC (open and after every click), --snapshot=<dir> writes
     //    each rung's snapshot and names its top retainers; both parsed anywhere, the other arguments keep their places.
-    ok(/const HEAP = argv\.includes\('--heap'\) \|\| argv\.some\(\(a\) => \/\^--snapshot=\/\.test\(a\)\)/.test(lsrc) && /a !== '--heap' && a !== '--thread'\);/.test(lsrc) && /\^--\(cpu\|capture\|capture-ms\|snapshot\)=/.test(lsrc) &&
+    ok(/const HEAP = argv\.includes\('--heap'\) \|\| argv\.some\(\(a\) => \/\^--snapshot=\/\.test\(a\)\)/.test(lsrc) && /a !== '--heap' && a !== '--thread' && a !== '--in-view'\);/.test(lsrc) && /\^--\(cpu\|capture\|capture-ms\|snapshot\)=/.test(lsrc) &&
       /await send\('HeapProfiler\.collectGarbage', \{\}, T\.sessionId\);/.test(lsrc) && /send\('Runtime\.getHeapUsage', \{\}, T\.sessionId\)/.test(lsrc) &&
       /if \(HEAP\) \{ await send\('HeapProfiler\.enable', \{\}, T\.sessionId\); res\.heapOpen = await heapNow\(T\); \}/.test(lsrc) && /res\.heapAfter = await heapNow\(T\);/.test(lsrc) &&
       /res\.retainers = heapSummary\(readSnapshot\(fs\.readFileSync\(file\)\)\);/.test(lsrc) && /HeapProfiler\.addHeapSnapshotChunk/.test(lsrc),
@@ -5526,7 +5526,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       /const over = tasksOver\(evs, 'om-table', res\.tableMs \* 1000, CAP_MS\);/.test(lsrc) && /if \(over\.error\) throw new Error\(`md \$\{md\}: the table recorder could not read the fill/.test(lsrc) &&
       /summarizeTask\(evs, 'om-table', o\.toUs, 'thread', o\.fromUs\), file = path\.join\(CAP, `table-md\$\{md\}-\$\{k\}\.json`\)/.test(lsrc) && /longtasks: lt\.filter\(near\), loaf: lf\.filter\(near\), summary: sum, traceEvents: kept/.test(lsrc) &&
       /e\.ph === 'M' \|\| \(e\.ts >= m\.ts \+ o\.fromUs - 100000 && e\.ts <= m\.ts \+ o\.toUs \+ 100000\)/.test(lsrc) && /tableMs: res\.tableMs, kept: res\.kept,/.test(lsrc) &&
-      lsrc.split('await startTrace(); await sleep(300);').length === 3 && /import \{ majorGc, summarizeTask, taskAt, tasksOver, threadTimes \} from '\.\/trace-summary\.mjs';/.test(lsrc) &&
+      lsrc.split('await startTrace(); await sleep(300);').length === 3 && /import \{ frameAfter, layoutsIn, majorGc, summarizeTask, taskAt, tasksOver, threadTimes \} from '\.\/trace-summary\.mjs';/.test(lsrc) &&
       /if \(!ok && mode === 'table'\) \{/.test(lsrc) && /not answered in 300 s, skipped/.test(lsrc) && /process\.exitCode = 1;/.test(lsrc) && lsrc.indexOf("if (!ok && mode === 'table')") < lsrc.indexOf('await T.ev(guess(md));\n    const t1'),
       'ladder-longtasks table --capture: the full trace from before the control, every fill task over the bar of thread time kept in a window of its own (trace events ±100 ms, longtask / LoAF entries, its summary by thread), an unreadable fill throws, the kept count named; a rung that never answered (its page stalled loading) is named and skipped before the guess, the run exits 1');
   }
@@ -7840,7 +7840,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const a = run([[mk(1200)].concat(ev), 'om-guess']), b = run([ev, 'om-guess']), c = run([[mk(80000)].concat(ev), 'om-guess']), d = run([[mk(1200)].concat([T('RunTask', 1000, 5000)]), 'om-guess']);
     ok(a.threadMs === 21 && a.wallMs === 30 && a.atMs === -0.2 && b.error === 'mark om-guess not in the trace' && c.error === 'no task holds om-guess' && d.error === 'a task over 1 ms without thread time (tdur)',
       'taskAt: the guess\'s own task (21 ms of thread time, not the longer next task or another thread\'s); no mark, no task holding it, or a blind clock is an error: ' + JSON.stringify([a, b, c, d]));
-    ok(/if\(b\)\{performance\.mark\('om-guess'\);b\.click\(\);\}return !!b;/.test(lsrc) && /const gt = taskAt\(evs, 'om-guess'\);/.test(lsrc) && /if \(gt\.error\) throw new Error\(`md \$\{md\}: the thread clock could not read the guess/.test(lsrc) && /guess \$\{res\.guessMs\} ms \(wall \$\{res\.guessWallMs\}\)/.test(lsrc),
+    ok(/performance\.mark\('om-guess'\);b\.click\(\);/.test(lsrc) && /if\(!b\)return false;/.test(lsrc) && /const gt = taskAt\(evs, 'om-guess'\);/.test(lsrc) && /if \(gt\.error\) throw new Error\(`md \$\{md\}: the thread clock could not read the guess/.test(lsrc) && /guess \$\{res\.guessMs\} ms \(wall \$\{res\.guessWallMs\}\)/.test(lsrc),
       'ladder-longtasks marks the guess inside its click and, on the thread clock, reads and prints the guess\'s own task (an unreadable guess fails the run)');
   }
   // 4. pairName is worked out once per angle and says what it always said
@@ -7851,6 +7851,70 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       const a = M.pairName({ k, n }), b = M.pairName({ k, n }); if (JSON.stringify(a) !== JSON.stringify(pn(k, n)) || a !== b) bad.push(k + '/' + n); }
     ok(all > 30 && bad.length === 0 && M.pairName({ k: 2, n: 4 }) === null, `pairName: the same lo / hi as worked out fresh on all ${all} odd angles, the same object the second time` + (bad.length ? ': ' + bad.join(',') : ''));
   }
+}
+
+// --- Step 77: name the frame after a guess, and fill the table a row at a time ---
+// Measured first (frameAfter on the full trace, rung 32 at 4x, the guess button scrolled to the middle of the screen): the
+// guess reveals three boxes (the plot, the reveal line, the 12-row table) and the next frame lays out 272 of 600 objects from
+// #document, 258 elements restyled: the revealed boxes' own first layout. CSS containment did not shrink it (contain: layout
+// paint style: the same 272); content-visibility: auto skipped it off screen (15.5 → 4.9 ms) but cost a second pass on screen
+// (35 ms), so neither shipped. What did shrink: each row the worker lands re-parsed and laid out all 12 rows (putHTML of the
+// whole body; 11 layouts, 1,942 dirty objects in the fill). putRows swaps in the changed rows only.
+{
+  const vm = require('vm'), cp = require('child_process'), esrc = fs.readFileSync(path.join(__dirname, 'explorer.js'), 'utf8');
+  const lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
+  const defOf = (name) => { let i = esrc.indexOf('\nfunction ' + name + '('); if (i < 0) return null; i++; let d = 0, j = esrc.indexOf('{', i); for (; j < esrc.length; j++) { if (esrc[j] === '{') d++; else if (esrc[j] === '}' && --d === 0) break; } return esrc.slice(i, j + 1); };
+  // 1. putRows on a tbody stand-in that parses <tr> strings and counts whole-body parses and single-row swaps
+  {
+    const parse = (h) => h.match(/<tr[^]*?<\/tr>/g) || [];
+    const mk = () => { const tb = { parses: 0, swaps: 0, rows: [] }; Object.defineProperty(tb, 'innerHTML', { get: () => tb.rows.map((r) => r.h).join(''), set: (v) => { tb.parses++; tb.rows = parse(v).map((h) => ({ h })); } });
+      tb.replaceChild = (n, o) => { const i = tb.rows.indexOf(o); if (i < 0) throw new Error('not a row'); tb.rows[i] = n; tb.swaps++; }; return tb; };
+    const document = { createElement: () => { const t = { rows: [], childNodes: [] }; Object.defineProperty(t, 'innerHTML', { set: (v) => { t.rows = parse(v).map((h) => ({ h })); t.childNodes = v.replace(/<tr[^]*?<\/tr>/g, '').length ? t.rows.concat([{}]) : t.rows; } });
+      Object.defineProperty(t, 'firstChild', { get: () => t.childNodes[0] }); return t; } };
+    const ctx = vm.createContext({ document, __mk: mk });
+    vm.runInContext(['putHTML', 'putRows'].map(defOf).join('\n') + '\nvar tb=__mk();', ctx);
+    const tb = ctx.tb, sk = (i) => '<tr><td>' + i + '</td><td class="sk"><i></i></td></tr>', row = (i) => '<tr><td>' + i + '</td><td>' + (i * 7) + '</td></tr>';
+    const rows = Array.from({ length: 12 }, (_, i) => sk(i)), put = (r) => { ctx.__r = r.slice(); vm.runInContext('putRows(tb,__r)', ctx); };
+    put(rows); const first = [tb.parses, tb.swaps];
+    const perRow = [];
+    for (let i = 0; i < 12; i++) { const p0 = tb.parses, s0 = tb.swaps; rows[(i * 5) % 12] = row((i * 5) % 12); put(rows); perRow.push([tb.parses - p0, tb.swaps - s0]); }
+    const p1 = tb.parses, s1 = tb.swaps; put(rows); const again = [tb.parses - p1, tb.swaps - s1];
+    const same = tb.innerHTML === rows.join('');
+    const p2 = tb.parses; put(rows.slice(0, 11)); const shorter = tb.parses - p2;
+    const r2 = rows.slice(0, 11), p3 = tb.parses; r2[3] = row(3) + row(4); put(r2); const two = tb.parses - p3, twoSame = tb.innerHTML === r2.join('');
+    ok(first[0] === 1 && first[1] === 0 && perRow.every((x) => x[0] === 0 && x[1] === 1) && again[0] === 0 && again[1] === 0 && same && shorter === 1 && two === 1 && twoSame,
+      `putRows: the first draw parses the body once, each of 12 landing rows swaps in one row and parses nothing else (${JSON.stringify(perRow.slice(0, 3))}…), the same rows again write nothing, a changed row count or a row that is not one <tr> writes it whole, and the body always reads as the rows joined`);
+  }
+  // 2. Every 12-row table body of rungs 21–39 (and rung 38's per-rung table) is written through putRows, none by putHTML of a row map
+  {
+    const viaRows = (esrc.match(/\nputRows\(m\w+,(all|M\.LIMIT_RUNGS)\.map\(function\(/g) || []).length, viaHTML = (esrc.match(/putHTML\(m\w+,(all|M\.LIMIT_RUNGS)\.map\(/g) || []).length;
+    ok(viaRows === 19 && viaHTML === 0, `the 19 row tables (rungs 22–39 and rung 38's per-rung table) fill through putRows (${viaRows}), none through putHTML of all 12 rows (${viaHTML})`);
+  }
+  // 3. frameAfter and layoutsIn, run for real on a synthetic trace
+  {
+    const T = (name, ts, dur, extra) => Object.assign({ name, ph: 'X', pid: 1, tid: 7, ts, dur, cat: 'toplevel' }, extra || {});
+    const mk = (name, ts) => ({ name, ph: 'R', cat: 'blink.user_timing', pid: 1, tid: 7, ts });
+    const lay = (ts, dur, dirty, total, root) => T('Layout', ts, dur, { args: { beginData: { dirtyObjects: dirty, totalObjects: total, partialLayout: false }, endData: { layoutRoots: [{ nodeName: root }] } } });
+    const ev = [mk('om-table', 900), mk('om-guess', 1200), T('RunTask', 1000, 20000, { tdur: 19000 }), T('FunctionCall', 1100, 15000),
+      T('RunTask', 22000, 2000, { tdur: 2000 }), T('FunctionCall', 22100, 1000),  // a script task between: not a frame
+      T('RunTask', 30000, 18000, { tdur: 17000 }), T('UpdateLayoutTree', 30100, 3000, { args: { elementCount: 258 } }), lay(33200, 7000, 272, 600, '#document'), T('Paint', 40300, 3000),
+      T('RunTask', 60000, 9000, { tdur: 9000 }), lay(60100, 2000, 24, 600, '#document'), lay(61000, 500, 12, 600, 'TBODY'), T('RunTask', 30000, 40000, { tdur: 40000, tid: 8 }), lay(30000, 9000, 999, 999, '#document')];
+    ev[ev.length - 1].tid = 8;
+    const run = (fn, args) => { try { return JSON.parse(cp.execFileSync(process.execPath, ['--input-type=module', '-e', `import { ${fn} } from ${JSON.stringify(path.join(__dirname, 'scripts', 'trace-summary.mjs'))}; console.log(JSON.stringify(${fn}(...${JSON.stringify(args)})));`], { encoding: 'utf8' })); } catch (e) { return String(e.message).slice(0, 300); } };
+    const f = run('frameAfter', [ev, 'om-guess', 500000]), none = run('frameAfter', [ev.slice(0, 6), 'om-guess', 500000]), nomark = run('frameAfter', [ev.slice(2), 'om-guess', 500000]);
+    ok(f.guess && f.guess.threadMs === 19 && f.atMs === 28.8 && f.threadMs === 17 && f.stages.Layout === 7 && f.stages.UpdateLayoutTree === 3 && f.stages.Paint === 3 && JSON.stringify(f.layouts) === '[[7,272,600,false,["#document"]]]' && JSON.stringify(f.styles) === '[[3,258]]' &&
+      none.error === 'no frame after om-guess in the window' && nomark.error === 'mark om-guess not in the trace',
+      'frameAfter: the first rendering task after the guess\'s own task (not the script task between, not another thread): its thread ms, stages, each Layout\'s dirty / total / roots, the restyled elements; no frame or no mark is an error: ' + JSON.stringify([f, none, nomark]));
+    const l = run('layoutsIn', [ev, 'om-table', 100000]), lm = run('layoutsIn', [ev.slice(1), 'om-table', 100000]);
+    ok(l.count === 3 && l.ms === 9.5 && l.dirty === 308 && l.maxDirty === 272 && l.fromDocument === 2 && lm.error === 'mark om-table not in the trace',
+      'layoutsIn: every Layout on the mark\'s thread in the fill (3, 9.5 ms, 308 dirty objects, at most 272, 2 from #document; another thread\'s not counted); no mark is an error: ' + JSON.stringify([l, lm]));
+  }
+  // 4. The measure: the guess says what it revealed and where its button was; --in-view scrolls the button to the middle first;
+  //    with --capture the frame after the guess and the fill's layouts are printed, and an unreadable frame fails the run.
+  ok(/return \{revealed:h\.filter\(function\(e\)\{return !e\.hidden;\}\)\.map\(function\(e\)\{return e\.id;\}\),buttonTop:y,viewport:vh\};/.test(lsrc) && /const INVIEW = argv\.includes\('--in-view'\);/.test(lsrc) && /b\.scrollIntoView\(\{block:'center'\}\)/.test(lsrc) &&
+    /const fr = frameAfter\(evs, 'om-guess', 500000\);/.test(lsrc) && /if \(fr\.error\) throw new Error\(`md \$\{md\}: the recorder could not read the frame after the guess/.test(lsrc) && /console\.log\(`frame md \$\{md\}: guess/.test(lsrc) &&
+    /const lay = layoutsIn\(evs, 'om-table', res\.tableMs \* 1000\);/.test(lsrc) && /if \(lay\.error\) throw new Error/.test(lsrc) && /table-md\$\{md\}-guess\.json/.test(lsrc),
+    'ladder-longtasks: the guess names the boxes it revealed and its button\'s place, --in-view scrolls it to the middle, the recorder prints the frame after the guess and the fill\'s layouts and keeps the guess\'s window (an unreadable one fails the run)');
 }
 
 Promise.all(asyncChecks).then(() => {

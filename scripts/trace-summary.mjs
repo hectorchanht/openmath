@@ -99,3 +99,38 @@ export function taskAt(events, mark) {
   if (t.tdur == null && t.dur > 1000) return { error: 'a task over 1 ms without thread time (tdur)' };
   return { atMs: ms(t.ts - m.ts), wallMs: ms(t.dur), threadMs: ms(t.tdur || 0) };
 }
+// Step 77: the frame after the guess. The first top-level task on the mark's thread that starts after the guess's own task
+// (taskAt) ends, within winUs of the mark, and renders: it holds a Layout, UpdateLayoutTree, PrePaint or Paint. Its start after
+// the mark, wall and thread ms, the self ms of each rendering stage in it, and each Layout in it as [ms, dirty objects, total
+// objects, partial, the layout roots' node names] (a root of #document: the whole page was walked from the top). A missing
+// mark, no guess task, no frame in the window, or a blind clock is an error, never a silent nothing.
+export function frameAfter(events, mark, winUs) {
+  const g = taskAt(events, mark);
+  if (g.error) return g;
+  const m = events.find((e) => e.name === mark && e.cat && e.cat.includes('blink.user_timing'));
+  const main = events.filter((e) => e.pid === m.pid && e.tid === m.tid && e.ph === 'X' && typeof e.dur === 'number');
+  const runs = main.filter((e) => /^(RunTask|ThreadControllerImpl::RunTask)$/.test(e.name));
+  const gEnd = m.ts + (g.atMs + g.wallMs) * 1000 - 100;
+  const top = runs.filter((t) => t.ts >= gEnd && t.ts <= m.ts + winUs && !runs.some((o) => o !== t && o.ts <= t.ts && o.ts + o.dur >= t.ts + t.dur && o.dur > t.dur)).sort((a, b) => a.ts - b.ts);
+  const STAGES = /^(Layout|UpdateLayoutTree|PrePaint|Paint|Layerize|Commit)$/;
+  const inside = (T) => main.filter((e) => e !== T && e.ts >= T.ts && e.ts + e.dur <= T.ts + T.dur);
+  const F = top.find((T) => inside(T).some((e) => STAGES.test(e.name)));
+  if (!F) return { error: 'no frame after ' + mark + ' in the window' };
+  if (F.tdur == null && F.dur > 1000) return { error: 'a task over 1 ms without thread time (tdur)' };
+  const ms = (us) => +(us / 1000).toFixed(1), evs = inside(F), stages = {};
+  for (const e of evs) if (STAGES.test(e.name)) stages[e.name] = ms((stages[e.name] || 0) * 1000 + e.dur);
+  const layouts = evs.filter((e) => e.name === 'Layout').map((e) => { const b = e.args?.beginData || {}, r = e.args?.endData?.layoutRoots || [];
+    return [ms(e.dur), b.dirtyObjects ?? null, b.totalObjects ?? null, !!b.partialLayout, r.map((x) => x.nodeName || String(x.nodeId))]; });
+  const styles = evs.filter((e) => e.name === 'UpdateLayoutTree').map((e) => [ms(e.dur), e.args?.elementCount ?? null]);
+  return { guess: g, atMs: ms(F.ts - m.ts), wallMs: ms(F.dur), threadMs: ms(F.tdur || 0), stages, layouts, styles };
+}
+// Step 77: every Layout on the mark's thread in its window (the table's fill): how many, their ms, the dirty objects they
+// laid out in all and at most, and how many began from #document. A missing mark is an error.
+export function layoutsIn(events, mark, winUs) {
+  const m = events.find((e) => e.name === mark && e.cat && e.cat.includes('blink.user_timing'));
+  if (!m) return { error: 'mark ' + mark + ' not in the trace' };
+  const L = events.filter((e) => e.pid === m.pid && e.tid === m.tid && e.ph === 'X' && e.name === 'Layout' && typeof e.dur === 'number' && e.ts >= m.ts && e.ts <= m.ts + winUs);
+  const d = (e) => e.args?.beginData?.dirtyObjects || 0, ms = (us) => +(us / 1000).toFixed(1);
+  return { count: L.length, ms: ms(L.reduce((a, e) => a + e.dur, 0)), dirty: L.reduce((a, e) => a + d(e), 0), maxDirty: L.reduce((a, e) => Math.max(a, d(e)), 0),
+    fromDocument: L.filter((e) => (e.args?.endData?.layoutRoots || []).some((r) => r.nodeName === '#document')).length };
+}
