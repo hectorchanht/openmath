@@ -282,6 +282,14 @@ async function one(md) {
   let ok = false;
   while (Date.now() - t0 < 300000) { if (await T.ev(answered(md))) { ok = true; break; } await sleep(50); }
   const res = { md, url, cpu: CPU, answered: ok, tAnswerMs: Date.now() - t0 };
+  // Step 75: a table rung that never answered (seen live: the page's HTML stopped arriving 47,862 characters in, readyState
+  // still 'loading' 14 min on) is not guessed, traced or waited on for 25 min: it is named, the run goes on to the next rung
+  // and exits 1 at the end, never a silent pass.
+  if (!ok && mode === 'table') {
+    res.notAnswered = await T.ev(`({ readyState: document.readyState, chars: document.documentElement.outerHTML.length })`); res.errors = T.errs;
+    console.error(`md ${md}: not answered in 300 s, skipped (${JSON.stringify(res.notAnswered)})`); process.exitCode = 1;
+    await send('Target.closeTarget', { targetId: T.targetId }); results[md] = res; fs.writeFileSync(out, JSON.stringify(results, null, 1)); return;
+  }
   if (HEAP && mode === 'table') { await send('HeapProfiler.enable', {}, T.sessionId); res.heapOpen = await heapNow(T); }
   if (mode === 'open') {
     await sleep(Math.max(1500, 3000 - (Date.now() - t0)));

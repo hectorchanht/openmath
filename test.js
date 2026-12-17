@@ -5526,8 +5526,9 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       /const over = tasksOver\(evs, 'om-table', res\.tableMs \* 1000, CAP_MS\);/.test(lsrc) && /if \(over\.error\) throw new Error\(`md \$\{md\}: the table recorder could not read the fill/.test(lsrc) &&
       /summarizeTask\(evs, 'om-table', o\.toUs, 'thread', o\.fromUs\), file = path\.join\(CAP, `table-md\$\{md\}-\$\{k\}\.json`\)/.test(lsrc) && /longtasks: lt\.filter\(near\), loaf: lf\.filter\(near\), summary: sum, traceEvents: kept/.test(lsrc) &&
       /e\.ph === 'M' \|\| \(e\.ts >= m\.ts \+ o\.fromUs - 100000 && e\.ts <= m\.ts \+ o\.toUs \+ 100000\)/.test(lsrc) && /tableMs: res\.tableMs, kept: res\.kept,/.test(lsrc) &&
-      lsrc.split('await startTrace(); await sleep(300);').length === 3 && /import \{ majorGc, summarizeTask, tasksOver, threadTimes \} from '\.\/trace-summary\.mjs';/.test(lsrc),
-      'ladder-longtasks table --capture: the full trace from before the control, every fill task over the bar of thread time kept in a window of its own (trace events ±100 ms, longtask / LoAF entries, its summary by thread), an unreadable fill throws, the kept count named');
+      lsrc.split('await startTrace(); await sleep(300);').length === 3 && /import \{ majorGc, summarizeTask, tasksOver, threadTimes \} from '\.\/trace-summary\.mjs';/.test(lsrc) &&
+      /if \(!ok && mode === 'table'\) \{/.test(lsrc) && /not answered in 300 s, skipped/.test(lsrc) && /process\.exitCode = 1;/.test(lsrc) && lsrc.indexOf("if (!ok && mode === 'table')") < lsrc.indexOf('await T.ev(guess(md));\n    const t1'),
+      'ladder-longtasks table --capture: the full trace from before the control, every fill task over the bar of thread time kept in a window of its own (trace events ±100 ms, longtask / LoAF entries, its summary by thread), an unreadable fill throws, the kept count named; a rung that never answered (its page stalled loading) is named and skipped before the guess, the run exits 1');
   }
   // --- Step 49: every pick on rungs 13–39 measured (scripts/ladder-longtasks.mjs pick): no group left unclicked, a blind measure fails ---
   {
