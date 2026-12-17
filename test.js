@@ -4627,12 +4627,12 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const W45 = [['Die', 'mwd', 4, 'rates'], ['Log', 'mlg', 4, 'logs'], ['Start', 'mst', 4, 'starts'], ['Second', 'msc', 4, 'seconds'], ['Reach', 'mrc', 4, 'reaches'], ['Third', 'mth', 3, 'thirds'], ['Past', 'mpe', 3, 'pasts'], ['Whole', 'mwh', 3, 'wholes']];
     const missW = W45.filter(([nm, pre, nb, fn]) => {
       const sk = `<div class="skwait" id="m${nm}Wait" aria-busy="true" hidden><span class="skl"></span><span class="skl"></span><span class="skl half"></span><div class="rtools">${'<span class="skb"></span>'.repeat(nb)}</div></div>\n<p class="big" id="m${nm}Say"`;
-      const i = page.indexOf('function ' + fn + '(L){'), body = page.slice(i, page.indexOf('\nfunction ', i + 1));
+      const i = page.indexOf('function ' + fn + '(L'), body = page.slice(i, page.indexOf('\nfunction ', i + 1));
       return i < 0 || page.indexOf(sk) < 0 || page.indexOf(`${pre}w=$('m${nm}Wait')`) < 0 || body.indexOf(`${pre}w.hidden=!K.pending;${pre}s.hidden=K.pending;`) < 0 || body.indexOf(`if(K.pending){put(${pre}i,'','');putHTML(${pre}pl,'');return;}`) < 0;  // step 76: the plot's write goes through putHTML
     });
     ok(missW.length === 0, 'rungs 20–27 each show a skeleton (rung 28\'s markup, one bar per choice) while their entry is out, the panel hidden' + (missW.length ? ': ' + missW.map((x) => x[0]).join(',') : ''));
     const T45 = [['log', 21, 'wiggleLog'], ['start', 22, 'wiggleStart'], ['second', 23, 'wiggleSecond'], ['reach', 24, 'wiggleReach'], ['third', 25, 'wiggleThird'], ['past', 26, 'wigglePast'], ['whole', 27, 'wiggleWhole']];
-    const missT = T45.filter(([n, md, fn]) => page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i]&&M.chainReady(${md},p[0],p[1]))${n}Rows[i]=M.rowKeep('${n}',M.${fn}(p[0],p[1]),p[0],p[1]);});`) < 0 || page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i])M.chainAsk(${md},p[0],p[1],${n}RowLanded);});}`) < 0 || new RegExp(n + 'Timer').test(page));
+    const missT = T45.filter(([n, md, fn]) => page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i]&&M.chainReady(${md},p[0],p[1]))${n}Rows[i]=M.rowKeep('${n}',M.${fn}(p[0],p[1]),p[0],p[1]);});`) < 0 || page.indexOf(`all.forEach(function(p,i){if(!${n}Rows[i]${md > 21 ? '&&!preNow' : ''})M.chainAsk(${md},p[0],p[1],${n}RowLanded);});}`) < 0 || new RegExp(n + 'Timer').test(page));
     // every M.wiggle*( call on the page sits behind a *Ready( check on the same row
     const calls = page.match(/M\.wiggle[A-Za-z]*\(/g) || [], guarded = page.match(/M\.[a-zA-Z]*Ready\([^)]*\)\)[a-zA-Z]*Rows\[i\]=M\.rowKeep\('[a-z]+',M\.wiggle[A-Za-z]*\(p\[0\],p\[1\]\),p\[0\],p\[1\]\)/g) || [];
     ok(missT.length === 0 && !/setTimeout\(function\(\)\{[a-z]*Rows\[/.test(page) && calls.length === guarded.length,
@@ -4814,7 +4814,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       ['Arm', 'mams', 'arms', 'mamg.hidden=mamr.hidden=true;', 'mami'], ['Twin', 'mtws', 'twins', 'mtwg.hidden=mtwr.hidden=true;', 'mtwi'], ['Turn', 'mtns', 'turns', 'mtng.hidden=mtnr.hidden=true;', 'mtni'], ['Wig', 'mwgs', 'wiggles', 'mwgg.hidden=mwgzb.hidden=mwgr.hidden=true;', 'mwgi']];
     const missW = W46.filter(([nm, say, fn, hide, intro]) => {
       const sk = `<div class="skwait" id="m${nm}Wait" aria-busy="true" hidden><span class="skl"></span><span class="skl"></span><span class="skl half"></span><div class="rtools">${'<span class="skb"></span>'.repeat(4)}</div></div>\n<p class="big" id="m${nm}Say"`;
-      const i = page.indexOf('function ' + fn + '(L){'), body = page.slice(i, page.indexOf('\nfunction ', i + 1));
+      const i = page.indexOf('function ' + fn + '(L'), body = page.slice(i, page.indexOf('\nfunction ', i + 1));
       return i < 0 || page.indexOf(sk) < 0 || body.indexOf(`$('m${nm}Wait').hidden=!K.pending;${say}.hidden=!!K.pending;if(K.pending){${hide}put(${intro},'','');return;}`) < 0;
     });
     ok(missW.length === 0, 'rungs 13–19 each show a skeleton (rung 20\'s markup) while the worker works them out, the Say line and guesses hidden' + (missW.length ? ': ' + missW.map((x) => x[0]).join(',') : ''));
@@ -4878,7 +4878,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     }
     // 3. Panels read only the head: every field of W (rung 10) and P (rung 12) the panel touches is in the head.
     {
-      const body = (fn) => { const i = page.indexOf('function ' + fn + '(L){'); return i < 0 ? '' : page.slice(i, page.indexOf('\nfunction ', i + 1)); };
+      const body = (fn) => { const i = page.indexOf('function ' + fn + '(L'); return i < 0 ? '' : page.slice(i, page.indexOf('\nfunction ', i + 1)); };
       const used = (src, v) => [...new Set([...src.matchAll(new RegExp('\\b' + v + '\\.(\\w+)', 'g'))].map((x) => x[1]))];
       const wH = Object.keys(M.wakeHead(M.WAKE_START)), pH = Object.keys(M.pairHead(M.PAIR_START)), lH = Object.keys(M.pairHead(M.PAIR_START).L);
       const w = used(body('wakes'), 'W'), p = used(body('pairs'), 'P'), pl = used(body('pairs'), 'P\\.L');
@@ -5398,7 +5398,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       'ladder-longtasks pick --capture: every click\'s longest major GC read from its own cut of the trace, the rung line names the longest (maxMajorGcMs)');
     // 3. The measure: --heap reads the live heap per rung after a full GC (open and after every click), --snapshot=<dir> writes
     //    each rung's snapshot and names its top retainers; both parsed anywhere, the other arguments keep their places.
-    ok(/const HEAP = argv\.includes\('--heap'\) \|\| argv\.some\(\(a\) => \/\^--snapshot=\/\.test\(a\)\)/.test(lsrc) && /a !== '--heap' && a !== '--thread' && a !== '--in-view'\);/.test(lsrc) && /\^--\(cpu\|capture\|capture-ms\|snapshot\)=/.test(lsrc) &&
+    ok(/const HEAP = argv\.includes\('--heap'\) \|\| argv\.some\(\(a\) => \/\^--snapshot=\/\.test\(a\)\)/.test(lsrc) && /a !== '--heap' && a !== '--thread' && a !== '--in-view'\);/.test(lsrc) && /\^--\(cpu\|capture\|capture-ms\|snapshot\|shots\)=/.test(lsrc) &&
       /await send\('HeapProfiler\.collectGarbage', \{\}, T\.sessionId\);/.test(lsrc) && /send\('Runtime\.getHeapUsage', \{\}, T\.sessionId\)/.test(lsrc) &&
       /if \(HEAP\) \{ await send\('HeapProfiler\.enable', \{\}, T\.sessionId\); res\.heapOpen = await heapNow\(T\); \}/.test(lsrc) && /res\.heapAfter = await heapNow\(T\);/.test(lsrc) &&
       /res\.retainers = heapSummary\(readSnapshot\(fs\.readFileSync\(file\)\)\);/.test(lsrc) && /HeapProfiler\.addHeapSnapshotChunk/.test(lsrc),
@@ -5629,7 +5629,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     }
     // 4. Panels read only the heads: every field of B (rung 8), R (rung 9) and A (rung 11) the panel touches is in the head.
     {
-      const body = (fn) => { const i = page.indexOf('function ' + fn + '(L){'); return i < 0 ? '' : page.slice(i, page.indexOf('\nfunction ', i + 1)); };
+      const body = (fn) => { const i = page.indexOf('function ' + fn + '(L'); return i < 0 ? '' : page.slice(i, page.indexOf('\nfunction ', i + 1)); };
       const used = (src, v) => [...new Set([...src.matchAll(new RegExp('\\b' + v + '\\.(\\w+)', 'g'))].map((x) => x[1]))];
       const jH = Object.keys(M.jbHead(M.JB_START)), rH = Object.keys(M.rayHead(M.RAY_START)), lH = Object.keys(M.landHead({ k: 1, n: 7 })).concat(Object.keys(M.landHead({ k: 1, n: 6 })).filter((x) => x !== 'ray'));
       const b = used(body('jbs'), 'B'), r = used(body('rays'), 'R'), a = used(body('lands'), 'A'), pin = /B\.pinches\[/.test(body('jbs'));
@@ -7847,6 +7847,61 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(!r.err && r.reads === 0 && r.plotted && r.same && r.g2 === 0 && r.g1 > 0 && r.g1html < 4,
       `rung 31's guess redraw: no geometry read anywhere in the panel (${r.reads}), only what the guess changed is written (open ${r.open} writes, guess ${r.g1} with ${r.g1html} re-parses: the buttons, the plot, the table only if its rows changed; the same guess again ${r.g2}), the same text as drawn from scratch` + (r.err ? ': ' + r.err : ''));
   }
+  // Step 79: the boxes a guess reveals are drawn before it. Rung 31 the way the page runs it: open (not guessed: the boxes
+  // laid out but not shown, data-pre="1"), the idle task's second render (preNow: plot, reveal line and table drawn, no worker
+  // asked), then the guess: it re-parses only the guess buttons, and shows the same panel as one drawn from scratch.
+  {
+    const c = M.COPY_LIST[3], f = M.FORK_LIST[2], Q = M.wiggleCurve(c, f), ids = ['close', 'better', 'worse'];
+    const K = (g) => { const k = { j: 0, c, f, pending: false, d: 2, circle: Q.circles[2], picked: true, forkPicked: true, guess: g, ids, right: g === Q.choices.right, Q }; ['G', 'F', 'T', 'S', 'R'].forEach((a) => { k[a] = Q[a]; }); return k; };
+    let asks = 0; const MA = Object.assign(Object.create(M), { chainAsk() { asks++; }, curveReady: (a, b) => a === c && b === f });  // only the copy × fork on show has landed: the other 11 rows wait on the worker
+    const mkA = () => { const e = mkEl(); e._a = {}; e.setAttribute = (k, v) => { e._a[k] = v; }; return e; };
+    const defs = new Set(['curves', 'put', 'putHTML', 'ladW', 'plotW']), els = new Set(); let ctx = null, err = null;
+    const fresh = () => { ctx = vm.createContext(Object.assign({}, base, { M: MA, __el: mkA })); roCb = null; vm.runInContext([...defs].map(defOf).join('\n') + '\n' + [...els].map((e) => `var ${e}=__el();`).join(''), ctx); if (roCb) roCb([{ contentRect: { width: 358 } }]); };
+    const go = (g, pre) => { counter.writes = counter.html = counter.reads = counter.readsAfterWrite = 0; ctx.__K = K(g); vm.runInContext(pre ? 'preNow=true;try{curves({wcurve:__K},true);}finally{preNow=false;}' : 'curves({wcurve:__K});', ctx); return { html: counter.html, writes: counter.writes, reads: counter.reads }; };
+    for (let t = 0; t < 120; t++) { try { fresh(); go(null); go(null, true); go('better'); err = null; break; } catch (e) { const m = /^(\w+) is not defined/.exec(e.message); if (!m) { err = e.message; break; } (defOf(m[1]) ? defs : els).add(m[1]); err = 'unresolved'; } }
+    let r = { err };
+    if (!err) {
+      const st = () => ['mcvpl', 'mcvr', 'mcva'].map((e) => [ctx[e].hidden, ctx[e]._a['data-pre'] || '']);
+      const txt = () => JSON.stringify([...els].sort().map((e) => [e, ctx[e].innerHTML, ctx[e].textContent, ctx[e].hidden]));
+      fresh(); asks = 0; const open = go(null), sOpen = st(), plotOpen = ctx.mcvpl.innerHTML; const pre = go(null, true), sPre = st(), asksPre = asks, plotPre = ctx.mcvpl.innerHTML, revPre = ctx.mcvr.textContent;
+      const guess = go('better'), sG = st(), tG = txt(), asksG = asks;
+      fresh(); go(null); const once = go('better'), tOnce = txt();
+      r = { sOpen, sPre, sG, asksPre, asksG, preHtml: pre.html, gHtml: guess.html, onceHtml: once.html, drawn: /<svg/.test(plotPre) && !!revPre, plotOpen: plotOpen.length, same: tG === tOnce, reads: open.reads + pre.reads + guess.reads };
+    }
+    const pre1 = (s) => JSON.stringify(s) === JSON.stringify([[false, '1'], [false, '1'], [false, '1']]), shown2 = (s) => JSON.stringify(s) === JSON.stringify([[false, '0'], [false, '0'], [false, '0']]);
+    ok(!r.err && pre1(r.sOpen) && pre1(r.sPre) && shown2(r.sG) && r.plotOpen === 0 && r.drawn && r.asksPre === 0 && r.asksG > 0 && r.gHtml === 1 && r.onceHtml > r.gHtml && r.same && r.reads === 0,
+      `step 79: rung 31's revealed boxes are drawn before the guess: open lays them out unshown (data-pre 1: ${JSON.stringify(r.sOpen)}), the idle render draws plot, reveal and table with no worker asked (${r.asksPre} asks), the guess shows them (${JSON.stringify(r.sG)}) re-parsing ${r.gHtml} element (the buttons; ${r.onceHtml} from scratch), asks the worker (${r.asksG}), and reads the same as a panel drawn from scratch` + (r.err ? ': ' + r.err : ''));
+  }
+  // Step 79: every rung 22–39 takes the same path: (L,pre), its three revealed boxes through shown(el, sh), the not-guessed
+  // branch hands the idle render to preLater and keeps what is drawn, the 12-row table asks the worker only outside it; the
+  // CSS keeps a data-pre="1" box out of flow and unseen (no space: the page's height before the guess does not move).
+  {
+    const R = { 22: ['starts', 'mst', 'G'], 23: ['seconds', 'msc', 'S'], 24: ['reaches', 'mrc', 'X'], 25: ['thirds', 'mth', 'T'], 26: ['pasts', 'mpe', 'V'], 27: ['wholes', 'mwh', 'W'], 28: ['fines', 'mfn', 'F'], 29: ['leaves', 'mlv', 'Q'], 30: ['signs', 'msg', 'Q'], 31: ['curves', 'mcv', 'Q'], 32: ['finers', 'mfr', 'Q'], 33: ['solveds', 'msv', 'Q'], 34: ['fourths', 'mfo', 'Q'], 35: ['etas', 'mew', 'Q'], 36: ['epss', 'mep', 'Q'], 37: ['rulers', 'mrl', 'Q'], 38: ['limits', 'mlm', 'Q'], 39: ['boths', 'mbt', 'Q'] };
+    const miss = Object.entries(R).filter(([md, [fn, p, q]]) => { const b = defOf(fn) || '', i = b.indexOf('if(!g){'), j = b.indexOf(`if(!pre){preLater(${md},${fn});return;}}else{`);
+      return !b.startsWith(`function ${fn}(L,pre){`) || b.indexOf(`var sh=!${q}||!g?(${q}&&!K.pending?1:0):2;shown(${p}pl,sh);shown(${p}r,sh);shown(${p}a,sh);`) < 0 || i < 0 || j < i || /putHTML\(\w+,''\)|put\(\w+,'',''\)/.test(b.slice(i, j)) || !/\}\n\w+Plot\(/.test(b.slice(j)); });
+    const asks = (esrc.match(/if\(!(\w+)Rows\[i\]&&!preNow\)M\.(chainAsk|bothAsk)\(/g) || []).length, bare = (esrc.match(/if\(!(?!log)\w+Rows\[i\]\)M\.(chainAsk|bothAsk)\(/g) || []).length;
+    const page = readPage(), css = page.indexOf('.rung{position:relative}\n.rung [data-pre="1"]{position:absolute;left:0;right:0;visibility:hidden}') >= 0;
+    const helpers = /\nfunction shown\(el,s\)\{el\.hidden=!s;var p=s===1;if\(el\._pre!==p\)\{el\._pre=p;el\.setAttribute\('data-pre',p\?'1':'0'\);\}\}/.test(esrc) && /\nfunction preLater\(md,fn\)\{[^\n]*L\.md!==f\[0\][^\n]*preNow=true;try\{f\[1\]\(L,true\);\}finally\{preNow=false;\}[^\n]*requestIdleCallback\(run,\{timeout:1000\}\);else M\.afterPaint\(run\);\}/.test(esrc);
+    ok(miss.length === 0 && asks === 18 && bare === 0 && css && helpers,
+      `step 79: rungs 22–39 draw their revealed boxes before the guess (${18 - miss.length} of 18 through shown / preLater, ${asks} of 18 tables ask only outside the idle render, the data-pre CSS ${css ? 'in' : 'missing'})` + (miss.length ? ': ' + miss.map((x) => x[0]).join(',') : ''));
+  }
+  // Step 79: the measure's screenshots. --shots=<dir> is a flag, not the port; scripts/shots-diff.mjs fails (exit 1, the
+  // rung named) when two pages differ before the guess in pixels, scroll height or accessibility tree, and passes a run
+  // that differs only with the table full.
+  {
+    const cp = require('child_process'), os = require('os'), lsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'ladder-longtasks.mjs'), 'utf8');
+    const flag = /argv\.filter\(\(a\) => !\/\^--\(cpu\|capture\|capture-ms\|snapshot\|shots\)=\/\.test\(a\)/.test(lsrc) && /if \(SHOTS\) \{ await sleep\(1500\); res\.shotPre = await shot\('pre'\); \}\n    res\.revealed = await T\.ev\(guess\(md\)\);/.test(lsrc) && /Accessibility\.getFullAXTree/.test(lsrc);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'om-shots-')), mk = (d, md, pre, post) => { fs.mkdirSync(path.join(dir, d), { recursive: true }); fs.writeFileSync(path.join(dir, d, `md${md}.json`), JSON.stringify({ md, pre, post })); };
+    const sh = (png, h, ax) => ({ png, scrollHeight: h, ax, axNodes: 2, axTree: [['button', ax]] });
+    mk('a', 22, sh('p1', 7672, 'x'), sh('q1', 9091, 'y')); mk('b', 22, sh('p1', 7672, 'x'), sh('q2', 9091, 'y'));
+    mk('c', 22, sh('p1', 7672, 'x'), sh('q1', 9091, 'y')); mk('d', 22, sh('p1', 7700, 'x'), sh('q1', 9091, 'y'));
+    mk('e', 22, sh('p1', 7672, 'x'), sh('q1', 9091, 'y')); mk('f', 22, sh('p1', 7672, 'z'), sh('q1', 9091, 'y'));
+    const run = (a, b) => { const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'scripts', 'shots-diff.mjs'), path.join(dir, a), path.join(dir, b)], { encoding: 'utf8' }); return [r.status, r.stdout]; };
+    const same = run('a', 'b'), tall = run('c', 'd'), tree = run('e', 'f');
+    fs.rmSync(dir, { recursive: true, force: true });
+    ok(flag && same[0] === 0 && /before the guess same/.test(same[1]) && /table full DIFFERS/.test(same[1]) && tall[0] === 1 && /before the guess DIFFERS.*scrollHeight 7672 ≠ 7700/.test(tall[1]) && tree[0] === 1 && /ax 2 ≠ 2 \[\[0,\["button","x"\],\["button","z"\]\]\]/.test(tree[1]),
+      'step 79: ladder-longtasks --shots keeps the screen, scroll height and accessibility tree before the guess and with the table full (a flag, never read as the port); shots-diff fails a rung that differs before the guess, not one that differs only after: ' + JSON.stringify([same, tall, tree].map((x) => [x[0], x[1].split('\n')[0].slice(0, 160)])));
+  }
   // 3. Every plot of rungs 20–39 takes its width from plotW; explorer.js reads clientWidth in plotW only; every write to a
   //    rung 20–39 plot, guess row or table body goes through putHTML (nothing named putHTML shadows it).
   {
@@ -7939,7 +7994,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   }
   // 4. The measure: the guess says what it revealed and where its button was; --in-view scrolls the button to the middle first;
   //    with --capture the frame after the guess and the fill's layouts are printed, and an unreadable frame fails the run.
-  ok(/return \{revealed:h\.filter\(function\(e\)\{return !e\.hidden;\}\)\.map\(function\(e\)\{return e\.id;\}\),buttonTop:y,viewport:vh\};/.test(lsrc) && /const INVIEW = argv\.includes\('--in-view'\);/.test(lsrc) && /b\.scrollIntoView\(\{block:'center'\}\)/.test(lsrc) &&
+  ok(/return \{revealed:h\.filter\(function\(e\)\{return !e\.hidden&&e\.getAttribute\('data-pre'\)!=='1';\}\)\.map\(function\(e\)\{return e\.id;\}\),buttonTop:y,viewport:vh\};/.test(lsrc) && /const INVIEW = argv\.includes\('--in-view'\);/.test(lsrc) && /b\.scrollIntoView\(\{block:'center'\}\)/.test(lsrc) &&
     /const fr = frameAfter\(evs, 'om-guess', 500000\);/.test(lsrc) && /if \(fr\.error\) throw new Error\(`md \$\{md\}: the recorder could not read the frame after the guess/.test(lsrc) && /console\.log\(`frame md \$\{md\}: guess/.test(lsrc) &&
     /const lay = layoutsIn\(evs, 'om-table', res\.tableMs \* 1000\);/.test(lsrc) && /if \(lay\.error\) throw new Error/.test(lsrc) && /table-md\$\{md\}-guess\.json/.test(lsrc),
     'ladder-longtasks: the guess names the boxes it revealed and its button\'s place, --in-view scrolls it to the middle, the recorder prints the frame after the guess and the fill\'s layouts and keeps the guess\'s window (an unreadable one fails the run)');

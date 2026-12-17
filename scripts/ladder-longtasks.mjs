@@ -42,6 +42,7 @@
 // side of it, the longtask / LoAF entries that overlap it (LoAF scripts named), and summarizeTask of that task (by thread time).
 // A fill with no such task keeps nothing; a fill the buffer could not hold (its mark gone) throws, never a silent nothing.
 import { spawn } from 'node:child_process';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -56,9 +57,15 @@ const capArg = argv.find((a) => /^--capture=/.test(a)), CAP = capArg ? capArg.sl
 // Step 77: --in-view (table mode) scrolls the rung's guess button to the middle of the screen before the guess, as a reader's
 // thumb has it (the measure otherwise guesses with the page at its top and the whole rung ~3,500 px below the screen).
 const INVIEW = argv.includes('--in-view');
+// Step 79: --shots=<dir> (table mode) keeps, with the rung in view 1.5 s after it answered (an idle task's draw done) and
+// again with the table full: a screenshot of the screen (<dir>/md<N>-pre.png, -post.png), the page's scroll height and the
+// accessibility tree (every node that is not ignored: role and name) with its MD5, in <dir>/md<N>.json. Two pages' runs are
+// compared with scripts/shots-diff.mjs: the screen and tree before the guess must be byte for byte the same.
+const shotsArg = argv.find((a) => /^--shots=/.test(a)), SHOTS = shotsArg ? shotsArg.slice(8) : '';
+if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
 const THREAD = argv.includes('--thread') || (!!CAP && argv.includes('table'));
 const HEAP = argv.includes('--heap') || argv.some((a) => /^--snapshot=/.test(a)), snapArg = argv.find((a) => /^--snapshot=/.test(a)), SNAP = snapArg ? snapArg.slice(11) : '';
-const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|capture-ms|snapshot)=/.test(a) && a !== '--heap' && a !== '--thread' && a !== '--in-view');
+const [base, out, mode, mdList, portArg] = argv.filter((a) => !/^--(cpu|capture|capture-ms|snapshot|shots)=/.test(a) && a !== '--heap' && a !== '--thread' && a !== '--in-view');
 // Step 69: record mode (record 28,…,37) names what each rung's view reads of the chain the worker sends. Nothing is shipped
 // for it: the tab's mandel.js is patched in flight (CDP Fetch) so chainPut hands each reply to window.__rec first, which files
 // every entry behind a recording Proxy (one root per entry name: fine … limit). Then the rung is opened, guessed, its 12-row
@@ -142,7 +149,7 @@ const tableDone = (md) => `(function(){var r=document.getElementById('mRung${md}
 // Step 76: the click is marked (om-guess) in its own task, so the thread clock reads the guess's task itself (taskAt).
 // Step 77: and it returns which of the rung's elements the click revealed (hidden before, shown after: the plot, the reveal
 // line, the table), or false when there was no button to click.
-const guess = (md) => `(function(){var b=document.querySelector('#mRung${md} [aria-labelledby$="Say"] button:not([disabled])');if(!b)return false;var h=[].slice.call(document.querySelectorAll('#mRung${md} [id]')).filter(function(e){return e.hidden;});var y=Math.round(b.getBoundingClientRect().top),vh=innerHeight;performance.mark('om-guess');b.click();return {revealed:h.filter(function(e){return !e.hidden;}).map(function(e){return e.id;}),buttonTop:y,viewport:vh};})()`;
+const guess = (md) => `(function(){var b=document.querySelector('#mRung${md} [aria-labelledby$="Say"] button:not([disabled])');if(!b)return false;var h=[].slice.call(document.querySelectorAll('#mRung${md} [id]')).filter(function(e){return e.hidden||e.getAttribute('data-pre')==='1';});var y=Math.round(b.getBoundingClientRect().top),vh=innerHeight;performance.mark('om-guess');b.click();return {revealed:h.filter(function(e){return !e.hidden&&e.getAttribute('data-pre')!=='1';}).map(function(e){return e.id;}),buttonTop:y,viewport:vh};})()`;
 // Step 48: the buttons a pick measure clicks, in order, per rung (a selector and how many of them; 'open' = the rung's
 // Open-its-Julia-set button, after which rungs 8 and 9 click every pick again, now on the Julia set).
 const PICKS = { 8: ['#mJbPick .fly', 'open:#mJbOpen', '#mJbPick .fly'], 9: ['#mRayPick .fly', 'open:#mRayOpen', '#mRayPick .fly'], 10: ['#mWakePick .fly'],
@@ -328,6 +335,17 @@ async function one(md) {
       res.tMark = await T.ev(`performance.mark('om-table').startTime`);
     }
     if (INVIEW) { await T.ev(`(function(){var b=document.querySelector('#mRung${md} [aria-labelledby$="Say"] button:not([disabled])');if(b)b.scrollIntoView({block:'center'});})()`); await sleep(600); }
+    const shot = async (tag) => {
+      const y0 = await T.ev('scrollY');
+      const png = (await send('Page.captureScreenshot', { format: 'png' }, T.sessionId)).data, file = path.join(SHOTS, `md${md}-${tag}.png`);
+      fs.writeFileSync(file, Buffer.from(png, 'base64'));
+      await send('Accessibility.enable', {}, T.sessionId);
+      const ax = (await send('Accessibility.getFullAXTree', {}, T.sessionId)).nodes.filter((n) => !n.ignored).map((n) => [n.role && n.role.value, n.name && n.name.value]);
+      await send('Accessibility.disable', {}, T.sessionId);
+      const axs = JSON.stringify(ax), md5 = (b) => crypto.createHash('md5').update(b).digest('hex');
+      return { png: md5(Buffer.from(png, 'base64')), scrollYAtShot: y0, scrollHeight: await T.ev('document.documentElement.scrollHeight'), scrollY: await T.ev('scrollY'), axNodes: ax.length, ax: md5(axs), axTree: ax };
+    };
+    if (SHOTS) { await sleep(1500); res.shotPre = await shot('pre'); }
     res.revealed = await T.ev(guess(md));
     const t1 = Date.now(); let done = false;
     while (Date.now() - t1 < 1500000) { if (await T.ev(tableDone(md))) { done = true; break; } await sleep(250); }
@@ -371,6 +389,8 @@ async function one(md) {
       console.log(`thread md ${md}: control ${res.controlWallMs}/${res.controlPageMs} ms, table ${res.tableMs} ms, ${res.tasks} tasks, longest thread ${res.pageMs} ms (wall ${res.wallMs}), guess ${res.guessMs} ms (wall ${res.guessWallMs}), over 50 wall ${JSON.stringify(res.over50)}, major GC ${JSON.stringify(res.majorGc || null)}`);
     }
     await sleep(500);
+    if (SHOTS) { res.shotPost = await shot('post'); fs.writeFileSync(path.join(SHOTS, `md${md}.json`), JSON.stringify({ md, url, pre: res.shotPre, post: res.shotPost })); for (const k of ['shotPre', 'shotPost']) delete res[k].axTree;
+      console.log(`shots md ${md}: before the guess png ${res.shotPre.png} scrollHeight ${res.shotPre.scrollHeight} ax ${res.shotPre.ax} (${res.shotPre.axNodes} nodes); table full png ${res.shotPost.png} scrollHeight ${res.shotPost.scrollHeight} ax ${res.shotPost.ax}`); }
     res.table = await T.ev(text(md));
     // Step 65: the worker posts settle with the table full (a kept row's chain is dropped; nothing may ask for it again):
     // none in a 3 s rest (an ask loop keeps posting).
