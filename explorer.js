@@ -24,7 +24,7 @@ function plotW(el){return ladW||el.clientWidth;}
 // (pre: the boxes drawn with what the page already holds, no worker asked), so the guess's frame only restyles and paints.
 function shown(el,s){el.hidden=!s;var p=s===1;if(el._pre!==p){el._pre=p;el.setAttribute('data-pre',p?'1':'0');}}
 var preFn=null,preNow=false;
-function preLater(md,fn){var q=!preFn;preFn=[md,fn];if(!q)return;var run=function(){var f=preFn,L=ex.ladder();preFn=null;if(!f||!L||L.md!==f[0])return;preNow=true;try{f[1](L,true);}finally{preNow=false;}};if(window.requestIdleCallback)window.requestIdleCallback(run,{timeout:1000});else M.afterPaint(run);}
+function preLater(md,fn){var q=!preFn;preFn=[md,fn];if(!q)return;var run=function(){var f=preFn,L=ex.ladder();preFn=null;if(!f||!L||L.md!==f[0])return;preNow=true;try{f[1](L,true);}finally{preNow=false;}mLD.offsetWidth;};if(window.requestIdleCallback)window.requestIdleCallback(run,{timeout:1000});else M.afterPaint(run);}
 function sb(n){return String(n).split('').map(function(d){return '₀₁₂₃₄₅₆₇₈₉'[+d];}).join('');}
 function cz(p){return cplx(p[0],p[1],3);}
 function ln(r){return r<1e4?r.toFixed(3):r.toExponential(2);}

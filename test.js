@@ -7917,6 +7917,13 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(!q.err && pre1(q.sP) && q.h === 0 && q.kept && pre1(q.sBack) && JSON.stringify(q.sAfter) === JSON.stringify([[true, '0'], [true, '0'], [true, '0']]) && q.emptied,
       `step 81: a pick while rung 31's boxes wait unseen leaves them drawn but not shown (${JSON.stringify(q.sP)}, ${q.h} re-parses, plot kept ${q.kept}), the answer keeps them so (${JSON.stringify(q.sBack)}); once shown a pick hides and empties them (${JSON.stringify(q.sAfter)}, emptied ${q.emptied})` + (q.err ? ': ' + q.err : ''));
   }
+  // Step 81: the idle render lays out what it drew in its own task (a layout read right after the draw), so the explorer's
+  // next frame does not style and lay out the boxes beside its own drawing; the read comes after preNow is cleared.
+  {
+    const pl = (esrc.match(/\nfunction preLater\(md,fn\)\{[^\n]*/) || [''])[0];
+    ok(/preNow=true;try\{f\[1\]\(L,true\);\}finally\{preNow=false;\}mLD\.offsetWidth;\};/.test(pl) && /var mLD=\$\('mLadder'\)|mLD=\$\('mLadder'\)/.test(esrc),
+      'step 81: preLater\'s idle render reads the ladder\'s layout (mLD.offsetWidth) right after the draw, so the boxes are styled and laid out in the idle task, not in the explorer\'s next frame');
+  }
   // Step 79: every rung 22–39 takes the same path: (L,pre), its three revealed boxes through shown(el, sh), the not-guessed
   // branch hands the idle render to preLater and keeps what is drawn, the 12-row table asks the worker only outside it; the
   // CSS keeps a data-pre="1" box out of flow and unseen (no space: the page's height before the guess does not move).
@@ -7960,6 +7967,24 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     fs.rmSync(dir, { recursive: true, force: true });
     ok(r.status === 0 && r.stdout.trim().split('\n').join('\n') === want.join('\n') && ports && bad === 2,
       `step 80: scripts/pick-ab.mjs --summarize prints each rung's longest and median click per page and the totals (exit ${r.status}: ${JSON.stringify(r.stdout.trim().split('\n'))}), runs the pages in turn on two CDP ports (${ports}), and refuses missing arguments (exit ${bad})`);
+  }
+  // Step 81: scripts/pick-frames.mjs reads pick mode's kept clicks (--capture-ms=0): per click the task with the most thread
+  // time on the renderer's main thread and its script, style (elementCount), layout (dirty / total objects), pre-paint and
+  // paint; per page and per kind of pick the medians; --layouts the Layouts at 20–45 dirty objects (their ms and page size).
+  {
+    const cp = require('child_process'), os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'om-pickfr-'));
+    const M0 = { ph: 'M', name: 'thread_name', pid: 1, tid: 1, args: { name: 'CrRendererMain' } }, X = (name, ts, dur, o = {}) => Object.assign({ ph: 'X', pid: 1, tid: 1, name, ts, dur }, o);
+    fs.writeFileSync(path.join(dir, 'md22-0.json'), JSON.stringify({ sel: '#mStartCopyPick .fly', traceEvents: [M0, X('RunTask', 1000, 20000, { tdur: 18000 }), X('FunctionCall', 1100, 10000), X('EventDispatch', 1200, 5000),
+      X('UpdateLayoutTree', 12000, 1000, { args: { elementCount: 50 } }), X('Layout', 13000, 2000, { args: { beginData: { dirtyObjects: 30, totalObjects: 600 } } }), X('PrePaint', 15500, 500), X('Paint', 16000, 1000),
+      X('RunTask', 30000, 5000, { tdur: 4000 }), X('RunTask', 1000, 50000, { tid: 2, tdur: 50000 })] }));
+    fs.writeFileSync(path.join(dir, 'md22-1.json'), JSON.stringify({ sel: '#mStartDec .fly', traceEvents: [M0, X('RunTask', 1000, 13000, { tdur: 12000 }), X('FunctionCall', 1100, 9000)] }));
+    fs.writeFileSync(path.join(dir, 'other.json'), '{}');
+    const run = (a) => { const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'scripts', 'pick-frames.mjs'), ...a], { encoding: 'utf8' }); return [r.status, r.stdout.split(dir).join('<dir>').trim().split('\n')]; };
+    const fr = run([dir]), ly = run(['--layouts', dir]), bad = run([]);
+    fs.rmSync(dir, { recursive: true, force: true });
+    const want = ['<dir>: page 600–600 objects', '  all: 2 clicks, ms 15, script 9.5, render 2.25, elements 25, dirty 15', '  CopyPick: 1 clicks, ms 18, script 10, render 4.5, elements 50, dirty 30', '  Dec: 1 clicks, ms 12, script 9, render 0, elements 0, dirty 0'];
+    ok(fr[0] === 0 && fr[1].join('\n') === want.join('\n') && ly[0] === 0 && ly[1].join('\n') === '<dir>: 1 layouts with 20–45 dirty objects, median 2 ms in a page of 600 objects' && bad[0] === 2,
+      `step 81: scripts/pick-frames.mjs gives each kept click's main-thread task (script nested once, style / layout / pre-paint / paint, elements, dirty and page objects) and the medians per page and per kind (${JSON.stringify(fr)}), --layouts the Layouts at 20–45 dirty objects (${JSON.stringify(ly)}), and refuses no directory (exit ${bad[0]})`);
   }
   // Step 79: the measure's screenshots. --shots=<dir> is a flag, not the port; scripts/shots-diff.mjs fails (exit 1, the
   // rung named) when two pages differ before the guess in pixels, scroll height or accessibility tree, and passes a run
