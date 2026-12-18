@@ -23,12 +23,13 @@ const r2 = (x) => (x == null ? null : +x.toFixed(2));
 // (its listener is added before the page's onmessage) and files its pass by its buffer, so a band put is block 8 or 1.
 export const PROBE = `window.__sf=[];(function(){var R=window.requestAnimationFrame.bind(window),P=CanvasRenderingContext2D.prototype,cur=null;`
   + `var BP=typeof WeakMap==='function'?new WeakMap():null,Wk=window.Worker;if(Wk&&BP){window.Worker=function(u,o){var w=new Wk(u,o);`
-  + `w.addEventListener('message',function(e){var d=e.data;if(d&&d.buf&&d.buf.buffer)BP.set(d.buf.buffer,d.pass);});return w;};window.Worker.prototype=Wk.prototype;}`
+  + `w.addEventListener('message',function(e){var d=e.data;if(d&&d.buf&&d.buf.buffer)BP.set(d.buf.buffer,d.pass);if(d&&d.bm)BP.set(d.bm,d.pass);});return w;};window.Worker.prototype=Wk.prototype;}`
   + `['putImageData','fillRect','drawImage'].forEach(function(m){var f=P[m];P[m]=function(){if(!cur)return f.apply(this,arguments);var a=arguments,t=performance.now(),r=f.apply(this,a);cur[m]+=performance.now()-t;cur[m+'N']++;`
   + `if(m==='putImageData'){var bp=BP&&a[0]&&a[0].data&&a[0].data.buffer?BP.get(a[0].data.buffer):undefined;cur.block=bp===0?8:1;cur.end=Math.max(cur.end,a[2]+(a.length>=7?a[6]:a[0].height));}`
+  + `if(m==='drawImage'&&BP&&a[0]&&BP.has(a[0])){cur.bandDraw+=performance.now()-t;cur.block=BP.get(a[0])===0?8:1;cur.end=Math.max(cur.end,a.length>=9?a[6]+a[8]:a[2]+a[0].height);}`
   + `if(m==='fillRect'&&a[2]===a[3]&&a[2]>1){cur.block=a[2];cur.end=Math.max(cur.end,a[1]+a[3]);}return r;};});`
   + `window.requestAnimationFrame=function(cb){if(cb.name!=='step')return R(cb);return R(function(ts){var t0=performance.now();`
-  + `cur={t:t0,block:0,end:0,putImageData:0,putImageDataN:0,fillRect:0,fillRectN:0,drawImage:0,drawImageN:0,cw:0};`
+  + `cur={t:t0,block:0,end:0,putImageData:0,putImageDataN:0,fillRect:0,fillRectN:0,drawImage:0,drawImageN:0,bandDraw:0,cw:0};`
   + `try{cb(ts);}finally{var c=document.getElementById('mandel');cur.cw=c?c.width:0;cur.ch=c?c.height:0;cur.ms=performance.now()-t0;window.__sf.push(cur);cur=null;}});};})();`;
 
 // A run of step frames (in order) → each with its rows: a frame's end row against the last frame's in the same pass
@@ -39,7 +40,7 @@ export function withRows(fr) {
     const fresh = !prev || f.block !== prev.block || f.end <= prev.end || f.t - (prev.t + prev.ms) > 200;
     const rows = Math.round((fresh ? f.end : f.end - prev.end) / (f.block || 1));
     prev = f;
-    return { ...f, rows, loop: f.ms - f.putImageData - f.fillRect - f.drawImage };
+    return { ...f, rows, loop: f.ms - f.putImageData - f.fillRect - f.drawImage };  // drawImage holds bandDraw (step 85)
   });
 }
 
@@ -48,6 +49,7 @@ export function clickSplit(fr, tc) {
   const F = withRows(fr.filter((f) => f.t >= tc));
   const coarse = F.filter((f) => f.block > 1), fine = F.filter((f) => f.block === 1);
   const lastCoarse = coarse[coarse.length - 1], last = F[F.length - 1];
+  const put = (f) => f.putImageData + (f.bandDraw || 0);  // step 85: a worker band drawn as an ImageBitmap is a put too
   const perRow = (a) => median(a.filter((f) => f.rows > 0).map((f) => f.loop / f.rows));
   return {
     frames: F.length, first: F[0] ? { block: F[0].block, rows: F[0].rows, ms: r2(F[0].ms), loop: r2(F[0].loop), put: r2(F[0].putImageData), fill: r2(F[0].fillRect) } : null,
@@ -55,7 +57,7 @@ export function clickSplit(fr, tc) {
     maxMs: r2(Math.max(0, ...F.map((f) => f.ms))), over16: F.filter((f) => f.ms > 16.7).length,
     coarseRows: median(coarse.map((f) => f.rows)), fineRows: median(fine.map((f) => f.rows)),
     coarseRowMs: r2(perRow(coarse)), fineRowMs: r2(perRow(fine)),
-    putMs: r2(median(fine.map((f) => f.putImageData))), fillMs: r2(median(coarse.map((f) => f.fillRect))),
+    putMs: r2(median(fine.map(put))), putMaxMs: r2(Math.max(0, ...F.map(put))), fillMs: r2(median(coarse.map((f) => f.fillRect))),
     overshootMs: r2(median(F.slice(0, -1).map((f) => f.ms - 12))),  // the frames that ran out of budget (not the pass's last)
     cw: F[0] ? F[0].cw : null, ch: F[0] ? F[0].ch : null,
     // the frames past the budget (over 12.5 ms): where their time went
@@ -71,7 +73,7 @@ export function summarize(res) {
     return { clicks: S.length, firstMs: r2(median(S.map((s) => s.first.ms))), firstRows: m('fineRows') == null ? null : median(S.map((s) => s.first.rows)), firstLoop: r2(median(S.map((s) => s.first.loop))),
       maxMs: r2(Math.max(0, ...S.map((s) => s.maxMs))), over16: S.reduce((a, s) => a + s.over16, 0), frames: m('frames'),
       firstPictureMs: m('firstPictureMs'), finalMs: m('finalMs'), coarseRows: m('coarseRows'), fineRows: m('fineRows'),
-      coarseRowMs: m('coarseRowMs'), fineRowMs: m('fineRowMs'), putMs: m('putMs'), fillMs: m('fillMs'), overshootMs: m('overshootMs') };
+      coarseRowMs: m('coarseRowMs'), fineRowMs: m('fineRowMs'), putMs: m('putMs'), putMaxMs: r2(Math.max(0, ...S.map((s) => s.putMaxMs || 0))), fillMs: m('fillMs'), overshootMs: m('overshootMs') };
   };
   const by = {};
   for (const r of res) by[r.md] = pick(r.clicks);
@@ -136,7 +138,7 @@ if (isMain && process.argv[2] === '--summarize') {
       }
       rungs.push({ md, url, cpu: CPU, workers: workers.splice(0).length, clicks });
       const s = summarize([rungs[rungs.length - 1]]).all;
-      console.log(`md ${md}: ${s.clicks} clicks, first frame ${s.firstMs} ms (${s.firstRows} rows, loop ${s.firstLoop}), max ${s.maxMs}, over 16.7 ${s.over16}, rows/frame coarse ${s.coarseRows} fine ${s.fineRows}, ms/row coarse ${s.coarseRowMs} fine ${s.fineRowMs}, put ${s.putMs} fill ${s.fillMs}, first picture ${s.firstPictureMs} final ${s.finalMs} ms`);
+      console.log(`md ${md}: ${s.clicks} clicks, first frame ${s.firstMs} ms (${s.firstRows} rows, loop ${s.firstLoop}), max ${s.maxMs}, over 16.7 ${s.over16}, rows/frame coarse ${s.coarseRows} fine ${s.fineRows}, ms/row coarse ${s.coarseRowMs} fine ${s.fineRowMs}, put ${s.putMs} (longest ${s.putMaxMs}) fill ${s.fillMs}, first picture ${s.firstPictureMs} final ${s.finalMs} ms`);
       await send('Target.closeTarget', { targetId });
     }
     fs.writeFileSync(out, JSON.stringify({ base, cpu: CPU, errors: errs, rungs, summary: summarize(rungs) }, null, 1));
