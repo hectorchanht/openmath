@@ -5633,6 +5633,8 @@
     // ImageData the size of the whole canvas (2.5 MB) was made before the coarse pass (which never uses it), held by the
     // pending frame's closure for the whole render, and every frame re-put every row drawn since the pass began.
     var STRIP = 32;
+    var SPAN = 32;  // step 82: the pixels drawn between two reads of the frame's budget
+    var BUDGET = 14;  // step 82: a frame's ms of drawing (a 16.7 ms frame less its style, layout and paint at 4x)
     function render() {
       var id = ++job, v = view;
       cancelAnimationFrame(raf);
@@ -5643,16 +5645,23 @@
       var maxIter = maxIterFor(view.z), flat = bandsOn(), lit = nightOn(), pt = paintTurn(v), tl = pt && pt.lam, tP = pt && pt.P;
       var passes = [8, 1], pass = 0, row = 0;
       var img = null, data = null, y0 = 0;  // the strip: made when the full-resolution pass starts; its top row is y0
+      var col = 0;  // step 82: where the row being drawn stands (a frame's budget can end inside a row)
       stage.setAttribute('aria-busy', 'true');
 
+      // Step 82: the budget is read every SPAN pixels, not once a row. On rungs 22–39 a full-resolution row costs 2–4 ms at 4x
+      // (390 px, 2x: 780 pixels, many at the iteration cap), so a frame checked once a row ran its 12 ms and then most of one
+      // more row: the pick's longest frame was that step, 14.5 ms of script (17.8 at worst), not the click. Now a frame does
+      // not start a span the last one says will not fit (spent + the last span's ms < BUDGET), and the next frame finishes the
+      // row; the strip puts only finished rows. BUDGET is 14, not 12: step 81's frames drew 12 ms and most of a row (13–14 ms on
+      // average at 4x), and a frame that stops at its budget must draw as much, or the picture comes slower.
       function step() {
         if (id !== job) return;
-        var block = passes[pass], t0 = performance.now();
+        var block = passes[pass], t0 = performance.now(), t = t0, span = 0;
         if (block === 1 && !img) { img = ctx.createImageData(cw, Math.min(STRIP, ch)); data = img.data; y0 = row; }
-        while (row < ch && performance.now() - t0 < 12) {
-          if (block === 1 && row - y0 === STRIP) { ctx.putImageData(img, 0, y0); y0 = row; }  // the strip is full: put it, start the next
-          var cy = im0 - (row + block / 2) * u;
-          for (var col = 0; col < cw; col += block) {
+        while (row < ch && t - t0 + span < BUDGET) {
+          if (block === 1 && col === 0 && row - y0 === STRIP) { ctx.putImageData(img, 0, y0); y0 = row; }  // the strip is full: put it, start the next
+          var cy = im0 - (row + block / 2) * u, cEnd = Math.min(cw, col + SPAN * block);
+          for (; col < cEnd; col += block) {
             var pre = re0 + (col + block / 2) * u, pim = cy;
             if (tl) { var tz = turnBack(tP, tl, pre, pim); pre = tz[0]; pim = tz[1]; }  // rung 18: J_c through λ; rung 19: zoom ρ^k turned
             var c = pixelColour(v, pre, pim, maxIter, flat, lit);
@@ -5664,7 +5673,8 @@
               ctx.fillRect(col, row, block, block);
             }
           }
-          row += block;
+          if (col >= cw) { col = 0; row += block; }
+          var t1 = performance.now(); span = t1 - t; t = t1;
         }
         if (block === 1 && row > y0) ctx.putImageData(img, 0, y0, 0, 0, cw, row - y0);  // the strip's rows drawn so far
         if (row >= ch) {

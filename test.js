@@ -5491,6 +5491,21 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     }
     ok(same.length === 0, 'the strip paints the same picture, byte for byte, as one whole-canvas buffer, the pass in one frame or a few rows a frame (Mandelbrot, rungs 1 and 20, a Julia set)' + (same.length ? ': differs ' + same : ''));
     ok(small.length === 0 && full.length === 0, 'one 120 × 32 strip a render (not 120 × 100), and every pixel of the picture put opaque' + (small.length + full.length ? ': ' + small + ' ' + full : ''));
+    // Step 82: the frame's budget (BUDGET = 14 ms) is read every SPAN (32) pixels, not once a row, and a span the last one says
+    // will not fit is not started, so a frame stops inside a row and the next frame finishes it. A clock that moves 8 ms a read:
+    // the first span runs, then 8 spent + 8 the span took = 16, not under 14: one span a frame. The fine pass (100 rows of 120 px) then
+    // takes four frames a row, 300 more than a row a frame (SPAN = 1e9: step 81's loop); the coarse pass (15 blocks a row)
+    // is one span a row, as before; the picture the same.
+    const perRow = msrc74.replace('var SPAN = 32;', 'var SPAN = 1e9;');
+    const s82 = [];
+    ok(perRow !== msrc74 && /cEnd = Math\.min\(cw, col \+ SPAN \* block\)/.test(msrc74) && /if \(col >= cw\) \{ col = 0; row \+= block; \}/.test(msrc74) && /while \(row < ch && t - t0 \+ span < BUDGET\)/.test(msrc74) && /var BUDGET = 14;/.test(msrc74) && /span = t1 - t; t = t1;/.test(msrc74) &&
+      /if \(block === 1 && col === 0 && row - y0 === STRIP\)/.test(msrc74), 'step 82: the draw loop reads its budget every SPAN pixels, starts no span the last says will not fit, a row finished moves on, the strip is put only between rows');
+    for (const s of ['', '?md=22&mc=1.9&mt=1.4', '?x=-0.75&y=0.1&z=40&j=1&cx=-0.12&cy=0.75']) {
+      const a = paint(msrc74, s, 8), b = paint(perRow, s, 8), w = paint(whole, s, 0);
+      if (a.frames - b.frames !== 300) s82.push(s + ' frames ' + a.frames + ' vs ' + b.frames);
+      if (Buffer.compare(Buffer.from(a.pic.buffer), Buffer.from(w.pic.buffer)) !== 0) s82.push(s + ' picture differs');
+    }
+    ok(s82.length === 0, 'step 82: a frame stops within one span of its budget (the fine pass four frames a 120-px row, 300 more than a row a frame), and the picture is the same byte for byte' + (s82.length ? ': ' + s82 : ''));
   }
   // --- Step 75: the table fill's flight recorder (table … --capture=<dir>: every fill task over the bar of thread time kept) ---
   {
@@ -8002,6 +8017,48 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const want = ['<dir>: page 600–600 objects', '  all: 2 clicks, ms 15, script 9.5, render 2.25, elements 25, dirty 15', '  CopyPick: 1 clicks, ms 18, script 10, render 4.5, elements 50, dirty 30', '  Dec: 1 clicks, ms 12, script 9, render 0, elements 0, dirty 0'];
     ok(fr[0] === 0 && fr[1].join('\n') === want.join('\n') && ly[0] === 0 && ly[1].join('\n') === '<dir>: 1 layouts with 20–45 dirty objects, median 2 ms in a page of 600 objects' && bad[0] === 2,
       `step 81: scripts/pick-frames.mjs gives each kept click's main-thread task (script nested once, style / layout / pre-paint / paint, elements, dirty and page objects) and the medians per page and per kind (${JSON.stringify(fr)}), --layouts the Layouts at 20–45 dirty objects (${JSON.stringify(ly)}), and refuses no directory (exit ${bad[0]})`);
+  }
+  // Step 82: scripts/step-split.mjs, what the explorer's own frame (render's `step`) spends after a pick. Its page probe times every
+  // rAF whose callback is named step (mandel.js must keep the name), with the canvas calls inside it; withRows / clickSplit turn
+  // the frames into rows a frame (end row against the last frame's in the same pass), the escape loop's ms (the frame less its
+  // canvas calls), the first picture (the coarse pass done) and the final one, and the frames past the budget.
+  {
+    const cp = require('child_process'), vm = require('vm');
+    const fr = [
+      { t: 100, block: 8, end: 40, ms: 12.4, putImageData: 0, fillRect: 2, drawImage: 0, putImageDataN: 0, fillRectN: 5, drawImageN: 0, cw: 120, ch: 100 },
+      { t: 117, block: 8, end: 104, ms: 13, putImageData: 0, fillRect: 1, drawImage: 0, putImageDataN: 0, fillRectN: 8, drawImageN: 0, cw: 120, ch: 100 },
+      { t: 134, block: 1, end: 10, ms: 12, putImageData: 0.5, fillRect: 0, drawImage: 0, putImageDataN: 1, fillRectN: 0, drawImageN: 0, cw: 120, ch: 100 },
+      { t: 151, block: 1, end: 100, ms: 9, putImageData: 0.5, fillRect: 0, drawImage: 1, putImageDataN: 1, fillRectN: 0, drawImageN: 1, cw: 120, ch: 100 },
+      { t: 50, block: 8, end: 8, ms: 1, putImageData: 0, fillRect: 0, drawImage: 0, putImageDataN: 0, fillRectN: 0, drawImageN: 0, cw: 120, ch: 100 }];
+    const code = `import(${JSON.stringify(require('url').pathToFileURL(path.join(__dirname, 'scripts', 'step-split.mjs')).href)}).then((m) => { const s = m.clickSplit(${JSON.stringify(fr)}, 90);
+      console.log(JSON.stringify([s.frames, s.first, s.firstPictureMs, s.finalMs, s.coarseRows, s.fineRows, s.fineRowMs, s.over.length, s.over[0].ms, s.maxMs, m.PROBE])); })`;
+    const r = cp.spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' }), v = r.status === 0 ? JSON.parse(r.stdout) : [];
+    // The probe, run on a stub page: only the rAF named step is timed, the canvas calls inside it counted.
+    let probe = null;
+    if (v[10]) {
+      let now = 0; const q = [], P = { putImageData() { now += 1; }, fillRect() { now += 2; }, drawImage() {} };
+      const c = { performance: { now: () => now }, CanvasRenderingContext2D: function () {}, document: { getElementById: () => ({ width: 120, height: 100 }) }, requestAnimationFrame: (f) => q.push(f) };
+      c.CanvasRenderingContext2D.prototype = P; c.window = c; vm.createContext(c); vm.runInContext(v[10], c);
+      const ctx = Object.create(P);
+      c.requestAnimationFrame(function step() { now += 5; }); c.requestAnimationFrame(function other() { now += 50; });
+      c.requestAnimationFrame(function step() { now += 3; ctx.fillRect(0, 16, 8, 8); ctx.putImageData({ height: 32 }, 0, 0, 0, 0, 120, 7); });
+      q.splice(0).forEach((f) => f(0));
+      probe = c.window.__sf.map((f) => [f.ms, f.block, f.end, f.fillRect, f.putImageData]);
+    }
+    const msrc82 = fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8');
+    const bad = cp.spawnSync(process.execPath, [path.join(__dirname, 'scripts', 'step-split.mjs'), 'http://a'], { encoding: 'utf8' }).status;
+    ok(r.status === 0 && v[0] === 4 && JSON.stringify(v[1]) === '{"block":8,"rows":5,"ms":12.4,"loop":10.4,"put":0,"fill":2}' && v[2] === 40 && v[3] === 70 && v[4] === 6.5 && v[5] === 50 &&
+      v[6] === 0.62 && v[7] === 1 && v[8] === 13 && v[9] === 13 && JSON.stringify(probe) === '[[5,0,0,0,0],[6,1,24,2,1]]' &&
+      /\n      function step\(\) \{/.test(msrc82) && /raf = requestAnimationFrame\(step\);/.test(msrc82) && bad === 2,
+      `step 82: scripts/step-split.mjs splits a pick's step frames (rows a frame, loop ms, first picture and final, the frames past the budget: ${JSON.stringify(v.slice(0, 10))}), its probe times only the rAF named step and the canvas calls in it (${JSON.stringify(probe)}), mandel.js keeps that name, missing arguments refused (exit ${bad})`);
+  }
+  // Step 82: scripts/frames-model.cjs runs the page's own mandel.js in Node (stub canvas, the clock sped up) and counts the frames
+  // to the first and the final picture, so two loops are compared on the same pixels; here only its shape (timing is the host's).
+  {
+    const cp = require('child_process'), run = (...a) => cp.spawnSync(process.execPath, [path.join(__dirname, 'scripts', 'frames-model.cjs'), ...a], { encoding: 'utf8', timeout: 120000 });
+    const r = run(path.join(__dirname, 'mandel.js'), '?z=4', '1'), v = r.status === 0 ? JSON.parse(r.stdout) : {}, bad = run().status;
+    ok(r.status === 0 && Number.isInteger(v.first) && v.first >= 0 && Number.isInteger(v.final) && v.final > v.first && v.median > 0 && v.maxMs >= v.median && bad === 2,
+      `step 82: scripts/frames-model.cjs counts a picture's frames on the page's own mandel.js (${r.stdout.trim()}) and refuses no file (exit ${bad})`);
   }
   // Step 81: scripts/status-step.mjs, STATUS's turn of a step: the newest paragraph to the older steps (its Next dropped), the
   // new one in #statusNew (data-en, data-zh, its text), the summary one step on, README's Status line ends with the new one.
