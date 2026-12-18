@@ -5507,6 +5507,32 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     }
     ok(s82.length === 0, 'step 82: a frame stops within one span of its budget (the fine pass four frames a 120-px row, 300 more than a row a frame), and the picture is the same byte for byte' + (s82.length ? ': ' + s82 : ''));
 
+    // Step 86: periodicity checking. escape, escapeJulia and hopsFrom keep a saved point (Brent: z0, then z at hops 8, 16, 32, …)
+    // and answer -1 when z lands on it exactly. The reference is this same mandel.js with every `if (… sx …) return -1;` line
+    // taken out (any form of the check: exact or with a tolerance), so the picture must not change at all: Mandelbrot, rung 3
+    // (banded hops), rung 20 (its turn), a Julia set and two slow-escape views, the page's own render. A mutant comparing with
+    // a tolerance fails it (Brent's doubling window makes small tolerances rarely wrong: 1e-3 is the first that moves pixels
+    // on these 120 × 100 views, slow escapers near the cusp and the seahorse neck called inside).
+    const PCHK = /\n[ \t]*if \([^\n]*\bsx\b[^\n]*\) return -1;[^\n]*/g;
+    const noCheck = msrc74.replace(PCHK, ''), tolMut = msrc74.split('if (x === sx && y === sy) return -1;').join('if (Math.abs(x - sx) < 1e-3 && Math.abs(y - sy) < 1e-3) return -1;');
+    ok((msrc74.match(PCHK) || []).length === 3 && (msrc74.match(/\n {6}if \(x === sx && y === sy\) return -1;/g) || []).length === 3 && /var PERIOD_FIRST = 8;/.test(msrc74) &&
+      (msrc74.match(/if \(i === lim\) \{ sx = x; sy = y; lim \+= lim; \}/g) || []).length === 3 && tolMut !== msrc74 && (tolMut.match(PCHK) || []).length === 3,
+      'step 86: escape, escapeJulia and hopsFrom each stop on an exact (===) return to the saved point, saved at hops 8, 16, 32, … (Brent)');
+    const s86 = [], mut86 = [];
+    for (const s of ['', '?md=3', '?md=20&mc=1.9&mt=1.4', '?x=-0.75&y=0.1&z=40&j=1&cx=-0.12&cy=0.75', '?x=-0.1226&y=0.7449&z=2000', '?x=0.2501&y=0&z=400', '?x=-0.75&y=0.005&z=400']) {
+      const ref = paint(noCheck, s, 0).pic, now = paint(msrc74, s, 0).pic, mut = paint(tolMut, s, 0).pic;
+      if (Buffer.compare(Buffer.from(now.buffer), Buffer.from(ref.buffer)) !== 0) s86.push(s);
+      if (Buffer.compare(Buffer.from(mut.buffer), Buffer.from(ref.buffer)) !== 0) mut86.push(s);
+    }
+    ok(s86.length === 0, 'step 86: the picture with periodicity checking is the picture without it, byte for byte (Mandelbrot, rung 3, rung 20, a Julia set, the top bulb at 2000x, the cusp and the seahorse neck at 400x)' + (s86.length ? ': differs ' + s86 : ''));
+    // ... and it does stop: a settled interior point with a budget of 2·10⁹ hops answers -1 at once (without the check each of
+    // these three calls runs every hop, seconds each), while a slow escaper keeps its exact count.
+    const t86 = Date.now(), big = 2e9;
+    const in86 = [M.escape(-0.1226, 0.7449, big), M.escapeHops(-0.1226, 0.7449, big), M.escapeJulia(0.1, 0.1, -0.1226, 0.7449, big), M.escapeHopsJulia(0, 0, -1, 0.1, big)], ms86 = Date.now() - t86;
+    ok(in86.every((v) => v === -1) && ms86 < 1000 && M.escapeHops(0.2501, 0, 5000) === M.escapeHops(0.2501, 0, 5000 * 4) && M.escapeHops(0.2501, 0, 5000) > 100,
+      `step 86: interior points stop on their cycle (4 calls at maxIter 2e9 in ${ms86} ms, under 1000); a slow escaper near the cusp keeps its count`);
+    ok(mut86.length > 0,'step 86: a tolerance check (|Δ| < 1e-3 in place of ===) changes the picture on some view, so the seam above catches it: ' + JSON.stringify(mut86));
+
     // Step 83: the picture drawn in draw-worker.js. One event loop (tasks and frames in one queue) runs the page and the
     // worker; the worker is the real draw-worker.js in its own context (importScripts runs the same mandel.js), its messages
     // structured-cloned both ways. The canvas keeps every fillRect and putImageData, and the picture as it stood when the

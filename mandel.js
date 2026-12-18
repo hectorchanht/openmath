@@ -107,18 +107,30 @@
     return Math.round(clamp(120 + 60 * Math.log2(Math.max(1, z)), 120, 3000));
   }
 
+  // Step 86, periodicity checking (Brent's cycle detection, as escape-time renderers like Fractint do it): the escape loops
+  // keep a saved point, z0 and then z at hops 8, 16, 32, … (PERIOD_FIRST, doubling), and answer -1 (never
+  // escapes) the moment z lands on it EXACTLY (===, no tolerance). The map is deterministic, so an exact repeat goes round that
+  // same loop forever, and every point of the loop has already passed the escape check: the answer maxIter hops would give,
+  // with no pixel changed (a tolerance would call slow escapers near the edge inside). ±0 compare equal, and a zero's sign
+  // never changes a later |z|. In a settled interior z falls exactly onto its cycle in double precision after some dozens to
+  // hundreds of hops (a Julia set's attracting cycle: most stop long before maxIter); a Mandelbrot interior point near a bulb's
+  // rim takes longer than the view's maxIter (the plain explorer: median 250 hops against 120), and a Siegel disc's interior
+  // never repeats: those pay the compare (1–10% of their loop) for nothing. Only the path to -1 changes, never a value.
+  var PERIOD_FIRST = 8;
   // Smooth escape count for c = (cx, cy); -1 when c stays bounded for maxIter steps (inside the set).
   function escape(cx, cy, maxIter) {
     // Skip the two biggest regions outright: the main cardioid and the period-2 bulb.
     var q = (cx - 0.25) * (cx - 0.25) + cy * cy;
     if (q * (q + (cx - 0.25)) <= 0.25 * cy * cy) return -1;
     if ((cx + 1) * (cx + 1) + cy * cy <= 0.0625) return -1;
-    var x = 0, y = 0, x2 = 0, y2 = 0, i = 0;
+    var x = 0, y = 0, x2 = 0, y2 = 0, i = 0, sx = 0, sy = 0, lim = PERIOD_FIRST;
     while (i < maxIter && x2 + y2 <= 256) {
       y = 2 * x * y + cy;
       x = x2 - y2 + cx;
       x2 = x * x; y2 = y * y;
       i++;
+      if (x === sx && y === sy) return -1;  // step 86: back exactly on a point already passed: a cycle, never escapes
+      if (i === lim) { sx = x; sy = y; lim += lim; }
     }
     if (i >= maxIter) return -1;
     // Continuous colouring: fractional part from how far past the escape radius z landed.
@@ -127,12 +139,14 @@
 
   // Julia: c fixed, z starts at the pixel (zx, zy). Same escape radius and smooth count as escape().
   function escapeJulia(zx, zy, cx, cy, maxIter) {
-    var x = zx, y = zy, x2 = x * x, y2 = y * y, i = 0;
+    var x = zx, y = zy, x2 = x * x, y2 = y * y, i = 0, sx = x, sy = y, lim = PERIOD_FIRST;
     while (i < maxIter && x2 + y2 <= 256) {
       y = 2 * x * y + cy;
       x = x2 - y2 + cx;
       x2 = x * x; y2 = y * y;
       i++;
+      if (x === sx && y === sy) return -1;
+      if (i === lim) { sx = x; sy = y; lim += lim; }
     }
     if (i >= maxIter) return -1;
     return i + 1 - Math.log(Math.log(Math.sqrt(x2 + y2))) / Math.LN2;
@@ -186,13 +200,15 @@
   }
   function escapeHopsJulia(zx, zy, cx, cy, maxIter) { return hopsFrom(zx, zy, cx, cy, maxIter); }
   function hopsFrom(zx, zy, cx, cy, maxIter) {
-    var x = zx, y = zy, x2 = x * x, y2 = y * y;
+    var x = zx, y = zy, x2 = x * x, y2 = y * y, sx = x, sy = y, lim = PERIOD_FIRST;
     if (x2 + y2 > ORBIT_R2) return 0;
     for (var i = 1; i <= maxIter; i++) {
       y = 2 * x * y + cy;
       x = x2 - y2 + cx;
       x2 = x * x; y2 = y * y;
       if (x2 + y2 > ORBIT_R2) return i;
+      if (x === sx && y === sy) return -1;
+      if (i === lim) { sx = x; sy = y; lim += lim; }
     }
     return -1;
   }
