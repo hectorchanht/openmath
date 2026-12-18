@@ -4292,23 +4292,51 @@
     }
     return out;
   }
-  // drawSlices(p, post, now, slice): the worker's loop for one picture. Each call of the function it returns draws whole rows
-  // (a coarse pass's row is 8 pixels tall) for `slice` ms of now(), at least one row, and posts them as one band
-  // { pass, y, h, buf } (buf: cw × h RGBA); a pass's last band ends at ch. It answers false once the final band is posted.
+  // drawSlices(p, post, now, slice[, k, n]): the worker's loop for one picture. Each call of the function it returns draws whole
+  // rows (a coarse pass's row is 8 pixels tall) for `slice` ms of now(), at least one row, and posts them as bands
+  // { pass, y, h, buf } (buf: cw × h RGBA). It answers false once its last band is posted.
   // Between calls the worker yields, so a new picture (a new job id) stops this one within one slice.
-  function drawSlices(p, post, now, slice) {
+  // Step 84: n workers share a picture, worker k (0 … n − 1) drawing the interleaved row bands b with b mod n = k (BANDS: 8
+  // rows in the coarse pass, one block row, and 32 in the sharp one), so the set's costly interior rows fall to every worker
+  // alike. A slice posts one band per run of contiguous rows it drew (a run ends where the next own band is not adjacent), so
+  // with n = 1 every band is contiguous and the posts are step 83's.
+  var BANDS = [8, 32];
+  function drawSlices(p, post, now, slice, k, n) {
+    k = k || 0; n = n || 1;
     var passes = [8, 1], pass = 0, row = 0;
+    function skip(ps) {  // start pass ps at this worker's first band, past any pass it has no band in
+      for (pass = ps; pass < passes.length; pass++) if ((row = k * BANDS[pass]) < p.ch) return;
+    }
+    skip(0);
+    function after(ps, r) {  // the next row this worker draws after row r − 1 in pass ps (p.ch: none)
+      var bh = BANDS[ps], b = Math.floor(r / bh);
+      if (r % bh && b % n === k) return r;
+      if (r % bh) b++;
+      while (b % n !== k) b++;
+      return Math.min(p.ch, b * bh);
+    }
     return function () {
       if (pass >= passes.length) return false;
-      var block = passes[pass], t0 = now(), y = row, parts = [];
-      do { var h = Math.min(block, p.ch - row); parts.push(drawBand(p, block, row, h)); row += h; } while (row < p.ch && now() - t0 < slice);
-      var buf = parts[0];
-      if (parts.length > 1) {
-        buf = new Uint8ClampedArray(p.cw * (row - y) * 4);
-        for (var i = 0, o = 0; i < parts.length; i++) { buf.set(parts[i], o); o += parts[i].length; }
+      var t0 = now(), y = row, parts = [];
+      function flush() {
+        if (!parts.length) return;
+        var buf = parts[0];
+        if (parts.length > 1) {
+          var len = 0, i, o = 0;
+          for (i = 0; i < parts.length; i++) len += parts[i].length;
+          buf = new Uint8ClampedArray(len);
+          for (i = 0; i < parts.length; i++) { buf.set(parts[i], o); o += parts[i].length; }
+        }
+        post({ pass: pass, y: y, h: row - y, buf: buf }); parts = [];
       }
-      post({ pass: pass, y: y, h: row - y, buf: buf });
-      if (row >= p.ch) { pass++; row = 0; }
+      do {
+        var block = passes[pass], h = Math.min(block, p.ch - row);
+        parts.push(drawBand(p, block, row, h)); row += h;
+        var nx = after(pass, row);
+        if (nx !== row) { flush(); row = y = nx; }  // the next own band is not adjacent: this run is one band
+      } while (row < p.ch && now() - t0 < slice);
+      flush();
+      if (row >= p.ch) skip(pass + 1);
       return pass < passes.length;
     };
   }
@@ -5687,10 +5715,12 @@
       var re0 = view.x - (cw / 2) * u, im0 = view.y + (ch / 2) * u;
       var maxIter = maxIterFor(view.z), flat = bandsOn(), lit = nightOn(), pt = paintTurn(v), tl = pt && pt.lam, tP = pt && pt.P;
       stage.setAttribute('aria-busy', 'true');
-      if (drawer && drawer.ready) {  // step 83: the worker draws; this thread only puts its bands
+      var ws = drawReady();
+      if (ws.length) {  // step 83: the worker draws; this thread only puts its bands (step 84: the ready workers share it)
         drawQ = []; drawPut = false;
-        drawer.w.postMessage({ id: id, p: { v: { j: !!v.j, cx: v.cx, cy: v.cy }, cw: cw, ch: ch, u: u, re0: re0, im0: im0, maxIter: maxIter, flat: flat, lit: lit, tl: tl || null, tP: tP || null } });
-        drawAt = { id: id, cw: cw, ch: ch, re0: re0, im0: im0, u: u };
+        var dp = { v: { j: !!v.j, cx: v.cx, cy: v.cy }, cw: cw, ch: ch, u: u, re0: re0, im0: im0, maxIter: maxIter, flat: flat, lit: lit, tl: tl || null, tP: tP || null };
+        for (var wi = 0; wi < ws.length; wi++) ws[wi].w.postMessage({ id: id, p: dp, k: wi, n: ws.length });
+        drawAt = { id: id, cw: cw, ch: ch, re0: re0, im0: im0, u: u, lv: new Uint8Array(ch), coarse: 0, sharp: 0, ready: false };
         return;
       }
       var passes = [8, 1], pass = 0, row = 0;
@@ -5749,25 +5779,41 @@
 
     // Step 83: the drawing worker (draw-worker.js). Made at mount; it says ready once mandel.js has loaded in it, and until
     // then (the boot picture) render draws here as step 82 did, so the first picture is no slower. Its bands queue and one
-    // frame (named step, as render's own, so scripts/step-split.mjs times it) puts every band queued, in order; a band of an
-    // older picture (job moved on) is dropped. A worker that fails says so on the console and the picture in flight is drawn
-    // here; no Worker (an old browser, Node's tests) draws here always.
-    var drawer = null, drawQ = [], drawPut = false, drawAt = null;
+    // frame (named step, as render's own, so scripts/step-split.mjs times it) puts every band queued; a band of an older
+    // picture (job moved on) is dropped. A worker that fails says so on the console and the picture in flight is drawn again
+    // by the workers left, or here; no Worker (an old browser, Node's tests) draws here always.
+    // Step 84: two drawing workers where the device has the cores (navigator.hardwareConcurrency 4 or more; one on fewer),
+    // each drawing interleaved row bands of the same picture, so the final picture comes in about half the worker time. Bands
+    // come in any order: each row's level (0 none, 1 coarse, 2 sharp) is kept, a coarse band never covers a sharp row, the
+    // stage is ready once every row holds at least the coarse pass, and the picture is done once every row is sharp.
+    var drawers = [], drawQ = [], drawPut = false, drawAt = null;
+    function drawCount() {
+      if (opts.drawWorkers) return Math.max(1, Math.floor(opts.drawWorkers));
+      var hc = typeof navigator !== 'undefined' && navigator && navigator.hardwareConcurrency;
+      return hc >= 4 ? 2 : 1;
+    }
+    function drawReady() { var r = []; for (var i = 0; i < drawers.length; i++) if (drawers[i].ready) r.push(drawers[i]); return r; }
     function drawStart() {
       if (opts.drawWorker === false || typeof Worker === 'undefined') return;
-      try { drawer = { w: new Worker(opts.drawWorker || '/draw-worker.js'), ready: false }; } catch (err) { drawer = null; return; }
-      drawer.w.onmessage = function (e) {
+      for (var i = 0, n = drawCount(); i < n; i++) drawOne();
+    }
+    function drawOne() {
+      var dr;
+      try { dr = { w: new Worker(opts.drawWorker || '/draw-worker.js'), ready: false }; } catch (err) { return; }
+      drawers.push(dr);
+      dr.w.onmessage = function (e) {
         var d = e.data;
-        if (d.ready) { drawer.ready = true; return; }
+        if (d.ready) { dr.ready = true; return; }
         if (!drawAt || d.id !== drawAt.id || d.id !== job) return;
         drawQ.push(d);
         if (!drawPut) { drawPut = true; raf = requestAnimationFrame(function step() { drawPut = false; drawBands(); }); }
       };
-      drawer.w.onerror = function (e) {
-        if (typeof console !== 'undefined') console.warn('explorer: the drawing worker failed (' + (e && e.message) + '); drawing on the main thread');
-        var was = drawer && drawer.ready && drawAt && drawAt.id === job;
-        drawer = null; drawQ = []; drawAt = null;
-        if (was) render();
+      dr.w.onerror = function (e) {
+        var was = dr.ready && drawAt && drawAt.id === job, at = drawers.indexOf(dr);
+        if (at >= 0) drawers.splice(at, 1);
+        var left = drawReady().length;
+        if (typeof console !== 'undefined') console.warn('explorer: the drawing worker failed (' + (e && e.message) + '); ' + (left ? 'drawing with the other worker' : 'drawing on the main thread'));
+        if (was) { drawQ = []; drawAt = null; render(); }
       };
     }
     function drawBands() {
@@ -5775,14 +5821,26 @@
       drawQ = [];
       if (!a || a.id !== job) return;
       for (var i = 0; i < q.length; i++) {
-        var d = q[i];
-        ctx.putImageData(new ImageData(d.buf, a.cw, d.h), 0, d.y);
-        if (d.y + d.h < a.ch) continue;
-        if (d.pass === 0) stage.classList.add('ready');
-        else { drawAt = null; pictureDone(a.cw, a.ch, a.re0, a.im0, a.u); }
+        var d = q[i], lv = a.lv, r, r0, img = null;
+        if (d.pass === 1) {
+          ctx.putImageData(new ImageData(d.buf, a.cw, d.h), 0, d.y);
+          for (r = d.y; r < d.y + d.h; r++) { if (lv[r] < 1) a.coarse++; if (lv[r] < 2) a.sharp++; lv[r] = 2; }
+        } else {  // a coarse band puts only the rows no sharp band has reached (another worker may be ahead)
+          for (r = d.y; r < d.y + d.h && !lv[r]; r++);
+          if (r === d.y + d.h) ctx.putImageData(new ImageData(d.buf, a.cw, d.h), 0, d.y);
+          else for (r = d.y; r < d.y + d.h; r++) {
+            if (lv[r]) continue;
+            for (r0 = r; r < d.y + d.h && !lv[r]; r++);
+            img = img || new ImageData(d.buf, a.cw, d.h);
+            ctx.putImageData(img, 0, d.y, 0, r0 - d.y, a.cw, r - r0);
+          }
+          for (r = d.y; r < d.y + d.h; r++) if (!lv[r]) { lv[r] = 1; a.coarse++; }
+        }
+        if (!a.ready && a.coarse === a.ch) { a.ready = true; stage.classList.add('ready'); }
+        if (a.sharp === a.ch) { drawAt = null; pictureDone(a.cw, a.ch, a.re0, a.im0, a.u); return; }
       }
     }
-    function drawStop() { if (drawer && drawer.ready) drawer.w.postMessage({ id: job }); drawAt = null; drawQ = []; }
+    function drawStop() { var ws = drawReady(); for (var i = 0; i < ws.length; i++) ws[i].w.postMessage({ id: job }); drawAt = null; drawQ = []; }
 
     function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray, wake, land, pair, copy, tuned)) + location.hash; }
 

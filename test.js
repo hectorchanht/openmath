@@ -5534,15 +5534,17 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
         console: { warn: (m) => log.warn.push(String(m)), log() {}, error() {} },
         ImageData: function (d, w, h) { if (!(d instanceof c.Uint8ClampedArray || d instanceof Uint8ClampedArray) || d.length !== w * h * 4) throw new Error('ImageData size'); this.data = d; this.width = w; this.height = h; } };
       c.Uint8ClampedArray = Uint8ClampedArray;
+      if (opt.cores) c.navigator = { hardwareConcurrency: opt.cores };  // step 84: two drawing workers on 4 cores or more
+      let wn = 0; const held = [];
       if (opt.worker) c.Worker = function (url) {
-        const page = this; let wc = null;
-        page.postMessage = (m) => { if (!/draw-worker\.js$/.test(url)) return; log.posts.push(structuredClone(m)); const d = structuredClone(m); q.push(() => { if (opt.fail && m.p && opt.fail-- === 1) { page.onerror({ message: 'boom' }); return; } wc.onmessage({ data: d }); }); };
+        const page = this; let wc = null; const wi = /draw-worker\.js$/.test(url) ? wn++ : -1;
+        page.postMessage = (m) => { if (!/draw-worker\.js$/.test(url)) return; log.posts.push(structuredClone(m)); const d = structuredClone(m); q.push(() => { if (m.p && (opt.failAll || (opt.fail && opt.fail-- === 1))) { page.onerror({ message: 'boom' }); return; } wc.onmessage({ data: d }); }); };
         if (!/draw-worker\.js$/.test(url)) return;
         q.push(() => {  // the worker's script loads in a task of its own: the boot picture is drawn by then
           wc = { performance: { now: () => (clock += 1) }, structuredClone,
             MessageChannel: function () { const a = {}, b = {}; a.postMessage = (v) => q.push(() => b.onmessage({ data: v })); b.postMessage = (v) => q.push(() => a.onmessage({ data: v })); this.port1 = b; this.port2 = a; },
             importScripts: (u) => { if (u !== '/mandel.js') throw new Error(u); vm.runInContext(msrc74, wc); },
-            postMessage: (m, tr) => { if (m.buf) log.bands.push({ id: m.id, pass: m.pass, y: m.y, h: m.h, tr: !!(tr && tr[0] === m.buf.buffer) }); const d = structuredClone(m, { transfer: tr || [] }); q.push(() => { const ps = log.posts.filter((x) => x.p); if (ps.length && d.id !== ps[ps.length - 1].id) log.staleIn = (log.staleIn || 0) + 1; if (page.onmessage) page.onmessage({ data: d }); }); } };
+            postMessage: (m, tr) => { if (m.buf) log.bands.push({ id: m.id, pass: m.pass, y: m.y, h: m.h, w: wi, tr: !!(tr && tr[0] === m.buf.buffer) }); const d = structuredClone(m, { transfer: tr || [] }); (opt.hold === wi && m.buf ? held : q).push(() => { const ps = log.posts.filter((x) => x.p); if (ps.length && d.id !== ps[ps.length - 1].id) log.staleIn = (log.staleIn || 0) + 1; if (page.onmessage) page.onmessage({ data: d }); }); } };
           wc.self = wc; vm.createContext(wc); vm.runInContext(wsrc83, wc);
         });
       };
@@ -5556,6 +5558,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
         stageReady = false; log.firstPic = null; api[a](); log.putsFrom = log.puts;
       }
       run();
+      if (held.length) { log.held = held.length; q.push(...held.splice(0)); run(); }  // step 84: the held worker's bands come last, after the other's sharp rows
       return { pic: Buffer.from(pic), boot, log };
     };
     const s83 = [], seen83 = { tl: 0, coarse: 0, fine: 0 };
@@ -5607,9 +5610,50 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     // The page's own frame holds no escape loop once the worker draws: the frames named step that put bands make no pixelColour call.
     {
       const counted = msrc74.replace('  function pixelColour(view, re, im, maxIter, banded, night) {', '  function pixelColour(view, re, im, maxIter, banded, night) { if (typeof window !== "undefined" && window.__inStep) window.__pc = (window.__pc || 0) + 1;');
-      ok(counted !== msrc74 && /if \(drawer && drawer\.ready\) \{  \/\/ step 83/.test(msrc74) && /raf = requestAnimationFrame\(function step\(\) \{ drawPut = false; drawBands\(\); \}\)/.test(msrc74) &&
+      ok(counted !== msrc74 && /if \(ws\.length\) \{  \/\/ step 83: the worker draws/.test(msrc74) && /raf = requestAnimationFrame\(function step\(\) \{ drawPut = false; drawBands\(\); \}\)/.test(msrc74) &&
         /ctx\.putImageData\(new ImageData\(d\.buf, a\.cw, d\.h\), 0, d\.y\)/.test(msrc74) && !/pixelColour/.test(msrc74.slice(msrc74.indexOf('    function drawBands() {'), msrc74.indexOf('    function drawStop() {'))),
         'step 83: with the worker ready render posts the picture and returns; its frame (named step) only puts the bands queued, no escape loop in it');
+    }
+    // Step 84: two drawing workers on a device with 4 cores or more, one on 2. Each takes the interleaved row bands b with
+    // b mod 2 = its index (8 rows in the coarse pass, 32 in the sharp); the page puts bands in any order and the canvas is the
+    // page's own picture byte for byte. Held back (worker 1's bands all come after worker 0's sharp rows), a coarse band still
+    // never covers a sharp row. A newer id stops both, a failing worker leaves the picture to the other, both failing to the page.
+    {
+      const s84 = [], seen84 = { b0: 0, b1: 0, coarseRows: 0 };
+      const own = (L, n) => L.every((x) => { const bh = x.pass ? 32 : 8; for (let r = x.y; r < x.y + x.h; r++) if (Math.floor(r / bh) % n !== x.w) return false; return true; });
+      const once = (L) => { const c = new Array(100).fill(0); L.forEach((x) => { for (let r = x.y; r < x.y + x.h; r++) c[r]++; }); return c.every((v) => v === 1); };
+      for (const s of ['', '?md=20&mc=1.9&mt=1.4', '?md=3', '?x=-0.75&y=0.1&z=40&j=1&cx=-0.12&cy=0.75']) {
+        const a = paint83(s, { worker: false, then: ['zoomIn'] }), b = paint83(s, { worker: true, cores: 8, then: ['zoomIn'] });
+        if (!a.pic.equals(b.pic)) s84.push(s + ': final picture differs');
+        if (!a.boot.equals(b.boot)) s84.push(s + ': boot picture differs');
+        const p = b.log.posts.filter((m) => m.p);
+        if (p.length !== 2 || p[0].id !== p[1].id || p[0].k !== 0 || p[1].k !== 1 || p[0].n !== 2 || p[1].n !== 2) s84.push(s + ': not one picture posted to two workers as k 0 and 1 of 2');
+        const B = b.log.bands.filter((x) => x.id === (p[0] && p[0].id)), co = B.filter((x) => x.pass === 0), fi = B.filter((x) => x.pass === 1);
+        if (!once(co) || !once(fi) || !own(B, 2) || !B.every((x) => x.tr)) s84.push(s + ': bands do not cover each row once a pass, interleaved by worker, transferred');
+        seen84.b0 += B.filter((x) => x.w === 0).length; seen84.b1 += B.filter((x) => x.w === 1).length;
+        // the picture when the stage turns ready: every row holds the page's coarse pass or its sharp row
+        const F = b.log.firstPic;
+        for (let r = 0; F && r < 100; r++) { const row = F.subarray(r * 480, r * 480 + 480); if (row.equals(a.log.firstPic.subarray(r * 480, r * 480 + 480))) seen84.coarseRows++; else if (!row.equals(a.pic.subarray(r * 480, r * 480 + 480))) { s84.push(s + ': row ' + r + ' at ready is neither coarse nor sharp'); break; } }
+        if (!F) s84.push(s + ': stage never ready');
+        if (b.log.busy[b.log.busy.length - 1] !== 'false') s84.push(s + ': aria-busy not false at the end');
+      }
+      const one = paint83('', { worker: true, cores: 2, then: ['zoomIn'] }), p1 = one.log.posts.filter((m) => m.p);
+      if (p1.length !== 1 || p1[0].n !== 1 || one.log.bands.some((x) => x.w !== 0)) s84.push('2 cores: not one worker');
+      const held = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, cores: 8, hold: 1, then: ['zoomIn'] }), ref = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, then: ['zoomIn'] });
+      if (!held.pic.equals(ref.pic) || !(held.log.held > 0)) s84.push('held: a late coarse band covered a sharp row (' + held.log.held + ' held)');
+      ok(s84.length === 0 && seen84.b0 >= 8 && seen84.b1 >= 8,
+        'step 84: two drawing workers (4 cores or more) draw interleaved row bands, the page puts them in any order and the canvas is the page\'s own picture byte for byte (Mandelbrot, rungs 3 and 20, a Julia set); a late coarse band never covers a sharp row; one worker on 2 cores' + (s84.length ? ': ' + s84 : '') + ' ' + JSON.stringify(seen84));
+      const steps = ['zoomIn', 'bands:3', 'zoomOut'], c = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, then: steps }), d = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, cores: 8, then: steps });
+      const pd = d.log.posts.filter((m) => m.p), ids = [...new Set(pd.map((m) => m.id))];
+      ok(ids.length === 2 && pd.length === 4 && c.pic.equals(d.pic) && d.log.staleIn >= 1,
+        `step 84: a newer picture's id stops both workers' older one (${d.log.staleIn} late bands, none put) and the canvas is the newer picture byte for byte`);
+      const f1 = paint83('', { worker: true, cores: 8, fail: 1, then: ['zoomIn'] }), fa = paint83('', { worker: true, cores: 8, failAll: true, then: ['zoomIn'] }), r0 = paint83('', { worker: false, then: ['zoomIn'] });
+      const last = f1.log.posts.filter((m) => m.p).pop();
+      ok(r0.pic.equals(f1.pic) && f1.log.warn.some((m) => /the drawing worker failed \(boom\); drawing with the other worker/.test(m)) && last && last.n === 1 && f1.log.bands.some((x) => x.id === last.id && x.pass === 1) &&
+        r0.pic.equals(fa.pic) && fa.log.warn.some((m) => /drawing on the main thread/.test(m)) && fa.log.bands.length === 0,
+        'step 84: a failing drawing worker warns and the other draws the picture alone; both failing, the page draws it; byte for byte each time');
+      ok(/var BANDS = \[8, 32\];/.test(msrc74) && /return hc >= 4 \? 2 : 1;/.test(msrc74) && /SLICE, d\.k \|\| 0, d\.n \|\| 1\)/.test(wsrc83),
+        'step 84: bands of 8 rows (coarse) and 32 (sharp); two workers from 4 cores; draw-worker.js passes its k of n to drawSlices');
     }
   }
   // --- Step 75: the table fill's flight recorder (table … --capture=<dir>: every fill task over the bar of thread time kept) ---
@@ -8206,6 +8250,10 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const m1 = fm(path.join(__dirname, 'mandel.js'), '?z=4', '1', '--worker'), v = m1.status === 0 ? JSON.parse(m1.stdout) : {};
     ok(JSON.stringify(got) === '[true,[8,16],[1,5]]' && Number.isInteger(v.first) && v.first >= 0 && v.final > v.first && v.maxMs < 5,
       `step 83: the step-split probe reads a worker band's pass from its buffer (${JSON.stringify(got)}); frames-model.cjs --worker counts the worker's picture, the page's frames under 5 ms (${m1.stdout.trim()})`);
+    // Step 84: --workers=2, two drawing workers on two cores of the slowed clock: the same frames counted, the final picture sooner.
+    const m2 = fm(path.join(__dirname, 'mandel.js'), '?z=4', '1', '--workers=2'), v2 = m2.status === 0 ? JSON.parse(m2.stdout) : {};
+    ok(v.workers === 1 && v2.workers === 2 && v2.first >= 0 && v2.final > v2.first && v2.final < v.final && v2.maxMs < 5,
+      `step 84: frames-model.cjs --workers=2 models two drawing workers sharing the clock, the final picture in fewer frames than one (${m1.stdout.trim()} vs ${m2.stdout.trim()})`);
     const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), dw = fs.readFileSync(path.join(__dirname, 'draw-worker.js'), 'utf8');
     ok(/<script src="\/mandel\.js"><\/script>/.test(html) && /^importScripts\('\/mandel\.js'\);$/m.test(dw) && /self\.postMessage\(\{ ready: 1 \}\);\s*$/.test(dw) && /self\.postMessage\(b, \[b\.buf\.buffer\]\)/.test(dw),
       'step 83: draw-worker.js ships beside the page, loads the same mandel.js, says ready once loaded and transfers each band\'s buffer');
