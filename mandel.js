@@ -5717,7 +5717,7 @@
       stage.setAttribute('aria-busy', 'true');
       var ws = drawReady();
       if (ws.length) {  // step 83: the worker draws; this thread only puts its bands (step 84: the ready workers share it)
-        drawQ = []; drawPut = false;
+        drawQ.forEach(drop); drawQ = []; drawPut = false;
         var dp = { v: { j: !!v.j, cx: v.cx, cy: v.cy }, cw: cw, ch: ch, u: u, re0: re0, im0: im0, maxIter: maxIter, flat: flat, lit: lit, tl: tl || null, tP: tP || null };
         for (var wi = 0; wi < ws.length; wi++) ws[wi].w.postMessage({ id: id, p: dp, k: wi, n: ws.length });
         drawAt = { id: id, cw: cw, ch: ch, re0: re0, im0: im0, u: u, lv: new Uint8Array(ch), coarse: 0, sharp: 0, ready: false };
@@ -5804,7 +5804,7 @@
       dr.w.onmessage = function (e) {
         var d = e.data;
         if (d.ready) { dr.ready = true; return; }
-        if (!drawAt || d.id !== drawAt.id || d.id !== job) return;
+        if (!drawAt || d.id !== drawAt.id || d.id !== job) { drop(d); return; }
         drawQ.push(d);
         drawFrame();
       };
@@ -5813,7 +5813,7 @@
         if (at >= 0) drawers.splice(at, 1);
         var left = drawReady().length;
         if (typeof console !== 'undefined') console.warn('explorer: the drawing worker failed (' + (e && e.message) + '); ' + (left ? 'drawing with the other worker' : 'drawing on the main thread'));
-        if (was) { drawQ = []; drawAt = null; render(); }
+        if (was) { drawQ.forEach(drop); drawQ = []; drawAt = null; render(); }
       };
     }
     function drawFrame() { if (!drawPut) { drawPut = true; raf = requestAnimationFrame(function step() { drawPut = false; drawBands(); }); } }
@@ -5821,32 +5821,44 @@
     // the same bytes in half the time, and a frame that comes after a long task found 143 bands queued (911 rows, 19 ms of
     // putImageData at 4x on rung 34 live).
     var PUT_BUDGET = 8;
-    function drawBands() {
-      var a = drawAt, q = drawQ, t0 = performance.now();
-      drawQ = [];
-      if (!a || a.id !== job) return;
-      for (var i = 0; i < q.length; i++) {
-        if (i && performance.now() - t0 >= PUT_BUDGET) { drawQ = q.slice(i).concat(drawQ); drawFrame(); return; }
-        var d = q[i], lv = a.lv, r, r0, img = null;
-        if (d.pass === 1) {
-          ctx.putImageData(new ImageData(d.buf, a.cw, d.h), 0, d.y);
-          for (r = d.y; r < d.y + d.h; r++) { if (lv[r] < 1) a.coarse++; if (lv[r] < 2) a.sharp++; lv[r] = 2; }
-        } else {  // a coarse band puts only the rows no sharp band has reached (another worker may be ahead)
-          for (r = d.y; r < d.y + d.h && !lv[r]; r++);
-          if (r === d.y + d.h) ctx.putImageData(new ImageData(d.buf, a.cw, d.h), 0, d.y);
-          else for (r = d.y; r < d.y + d.h; r++) {
-            if (lv[r]) continue;
-            for (r0 = r; r < d.y + d.h && !lv[r]; r++);
-            img = img || new ImageData(d.buf, a.cw, d.h);
-            ctx.putImageData(img, 0, d.y, 0, r0 - d.y, a.cw, r - r0);
-          }
-          for (r = d.y; r < d.y + d.h; r++) if (!lv[r]) { lv[r] = 1; a.coarse++; }
-        }
-        if (!a.ready && a.coarse === a.ch) { a.ready = true; stage.classList.add('ready'); }
-        if (a.sharp === a.ch) { drawAt = null; pictureDone(a.cw, a.ch, a.re0, a.im0, a.u); return; }
-      }
+    // Step 85: a band comes as an ImageBitmap the worker made (d.bm) and is drawn with drawImage, smoothing off, at its rows
+    // (a coarse band's free rows: drawImage's source rect); a band that comes as a buffer (d.buf, no createImageBitmap in the
+    // worker) is put as step 84 did. A bitmap not drawn (an older picture's, a cancelled one) is closed.
+    function drop(d) { if (d && d.bm && d.bm.close) d.bm.close(); }
+    function putRows(d, cw, r0, n) {  // rows r0 … r0 + n − 1 of band d
+      if (d.bm) { ctx.drawImage(d.bm, 0, r0 - d.y, cw, n, 0, r0, cw, n); return; }
+      d.img = d.img || new ImageData(d.buf, cw, d.h);
+      if (r0 === d.y && n === d.h) ctx.putImageData(d.img, 0, d.y);
+      else ctx.putImageData(d.img, 0, d.y, 0, r0 - d.y, cw, n);
     }
-    function drawStop() { var ws = drawReady(); for (var i = 0; i < ws.length; i++) ws[i].w.postMessage({ id: job }); drawAt = null; drawQ = []; }
+    function drawBands() {
+      var a = drawAt, q = drawQ, t0 = performance.now(), i;
+      drawQ = [];
+      if (!a || a.id !== job) { q.forEach(drop); return; }
+      var smooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;
+      try {
+        for (i = 0; i < q.length; i++) {
+          if (i && performance.now() - t0 >= PUT_BUDGET) { drawQ = q.slice(i).concat(drawQ); drawFrame(); return; }
+          var d = q[i], lv = a.lv, r, r0;
+          if (d.pass === 1) {
+            putRows(d, a.cw, d.y, d.h);
+            for (r = d.y; r < d.y + d.h; r++) { if (lv[r] < 1) a.coarse++; if (lv[r] < 2) a.sharp++; lv[r] = 2; }
+          } else {  // a coarse band puts only the rows no sharp band has reached (another worker may be ahead)
+            for (r = d.y; r < d.y + d.h; r++) {
+              if (lv[r]) continue;
+              for (r0 = r; r < d.y + d.h && !lv[r]; r++);
+              putRows(d, a.cw, r0, r - r0);
+            }
+            for (r = d.y; r < d.y + d.h; r++) if (!lv[r]) { lv[r] = 1; a.coarse++; }
+          }
+          drop(d);
+          if (!a.ready && a.coarse === a.ch) { a.ready = true; stage.classList.add('ready'); }
+          if (a.sharp === a.ch) { drawAt = null; q.slice(i + 1).forEach(drop); pictureDone(a.cw, a.ch, a.re0, a.im0, a.u); return; }
+        }
+      } finally { ctx.imageSmoothingEnabled = smooth; }
+    }
+    function drawStop() { var ws = drawReady(); for (var i = 0; i < ws.length; i++) ws[i].w.postMessage({ id: job }); drawAt = null; drawQ.forEach(drop); drawQ = []; }
 
     function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray, wake, land, pair, copy, tuned)) + location.hash; }
 

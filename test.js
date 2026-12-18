@@ -5518,6 +5518,13 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       const ctx2d = (name) => { const t = {}; return new Proxy(t, { get: (o, k) => { if (k in o) return o[k];
         if (k === 'createImageData') return (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
         if (k === 'getImageData') return (a, b, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) });
+        if (k === 'drawImage' && name === 'canvas') return (img, ...a) => {  // step 85: a worker's bitmap, whole or a source rect, smoothing off
+          if (!img || !img.fake) return;
+          const [sx, sy, sw, sh, dx, dy, dw, dh] = a.length === 2 ? [0, 0, img.width, img.height, a[0], a[1], img.width, img.height] : a;
+          log.puts++; log.draws = (log.draws || 0) + 1;
+          if (o.imageSmoothingEnabled !== false) log.smooth = (log.smooth || 0) + 1;
+          if (img.closed || dw !== sw || dh !== sh) log.badDraw = (log.badDraw || 0) + 1;
+          for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) for (let i = 0; i < 4; i++) pic[((dy + y) * cw + dx + x) * 4 + i] = img.data[((sy + y) * img.width + sx + x) * 4 + i]; };
         if (k === 'putImageData' && name === 'canvas') return (img, dx, dy, sx = 0, sy = 0, sw = img.width, sh = img.height) => { log.puts++;
           for (let y = sy; y < sy + sh; y++) for (let x = sx; x < sx + sw; x++) for (let i = 0; i < 4; i++) pic[((dy + y) * cw + dx + x) * 4 + i] = img.data[(y * img.width + x) * 4 + i]; };
         if (k === 'fillRect' && name === 'canvas') return (x0, y0, w, h) => { const m = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(o.fillStyle); if (!m) return;
@@ -5544,7 +5551,14 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
           wc = { performance: { now: () => (clock += 1) }, structuredClone,
             MessageChannel: function () { const a = {}, b = {}; a.postMessage = (v) => q.push(() => b.onmessage({ data: v })); b.postMessage = (v) => q.push(() => a.onmessage({ data: v })); this.port1 = b; this.port2 = a; },
             importScripts: (u) => { if (u !== '/mandel.js') throw new Error(u); vm.runInContext(msrc74, wc); },
-            postMessage: (m, tr) => { if (m.buf) log.bands.push({ id: m.id, pass: m.pass, y: m.y, h: m.h, w: wi, tr: !!(tr && tr[0] === m.buf.buffer) }); const d = structuredClone(m, { transfer: tr || [] }); (opt.hold === wi && m.buf ? held : q).push(() => { const ps = log.posts.filter((x) => x.p); if (ps.length && d.id !== ps[ps.length - 1].id) log.staleIn = (log.staleIn || 0) + 1; if (page.onmessage) page.onmessage({ data: d }); }); } };
+            postMessage: (m, tr) => { if (m.buf) log.bands.push({ id: m.id, pass: m.pass, y: m.y, h: m.h, w: wi, tr: !!(tr && tr[0] === m.buf.buffer) });
+              if (m.bm) log.bands.push({ id: m.id, pass: m.pass, y: m.y, h: m.h, w: wi, tr: !!(tr && tr[0] === m.bm), bm: true });
+              const d = m.bm ? Object.assign(structuredClone({ ...m, bm: null }), { bm: m.bm }) : structuredClone(m, { transfer: tr || [] }); (opt.hold === wi && (m.buf || m.bm) ? held : q).push(() => { const ps = log.posts.filter((x) => x.p); if (ps.length && d.id !== ps[ps.length - 1].id) log.staleIn = (log.staleIn || 0) + 1; if (page.onmessage) page.onmessage({ data: d }); }); } };
+          if (opt.bitmap) {  // step 85: createImageBitmap copies the band (async, a task later); opt.bmFail: it rejects
+            wc.ImageData = function (d, w, h) { if (!d || d.length !== w * h * 4) throw new Error('ImageData size'); this.data = d; this.width = w; this.height = h; };
+            wc.createImageBitmap = (img, o) => { log.bmOpt = o; return { then(ok, no) { q.push(() => { if (opt.bmFail) return no(new Error('no bitmap'));
+              log.made = (log.made || 0) + 1; ok({ fake: true, width: img.width, height: img.height, data: new Uint8ClampedArray(img.data), closed: false, close() { if (!this.closed) { this.closed = true; log.closed = (log.closed || 0) + 1; } } }); }); } }; };
+          }
           wc.self = wc; vm.createContext(wc); vm.runInContext(wsrc83, wc);
         });
       };
@@ -5611,7 +5625,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     {
       const counted = msrc74.replace('  function pixelColour(view, re, im, maxIter, banded, night) {', '  function pixelColour(view, re, im, maxIter, banded, night) { if (typeof window !== "undefined" && window.__inStep) window.__pc = (window.__pc || 0) + 1;');
       ok(counted !== msrc74 && /if \(ws\.length\) \{  \/\/ step 83: the worker draws/.test(msrc74) && /raf = requestAnimationFrame\(function step\(\) \{ drawPut = false; drawBands\(\); \}\)/.test(msrc74) &&
-        /ctx\.putImageData\(new ImageData\(d\.buf, a\.cw, d\.h\), 0, d\.y\)/.test(msrc74) && !/pixelColour/.test(msrc74.slice(msrc74.indexOf('    function drawBands() {'), msrc74.indexOf('    function drawStop() {'))),
+        /d\.img = d\.img \|\| new ImageData\(d\.buf, cw, d\.h\);/.test(msrc74) && /ctx\.putImageData\(d\.img, 0, d\.y\)/.test(msrc74) && !/pixelColour/.test(msrc74.slice(msrc74.indexOf('    function drop(d) {'), msrc74.indexOf('    function drawStop() {'))),
         'step 83: with the worker ready render posts the picture and returns; its frame (named step) only puts the bands queued, no escape loop in it');
     }
     // Step 84: two drawing workers on a device with 4 cores or more, one on 2. Each takes the interleaved row bands b with
@@ -5656,6 +5670,41 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
         'step 84: a failing drawing worker warns and the other draws the picture alone; both failing, the page draws it; byte for byte each time');
       ok(/var BANDS = \[8, 32\];/.test(msrc74) && /var PUT_BUDGET = 8;/.test(msrc74) && /return hc >= 4 \? 2 : 1;/.test(msrc74) && /SLICE, d\.k \|\| 0, d\.n \|\| 1\)/.test(wsrc83),
         'step 84: bands of 8 rows (coarse) and 32 (sharp); two workers from 4 cores; draw-worker.js passes its k of n to drawSlices');
+    }
+    // Step 85: the worker hands each band over as an ImageBitmap (createImageBitmap of its rows, premultiplyAlpha and colour
+    // conversion off, the bitmap transferred) and the page drawImage()s it at its rows with smoothing off: the same picture
+    // byte for byte as the page's own (Mandelbrot, rungs 3 and 20, a Julia set; one worker and two; worker 1 held so a late
+    // coarse bitmap meets sharp rows: drawImage's source rect). Every bitmap is closed, an older picture's too; a worker with
+    // no createImageBitmap, or one that fails, posts step 84's buffers and the picture is the same.
+    {
+      const s85 = [], seen85 = { bm: 0, draws: 0 };
+      for (const s of ['', '?md=20&mc=1.9&mt=1.4', '?md=3', '?x=-0.75&y=0.1&z=40&j=1&cx=-0.12&cy=0.75']) {
+        const a = paint83(s, { worker: false, then: ['zoomIn'] });
+        for (const cores of [2, 8]) {
+          const b = paint83(s, { worker: true, bitmap: true, cores, then: ['zoomIn'] }), B = b.log.bands;
+          if (!a.pic.equals(b.pic)) s85.push(s + ' ' + cores + ' cores: final picture differs');
+          if (!a.boot.equals(b.boot)) s85.push(s + ': boot picture differs');
+          if (!B.length || !B.every((x) => x.bm && x.tr)) s85.push(s + ': bands not posted as transferred bitmaps');
+          if (b.log.draws !== b.log.puts - b.log.putsFrom || b.log.smooth || b.log.badDraw) s85.push(s + ': ' + b.log.draws + ' draws, ' + (b.log.smooth || 0) + ' smoothed, ' + (b.log.badDraw || 0) + ' scaled or closed');
+          if (b.log.made !== B.length || b.log.closed !== b.log.made) s85.push(s + ': ' + b.log.made + ' bitmaps made, ' + b.log.closed + ' closed');
+          if (!b.log.bmOpt || b.log.bmOpt.premultiplyAlpha !== 'none' || b.log.bmOpt.colorSpaceConversion !== 'none') s85.push('createImageBitmap options ' + JSON.stringify(b.log.bmOpt));
+          if (b.log.busy[b.log.busy.length - 1] !== 'false') s85.push(s + ': aria-busy not false at the end');
+          seen85.bm += B.length; seen85.draws += b.log.draws;
+        }
+      }
+      const held = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, bitmap: true, cores: 8, hold: 1, then: ['zoomIn'] }), ref = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, then: ['zoomIn'] });
+      if (!held.pic.equals(ref.pic) || !(held.log.held >= 8) || held.log.closed !== held.log.made || !(held.log.maxPuts <= 9)) s85.push('held: ' + held.log.held + ' held, ' + held.log.made + ' made, ' + held.log.closed + ' closed, a frame drew ' + held.log.maxPuts);
+      ok(s85.length === 0 && seen85.bm >= 40 && seen85.draws >= seen85.bm,
+        'step 85: the drawing workers post ImageBitmaps (transferred, no premultiply, no colour conversion) and the page drawImage()s them with smoothing off, the picture the page\'s own byte for byte (one worker and two; a late coarse bitmap drawn only on rows not yet sharp); every bitmap closed' + (s85.length ? ': ' + s85 : '') + ' ' + JSON.stringify(seen85));
+      const steps = ['zoomIn', 'bands:3', 'zoomOut'], c = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, then: steps }), d = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, bitmap: true, cores: 8, then: steps });
+      ok(c.pic.equals(d.pic) && d.log.staleIn >= 1 && d.log.made > 0 && d.log.closed === d.log.made,
+        `step 85: a newer picture's id drops the older one's bitmaps and closes them (${d.log.staleIn} late, ${d.log.made} made, ${d.log.closed} closed); the canvas is the newer picture byte for byte`);
+      const f = paint83('?md=3', { worker: true, bitmap: true, bmFail: true, cores: 8, then: ['zoomIn'] }), r = paint83('?md=3', { worker: false, then: ['zoomIn'] });
+      ok(r.pic.equals(f.pic) && f.log.bands.length > 0 && f.log.bands.every((x) => !x.bm && x.tr) && !f.log.draws,
+        'step 85: a worker whose createImageBitmap fails posts step 84\'s buffers (transferred, put with putImageData) and the picture is the same byte for byte');
+      ok(/createImageBitmap\(new ImageData\(buf, cw, b\.h\), BM_OPT\)/.test(wsrc83) && /BM_OPT = \{ premultiplyAlpha: 'none', colorSpaceConversion: 'none' \}/.test(wsrc83) && /\[bm\]\);/.test(wsrc83) &&
+        /ctx\.imageSmoothingEnabled = false;/.test(msrc74) && /ctx\.drawImage\(d\.bm, 0, r0 - d\.y, cw, n, 0, r0, cw, n\)/.test(msrc74),
+        'step 85: draw-worker.js makes each band a bitmap and transfers it; drawBands draws it with smoothing off at its rows');
     }
   }
   // --- Step 75: the table fill's flight recorder (table … --capture=<dir>: every fill task over the bar of thread time kept) ---
