@@ -3,11 +3,12 @@
 // Node, for a view (a search): the page is mounted on a stub canvas (390 × 406 px, 2x), the picture it posts to its drawing
 // worker is caught, then drawBand(p, 1, 0, ch) runs `reps` times (median and min printed). Two mandel.js files compared this
 // way draw the same pixels on the same host, so the gap is the escape loop's own speed. With --js the page's wasm loop is
-// switched off (M.wasmEscape(false)) so the same file reads both loops.
-//   node scripts/band-bench.cjs <mandel.js> [search] [reps = 7] [--js]
+// switched off (M.wasmEscape(false)) so the same file reads both loops; with --js-colour (step 88) the palette module is
+// (M.wasmPaint(false)), so colour() runs per pixel as in step 87.
+//   node scripts/band-bench.cjs <mandel.js> [search] [reps = 7] [--js] [--js-colour]
 const fs = require('fs'), vm = require('vm');
-const JS = process.argv.includes('--js'), args = process.argv.slice(2).filter((a) => a !== '--js');
-if (!args[0]) { console.error('usage: node scripts/band-bench.cjs <mandel.js> [search] [reps] [--js]'); process.exit(2); }
+const JS = process.argv.includes('--js'), JSC = process.argv.includes('--js-colour'), args = process.argv.slice(2).filter((a) => a !== '--js' && a !== '--js-colour');
+if (!args[0]) { console.error('usage: node scripts/band-bench.cjs <mandel.js> [search] [reps] [--js] [--js-colour]'); process.exit(2); }
 const [file, search, reps] = [args[0], args[1] || '', +(args[2] || 7)];
 const ctx2d = () => new Proxy({}, { get: (t, k) => { if (k in t) return t[k];
   if (k === 'createImageData') return (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
@@ -35,7 +36,8 @@ if (!P) { console.error('no picture posted to the draw worker'); process.exit(1)
 // Timed on mandel.js required in Node's own context: a vm context reads globals (Math) through its sandbox, ~10x slower.
 const R = require(require('path').resolve(file)), p = JSON.parse(JSON.stringify(P));
 if (JS && R.wasmEscape) R.wasmEscape(false);
+if (JSC && R.wasmPaint) R.wasmPaint(false);
 const { performance: perf } = require('perf_hooks'), ms = [];
 for (let r = 0; r < reps; r++) { const t = perf.now(); R.drawBand(p, 1, 0, p.ch); ms.push(perf.now() - t); }
 ms.sort((a, b) => a - b);
-console.log(JSON.stringify({ search, cw: p.cw, ch: p.ch, maxIter: p.maxIter, wasm: !!(R.wasmEscape && R.wasmEscape()), median: +ms[ms.length >> 1].toFixed(1), min: +ms[0].toFixed(1) }));
+console.log(JSON.stringify({ search, cw: p.cw, ch: p.ch, maxIter: p.maxIter, wasm: !!(R.wasmEscape && R.wasmEscape()), paint: !!(R.wasmEscape && R.wasmEscape() && R.wasmPaint && R.wasmPaint()), median: +ms[ms.length >> 1].toFixed(1), min: +ms[0].toFixed(1) }));

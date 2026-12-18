@@ -5598,6 +5598,72 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
         msrc74.includes("get(X2), get(Y2), v(V_SUB), get(vg(g, 'CX')), v(V_ADD), set(X),") && msrc74.includes('lane(vg(g, \'LIM\'), ln, f(PERIOD_FIRST))') &&
         /ns = !p\.flat && wasmEscape\(\) && new Float64Array/.test(msrc74) && /ns\[c\] = i < 0 \|\| i >= mi \? -1 : i \+ 1 - Math\.log\(Math\.log\(Math\.sqrt\(w\.or\[k\]\)\)\) \/ Math\.LN2;/.test(msrc74),
         'step 87: the wasm loop is two f64x2 vectors of plain add / sub / mul with escape\'s sums and Brent\'s first save at PERIOD_FIRST, drawBand runs it when the colouring is smooth, the log-log in JS as escape has it');
+
+      // Step 88: the palette in wasm too (paintBytes: colour()'s sums, Math.round as floor(x + 0.5)), the log-log still JS. The
+      // picture seam above now runs through it (wasm escape + wasm palette against the JS loop + colour()); here: (a) the module's
+      // colours equal colour(n) on every pixel's smooth count of the views above and on smooth counts whose channel is an exact
+      // tie (x.5), where a mutant rounding with f64.nearest (half to even) fails; (b) wasmRow's smooth counts equal escape /
+      // escapeJulia bit for bit on every pixel, where a log one ulp off fails; (c) floor(x + 0.5) = Math.round(x) on ±4096 ulps
+      // around every k and k + 0.5 from 14 to 255 (the palette's range); (d) the palette switched off draws the same picture.
+      {
+        const inst88 = (bytes) => { const i = new WebAssembly.Instance(new WebAssembly.Module(bytes), {}); return i.exports; };
+        const paintAll = (ex, ns) => {  // the module's RGBA for smooth counts ns (chunks of 4096)
+          const out = new Uint8Array(ns.length * 4);
+          for (let o = 0; o < ns.length; o += 4096) {
+            const n = Math.min(4096, ns.length - o); if (ex.mem.buffer.byteLength < 4096 * 12) ex.mem.grow(1);
+            new Float64Array(ex.mem.buffer, 0, n).set(ns.subarray(o, o + n)); ex.paint(n, 4096 * 8);
+            out.set(new Uint8Array(ex.mem.buffer, 4096 * 8, n * 4), o * 4);
+          }
+          return out;
+        };
+        const sameColours = (px, ns) => { const bad = []; for (let k = 0; k < ns.length; k++) { const c = W87.colour(ns[k]);
+          if (px[4 * k] !== c[0] || px[4 * k + 1] !== c[1] || px[4 * k + 2] !== c[2] || px[4 * k + 3] !== 255) bad.push(ns[k]); } return bad; };
+        const logMut = msrc74.replace('i + 1 - Math.log(Math.log(Math.sqrt(w.or[k]))) / Math.LN2;', 'i + 1 - Math.log(Math.log(Math.sqrt(w.or[k]))) * (1 + Number.EPSILON) / Math.LN2;'), L88 = load87(logMut, WebAssembly); L88.wasmEscape(true);
+        const all88 = [], ns88bad = [], mutNs = [], viewsN = [];
+        for (const [s, p] of ps87.slice(0, 6)) {  // the page's own p: every sharp-pass pixel's smooth count, JS escape against wasmRow
+          const n = Math.ceil(p.cw / 1), ref = new Float64Array(n), got = new Float64Array(n), mut = new Float64Array(n); let rows = 0, diff = 0, mdiff = 0;
+          for (let row = 0; row < p.ch; row++) {
+            const cy = p.im0 - (row + 0.5) * p.u;
+            W87.wasmRow(p, cy, 1, got); L88.wasmRow(p, cy, 1, mut);
+            for (let col = 0; col < p.cw; col++) {
+              const re = p.re0 + (col + 0.5) * p.u;
+              ref[col] = p.v.j ? W87.escapeJulia(re, cy, p.v.cx, p.v.cy, p.maxIter) : W87.escape(re, cy, p.maxIter);
+              if (!Object.is(ref[col], got[col])) diff++;
+              if (!Object.is(ref[col], mut[col])) mdiff++;
+            }
+            for (let k = 0; k < n; k++) all88.push(got[k]);
+            rows++;
+          }
+          viewsN.push(s + ': ' + rows + ' rows');
+          if (diff) ns88bad.push(s + ' ' + diff);
+          if (mdiff) mutNs.push(s + ' ' + mdiff);
+        }
+        const TIES = [0.00016530612244897839, 0.004132653061224483, 0.0008999999999999965, 0.00008668252080855998];  // a channel exactly 16.5, 18.5 (red), 14.5 (green), 34.5 (blue) before rounding
+        const tieCheck = TIES.every((n) => { const t = (Math.sqrt(n) / 6) % 1, f = t / 0.18, a = [16, 14, 34], b = [58, 32, 92];
+          return [0, 1, 2].some((c) => { const x = a[c] + (b[c] - a[c]) * f; return x % 1 === 0.5 && Math.floor(x) % 2 === 0; }); });
+        const ns88 = Float64Array.from(all88.concat(TIES, [-1, 0, -0, 1e-300, 36, 36 * 0.18 * 0.18, 1e6]));
+        const good = sameColours(paintAll(inst88(W87.paintBytes()), ns88), ns88);
+        const near = sameColours(paintAll(inst88(W87.paintBytes('nearest')), ns88), ns88);
+        let roundBad = 0;
+        { const dv = new DataView(new ArrayBuffer(8)), step = (x, d) => { dv.setFloat64(0, x); dv.setBigInt64(0, dv.getBigInt64(0) + BigInt(d)); return dv.getFloat64(0); };
+          for (let k = 14; k <= 255; k++) for (const x0 of [k, k + 0.5]) for (let d = -4096; d <= 4096; d++) { const x = step(x0, d); if (Math.floor(x + 0.5) !== Math.round(x)) roundBad++; } }
+        const off88 = [];
+        for (const [s, p] of ps87) for (const block of [8, 1]) {
+          W87.wasmPaint(true); const on = Buffer.from(W87.drawBand(p, block, 0, p.ch).buffer);
+          W87.wasmPaint(false); const offp = Buffer.from(W87.drawBand(p, block, 0, p.ch).buffer); W87.wasmPaint(true);
+          if (!on.equals(offp)) off88.push(s + ' block ' + block);
+        }
+        ok(W87.wasmPaint() && all88.length > 100000 && good.length === 0 && tieCheck,
+          'step 88: the wasm palette paints colour(n) on every smooth count of six views\' sharp passes (' + all88.length + ' pixels) and on exact ties' + (good.length ? ': differs at ' + good.slice(0, 5) : ''));
+        ok(near.length >= TIES.length, 'step 88: a mutant palette rounding with f64.nearest (half to even) fails it on the ties: ' + near.length + ' smooth counts differ');
+        ok(ns88bad.length === 0 && viewsN.length === 6, 'step 88: wasmRow\'s smooth counts equal escape / escapeJulia bit for bit on every row of six views (' + viewsN + ')' + (ns88bad.length ? ': differs ' + ns88bad : ''));
+        ok(logMut !== msrc74 && mutNs.length === 6, 'step 88: a log-log one ulp off (×(1 + ε)) changes the smooth counts on all six views, so the seam above catches it: ' + JSON.stringify(mutNs));
+        ok(roundBad === 0, 'step 88: floor(x + 0.5) === Math.round(x) on ±4096 ulps around every k and k + 0.5, k = 14 … 255 (' + roundBad + ' differ)');
+        ok(off88.length === 0 && ps87.length === 12, 'step 88: the palette switched off (wasmPaint(false), colour() per pixel) draws the same picture, coarse and sharp passes' + (off88.length ? ': differs ' + off88 : ''));
+        ok(/return round === 'nearest' \? cat\(x, \[F_NEAREST\]\) : cat\(x, f\(0\.5\), \[F_ADD\], \[F_FLOOR\]\);/.test(msrc74) && /var pm = ns && wasmPaint\(\) && paintViews\(ns\.length\)/.test(msrc74) &&
+          /f\(0\), get\(V\), \[F_MAX\], \[F_SQRT\], f\(6\), \[F_DIV\], tee\(T\), get\(T\), \[F_TRUNC\], \[F_SUB\], set\(T\)/.test(msrc74),
+          'step 88: pinned — the palette rounds as floor(x + 0.5), t = sqrt(max(0, n)) / 6 minus its trunc, drawBand paints through it whenever the wasm loop runs');
+      }
     }
 
     // Step 83: the picture drawn in draw-worker.js. One event loop (tasks and frames in one queue) runs the page and the

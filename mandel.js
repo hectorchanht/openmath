@@ -4295,15 +4295,25 @@
   // its fillRect / putImageData.
   // Step 87: with the wasm loop (wasmEscape()), each row's smooth counts come from wasmRow first, the colours from them as
   // pixelColour has it; banded hops (rung 3's flat colouring) keep the JS loop.
+  // Step 88: the colours too come from wasm (wasmPaint(), paintBytes below): wasmRow writes the row's smooth counts straight
+  // into the palette module's memory, paint() turns them into RGBA there, and a sharp pass's row is copied out whole; a coarse
+  // block reads its colour from those bytes. The night colour (p.lit, sampleLoop) stays JS. No palette module: colour() per pixel.
   function drawBand(p, block, y, h) {
     var cw = p.cw, out = new Uint8ClampedArray(cw * h * 4), v = p.v, tl = p.tl, tP = p.tP, ns = !p.flat && wasmEscape() && new Float64Array(Math.ceil(cw / block));
+    var pm = ns && wasmPaint() && paintViews(ns.length), px = pm && pm.px;
+    if (pm) ns = pm.ns;
     for (var r = 0; r < h; r += block) {
-      var row = y + r, cy = p.im0 - (row + block / 2) * p.u, bh = Math.min(block, h - r);
-      if (ns) wasmRow(p, cy, block, ns);
+      var row = y + r, cy = p.im0 - (row + block / 2) * p.u, bh = Math.min(block, h - r), nc = 0;
+      if (ns) nc = wasmRow(p, cy, block, ns);
+      if (pm) { wasmPt.paint(nc, pm.off); if (block === 1) out.set(px.subarray(0, nc * 4), r * cw * 4); }
       for (var col = 0, ci = 0; col < cw; col += block, ci++) {
         var c, bw = Math.min(block, cw - col);
-        if (ns) c = ns[ci] < 0 && p.lit ? nightColour(sampleLoop(v, wv.re[ci], wv.im[ci], p.maxIter)) : colour(ns[ci]);
-        else {
+        if (ns) {
+          if (ns[ci] < 0 && p.lit) c = nightColour(sampleLoop(v, wv.re[ci], wv.im[ci], p.maxIter));
+          else if (!pm) c = colour(ns[ci]);
+          else if (block === 1) continue;  // already copied with its row
+          else c = [px[4 * ci], px[4 * ci + 1], px[4 * ci + 2]];
+        } else {
           var pre = p.re0 + (col + block / 2) * p.u, pim = cy;
           if (tl) { var tz = turnBack(tP, tl, pre, pim); pre = tz[0]; pim = tz[1]; }
           c = pixelColour(v, pre, pim, p.maxIter, p.flat, p.lit);
@@ -4462,6 +4472,70 @@
       ns[c] = i < 0 || i >= mi ? -1 : i + 1 - Math.log(Math.log(Math.sqrt(w.or[k]))) / Math.LN2;
     }
     return ci;
+  }
+  // Step 88: the palette as WebAssembly too (scalar, no SIMD), so the sharp pass's colours are no longer worked out in JS per
+  // pixel. One function, paint(n, out), on the module's own memory: the smooth counts of a row's n columns as f64 at 0 in, their
+  // RGBA (one u32 a column, alpha 255) at byte `out` out. Every sum is colour()'s, in its order, on the same doubles: n < 0 →
+  // INSIDE; t = sqrt(max(0, n)) / 6, then t − trunc(t) (exact for t ≥ 0, so JS's t % 1); the STOPS walk as nested ifs on
+  // t ≤ stop; f = (t − a) / (b − a) with b − a the double JS gets; each channel a + (b − a)·f, rounded as floor(x + 0.5). That is
+  // Math.round on the palette's range: x lies between two stops' channels (14 ≤ x ≤ 255), and for 1 ≤ x < 2^52 the sum x + 0.5
+  // can round only just past a power of two, never up onto an integer, so its floor is Math.round's round-half-up (the test walks
+  // ±4096 ulps around every k and k + 0.5 from 14 to 255). f64.nearest (round half to even) differs on a tie (16.5 → 16 against
+  // 17), which some smooth counts reach (the test pins them). The log-log stays in JS: measured, Math.log in Node 24 and 26 on an
+  // arm64 Mac differs from a plain IEEE-754 port of fdlibm's __ieee754_log (V8's base/ieee754.cc) on 0.04% of inputs, so a wasm
+  // log could not promise the host's bits on every machine.
+  function paintBytes(round) {
+    function uleb(v) { var b = []; do { var x = v & 127; v >>>= 7; b.push(v ? x | 128 : x); } while (v); return b; }
+    function sleb(v) { var b = []; for (;;) { var x = v & 127; v >>= 7; if ((v === 0 && !(x & 64)) || (v === -1 && (x & 64))) { b.push(x); return b; } b.push(x | 128); } }
+    function str(s) { return uleb(s.length).concat(s.split('').map(function (ch) { return ch.charCodeAt(0); })); }
+    function sec(id, body) { return [id].concat(uleb(body.length), body); }
+    function cat() { return [].concat.apply([], arguments); }
+    function get(l) { return [0x20, l]; } function set(l) { return [0x21, l]; } function tee(l) { return [0x22, l]; }
+    function i32(v) { return [0x41].concat(sleb(v)); }
+    function f(v) { return [0x44].concat(Array.prototype.slice.call(new Uint8Array(new Float64Array([v]).buffer))); }
+    // params 0 n, 1 out (i32); locals 2 k (i32), 3 v, 4 t, 5 fr (f64), 6 px (i32)
+    var N = 0, OUT = 1, K = 2, V = 3, T = 4, FR = 5, PX = 6, IF = [0x04, 0x40], ELSE = 0x05, END = 0x0b,
+      F_LT = 0x63, F_LE = 0x65, F_ADD = 0xa0, F_SUB = 0xa1, F_MUL = 0xa2, F_DIV = 0xa3, F_MAX = 0xa5, F_SQRT = 0x9f,
+      F_FLOOR = 0x9c, F_TRUNC = 0x9d, F_NEAREST = 0x9e, I_TRUNC = 0xaa, I_ADD = 0x6a, I_SHL = 0x74, I_OR = 0x72, I_GE_U = 0x4f;
+    function rounded(x) { return round === 'nearest' ? cat(x, [F_NEAREST]) : cat(x, f(0.5), [F_ADD], [F_FLOOR]); }
+    function channel(a, d) { return cat(rounded(cat(f(a), f(d), get(FR), [F_MUL], [F_ADD])), [I_TRUNC]); }  // Math.round(a + d·f)
+    function rgba(r, g, b) { return cat(r, g, i32(8), [I_SHL], [I_OR], b, i32(16), [I_SHL], [I_OR], i32(-16777216), [I_OR], set(PX)); }
+    function rgbaOf(c) { return cat(i32((255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]), set(PX)); }
+    function walk(k) {  // colour()'s loop: the first stop t is at or below
+      if (k >= STOPS.length) return rgbaOf(STOPS[STOPS.length - 1][1]);
+      var a = STOPS[k - 1], b = STOPS[k];
+      return cat(get(T), f(b[0]), [F_LE], IF, get(T), f(a[0]), [F_SUB], f(b[0] - a[0]), [F_DIV], set(FR),
+        rgba(channel(a[1][0], b[1][0] - a[1][0]), channel(a[1][1], b[1][1] - a[1][1]), channel(a[1][2], b[1][2] - a[1][2])), [ELSE], walk(k + 1), [END]);
+    }
+    var body = cat(i32(0), set(K), [0x02, 0x40, 0x03, 0x40], get(K), get(N), [I_GE_U], [0x0d, 1],  // block { loop { k ≥ n: out
+      get(K), i32(3), [I_SHL], [0x2b, 3, 0], tee(V), f(0), [F_LT], IF, rgbaOf(INSIDE), [ELSE],
+      f(0), get(V), [F_MAX], [F_SQRT], f(6), [F_DIV], tee(T), get(T), [F_TRUNC], [F_SUB], set(T), walk(1), [END],
+      get(OUT), get(K), i32(2), [I_SHL], [I_ADD], get(PX), [0x36, 2, 0],  // i32.store at out + 4k
+      get(K), i32(1), [I_ADD], set(K), [0x0c, 0], [END, END]);
+    var code = cat([3, 1, 0x7f, 3, 0x7c, 1, 0x7f], body, [END]);
+    return new Uint8Array(cat([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0], sec(1, [1, 0x60, 2, 0x7f, 0x7f, 0]), sec(3, [1, 0]), sec(5, [1, 0, 1]),
+      sec(7, cat([2], str('paint'), [0, 0], str('mem'), [2, 0])), sec(10, cat([1], uleb(code.length), code))));
+  }
+  var wasmPt, wasmPtOn = true, pv = null;
+  // wasmPaint(): whether drawBand colours with the palette module (compiled on the first ask); wasmPaint(false) switches it off
+  // (tests, scripts/band-bench.cjs --js-colour), leaving step 87's colour() per pixel.
+  function wasmPaint(on) {
+    if (wasmPt === undefined) {
+      wasmPt = null;
+      try {
+        if (typeof WebAssembly === 'object') { var pi = new WebAssembly.Instance(new WebAssembly.Module(paintBytes()), {}); wasmPt = { paint: pi.exports.paint, mem: pi.exports.mem }; }
+      } catch (e) { wasmPt = null; }
+    }
+    if (arguments.length) wasmPtOn = !!on;
+    return !!(wasmPt && wasmPtOn);
+  }
+  function paintViews(n) {  // the palette module's memory: n smooth counts (f64) at 0, their RGBA at 8n (grown for a wider row)
+    if (pv && pv.n >= n && pv.buf === wasmPt.mem.buffer) return pv;
+    var need = Math.ceil(n * 12 / 65536) - wasmPt.mem.buffer.byteLength / 65536;
+    if (need > 0) wasmPt.mem.grow(need);
+    var b = wasmPt.mem.buffer;
+    pv = { n: n, buf: b, off: n * 8, ns: new Float64Array(b, 0, n), px: new Uint8Array(b, n * 8, n * 4) };
+    return pv;
   }
   // drawSlices(p, post, now, slice[, k, n]): the worker's loop for one picture. Each call of the function it returns draws whole
   // rows (a coarse pass's row is 8 pixels tall) for `slice` ms of now(), at least one row, and posts them as bands
@@ -4634,7 +4708,7 @@
     viewMaths: viewMaths, clamp: clamp, num: num, parseQuery: parseQuery, mergeSearch: mergeSearch, KEYS: KEYS,
     bindGestures: bindGestures,
     orbit: orbit, orbitLoop: orbitLoop, spin: spin, parseLadder: parseLadder, ownQuery: ownQuery,
-    escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, drawBand: drawBand, drawSlices: drawSlices, wasmEscape: wasmEscape, wasmBytes: wasmBytes, legend: legend,
+    escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, drawBand: drawBand, drawSlices: drawSlices, wasmEscape: wasmEscape, wasmBytes: wasmBytes, wasmPaint: wasmPaint, paintBytes: paintBytes, wasmRow: wasmRow, legend: legend,
     loopLength: loopLength, sampleLoop: sampleLoop, loopIterFor: loopIterFor, nightColour: nightColour, NIGHT: NIGHT, TOP_BULB: TOP_BULB,
     cardioidPoint: cardioidPoint, bulbNucleus: bulbNucleus, antennaJunction: antennaJunction, countArms: countArms,
     distanceTo: distanceTo, bulb: bulb, bulbAt: bulbAt, SPOKES: SPOKES, spokeView: spokeView, RUNGS: RUNGS,
