@@ -4,7 +4,8 @@
 // (8 = the coarse pass, 1 = full resolution), the rows it drew, its ms, the ms in putImageData / fillRect / drawImage and the
 // rest (the pixels' escape loop: pixelColour per pixel). Per click: the frames after it, the first picture (coarse pass done)
 // and the final one (ms after the click), and the frame's budget overshoot (ms past the 12 ms the loop allows itself).
-//   node scripts/step-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4]
+//   node scripts/step-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful]
+//     step 89: --headful runs a real Chrome window; headless Chrome on a Mac gives rAF every 66–100 ms, so its final picture waits on that
 //     md 0 = the plain explorer (no rung open): the arrow keys pan it, each a new picture
 //   node scripts/step-split.mjs --summarize <out.json> …
 // The clicks are pick mode's (scripts/ladder-longtasks.mjs PICKS, read from its source so there is one list).
@@ -92,7 +93,7 @@ if (isMain && process.argv[2] === '--summarize') {
   const mds = mdList.split(',').map(Number), port = +(portArg || 9433), B = base.replace(/\/+$/, '');
   const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'om-split-'));
-  const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' });
+  const chrome = spawn(CHROME, [...(argv.includes('--headful') ? ['--window-size=420,900'] : ['--headless=new']), `--remote-debugging-port=${port}`, `--user-data-dir=${udd}`, '--no-first-run', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', 'about:blank'], { stdio: 'ignore' });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let ver; for (let i = 0; i < 100 && !ver; i++) { try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); } catch { await sleep(100); } }
   const ws = new WebSocket(ver.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r));
