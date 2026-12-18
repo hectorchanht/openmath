@@ -4628,7 +4628,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const missW = W45.filter(([nm, pre, nb, fn]) => {
       const sk = `<div class="skwait" id="m${nm}Wait" aria-busy="true" hidden><span class="skl"></span><span class="skl"></span><span class="skl half"></span><div class="rtools">${'<span class="skb"></span>'.repeat(nb)}</div></div>\n<p class="big" id="m${nm}Say"`;
       const i = page.indexOf('function ' + fn + '(L'), body = page.slice(i, page.indexOf('\nfunction ', i + 1));
-      return i < 0 || page.indexOf(sk) < 0 || page.indexOf(`${pre}w=$('m${nm}Wait')`) < 0 || body.indexOf(`${pre}w.hidden=!K.pending;${pre}s.hidden=K.pending;`) < 0 || body.indexOf(`if(K.pending){put(${pre}i,'','');putHTML(${pre}pl,'');return;}`) < 0;  // step 76: the plot's write goes through putHTML
+      return i < 0 || page.indexOf(sk) < 0 || page.indexOf(`${pre}w=$('m${nm}Wait')`) < 0 || body.indexOf(`${pre}w.hidden=!K.pending;${pre}s.hidden=K.pending;`) < 0 || body.indexOf(['mwd', 'mlg'].includes(pre) ? `if(K.pending){put(${pre}i,'','');putHTML(${pre}pl,'');return;}` : `if(K.pending){put(${pre}i,'','');if(!${pre}pl._pre)putHTML(${pre}pl,'');return;}`) < 0;  // step 76: the plot's write goes through putHTML; step 81: rungs 22–27 keep a plot drawn but not shown while the answer is out
     });
     ok(missW.length === 0, 'rungs 20–27 each show a skeleton (rung 28\'s markup, one bar per choice) while their entry is out, the panel hidden' + (missW.length ? ': ' + missW.map((x) => x[0]).join(',') : ''));
     const T45 = [['log', 21, 'wiggleLog'], ['start', 22, 'wiggleStart'], ['second', 23, 'wiggleSecond'], ['reach', 24, 'wiggleReach'], ['third', 25, 'wiggleThird'], ['past', 26, 'wigglePast'], ['whole', 27, 'wiggleWhole']];
@@ -7902,6 +7902,20 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const pre1 = (s) => JSON.stringify(s) === JSON.stringify([[false, '1'], [false, '1'], [false, '1']]), shown2 = (s) => JSON.stringify(s) === JSON.stringify([[false, '0'], [false, '0'], [false, '0']]);
     ok(!r.err && pre1(r.sOpen) && pre1(r.sPre) && shown2(r.sG) && r.plotOpen === 0 && r.drawn && r.asksPre === 0 && r.asksG > 0 && r.gHtml === 1 && r.onceHtml > r.gHtml && r.same && r.reads === 0,
       `step 79: rung 31's revealed boxes are drawn before the guess: open lays them out unshown (data-pre 1: ${JSON.stringify(r.sOpen)}), the idle render draws plot, reveal and table with no worker asked (${r.asksPre} asks), the guess shows them (${JSON.stringify(r.sG)}) re-parsing ${r.gHtml} element (the buttons; ${r.onceHtml} from scratch), asks the worker (${r.asksG}), and reads the same as a panel drawn from scratch` + (r.err ? ': ' + r.err : ''));
+    // Step 81: a pick while the boxes wait unseen (the answer out: pending) leaves them as they are, data-pre 1 and the plot
+    // kept, so the pick's frame neither tears them out of the layout tree nor restyles them; the next idle render redraws them.
+    // Once shown (after a guess), a pick hides and empties them as before.
+    let q = { err: r.err };
+    if (!r.err) {
+      const st = () => ['mcvpl', 'mcvr', 'mcva'].map((e) => [ctx[e].hidden, ctx[e]._a['data-pre'] || '']);
+      const pend = (g) => { counter.writes = counter.html = counter.reads = counter.readsAfterWrite = 0; ctx.__K = Object.assign(K(g), { pending: true, Q: null }); vm.runInContext('curves({wcurve:__K});', ctx); return counter.html; };
+      fresh(); go(null); go(null, true); const plot = ctx.mcvpl.innerHTML, h = pend(null), sP = st(), kept = ctx.mcvpl.innerHTML === plot && /<svg/.test(plot);
+      go(null); const sBack = st(); go(null, true);
+      fresh(); go(null); go(null, true); go('better'); pend(null); const sAfter = st(), emptied = ctx.mcvpl.innerHTML === '';
+      q = { sP, h, kept, sBack, sAfter, emptied };
+    }
+    ok(!q.err && pre1(q.sP) && q.h === 0 && q.kept && pre1(q.sBack) && JSON.stringify(q.sAfter) === JSON.stringify([[true, '0'], [true, '0'], [true, '0']]) && q.emptied,
+      `step 81: a pick while rung 31's boxes wait unseen leaves them drawn but not shown (${JSON.stringify(q.sP)}, ${q.h} re-parses, plot kept ${q.kept}), the answer keeps them so (${JSON.stringify(q.sBack)}); once shown a pick hides and empties them (${JSON.stringify(q.sAfter)}, emptied ${q.emptied})` + (q.err ? ': ' + q.err : ''));
   }
   // Step 79: every rung 22–39 takes the same path: (L,pre), its three revealed boxes through shown(el, sh), the not-guessed
   // branch hands the idle render to preLater and keeps what is drawn, the 12-row table asks the worker only outside it; the
@@ -7909,7 +7923,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   {
     const R = { 22: ['starts', 'mst', 'G'], 23: ['seconds', 'msc', 'S'], 24: ['reaches', 'mrc', 'X'], 25: ['thirds', 'mth', 'T'], 26: ['pasts', 'mpe', 'V'], 27: ['wholes', 'mwh', 'W'], 28: ['fines', 'mfn', 'F'], 29: ['leaves', 'mlv', 'Q'], 30: ['signs', 'msg', 'Q'], 31: ['curves', 'mcv', 'Q'], 32: ['finers', 'mfr', 'Q'], 33: ['solveds', 'msv', 'Q'], 34: ['fourths', 'mfo', 'Q'], 35: ['etas', 'mew', 'Q'], 36: ['epss', 'mep', 'Q'], 37: ['rulers', 'mrl', 'Q'], 38: ['limits', 'mlm', 'Q'], 39: ['boths', 'mbt', 'Q'] };
     const miss = Object.entries(R).filter(([md, [fn, p, q]]) => { const b = defOf(fn) || '', i = b.indexOf('if(!g){'), j = b.indexOf(`if(!pre){preLater(${md},${fn});return;}}else{`);
-      return !b.startsWith(`function ${fn}(L,pre){`) || b.indexOf(`var sh=!${q}||!g?(${q}&&!K.pending?1:0):2;shown(${p}pl,sh);shown(${p}r,sh);shown(${p}a,sh);`) < 0 || i < 0 || j < i || /putHTML\(\w+,''\)|put\(\w+,'',''\)/.test(b.slice(i, j)) || !/\}\n\w+Plot\(/.test(b.slice(j)); });
+      return !b.startsWith(`function ${fn}(L,pre){`) || b.indexOf(`var sh=!${q}||!g?(${q}&&!K.pending||K.pending&&${p}pl._pre?1:0):2;shown(${p}pl,sh);shown(${p}r,sh);shown(${p}a,sh);`) < 0 || b.indexOf(`if(K.pending){put(${p}i,'','');if(!${p}pl._pre)putHTML(${p}pl,'');return;}`) < 0 || i < 0 || j < i || /putHTML\(\w+,''\)|put\(\w+,'',''\)/.test(b.slice(i, j)) || !/\}\n\w+Plot\(/.test(b.slice(j)); });
     const asks = (esrc.match(/if\(!(\w+)Rows\[i\]&&!preNow\)M\.(chainAsk|bothAsk)\(/g) || []).length, bare = (esrc.match(/if\(!(?!log)\w+Rows\[i\]\)M\.(chainAsk|bothAsk)\(/g) || []).length;
     const page = readPage(), css = page.indexOf('.rung{position:relative}\n.rung [data-pre="1"]{position:absolute;left:0;right:0;visibility:hidden}') >= 0;
     const helpers = /\nfunction shown\(el,s\)\{el\.hidden=!s;var p=s===1;if\(el\._pre!==p\)\{el\._pre=p;el\.setAttribute\('data-pre',p\?'1':'0'\);\}\}/.test(esrc) && /\nfunction preLater\(md,fn\)\{[^\n]*L\.md!==f\[0\][^\n]*preNow=true;try\{f\[1\]\(L,true\);\}finally\{preNow=false;\}[^\n]*requestIdleCallback\(run,\{timeout:1000\}\);else M\.afterPaint\(run\);\}/.test(esrc);

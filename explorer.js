@@ -375,8 +375,8 @@ function starts(L,pre){var K=L.wstart,G=K.G,i;
 for(i=0;i<mstcp.length;i++){var d=mstcp[i].dataset;mstcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mstp.length;i++){var e=mstp[i].dataset;mstp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mstd.length;i++)mstd[i].setAttribute('aria-pressed',String(+mstd[i].dataset.d===K.d));
-var g=K.guess!==null;mstw.hidden=!K.pending;msts.hidden=K.pending;mstg.hidden=!G;var sh=!G||!g?(G&&!K.pending?1:0):2;shown(mstpl,sh);shown(mstr,sh);shown(msta,sh);
-if(K.pending){put(msti,'','');putHTML(mstpl,'');return;}
+var g=K.guess!==null;mstw.hidden=!K.pending;msts.hidden=K.pending;mstg.hidden=!G;var sh=!G||!g?(G&&!K.pending||K.pending&&mstpl._pre?1:0):2;shown(mstpl,sh);shown(mstr,sh);shown(msta,sh);
+if(K.pending){put(msti,'','');if(!mstpl._pre)putHTML(mstpl,'');return;}
 if(!G){put(msti,'','');put(msts,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mstpl,'');return;}
 var X=G.X,C=X.C,lo=C.lo.join('/'),hi=C.hi.join('/'),cx=function(a){return cplx(a[0],a[1],0);},C0=G.circles[0];
 put(msti,'Rung 21 predicted how fast the Mandelbrot gap / r climbs round the copy\'s fork c = '+cz(X.point)+' (between '+lo+' and '+hi+'), but still divided by the measured first circle\'s gap / r: the a in gap ≈ r × (a + b · log(1/r)). Here the whole gap is predicted from the Julia set J_c alone. A point c′ = c + ε is on a parameter ray where it sits on its own Julia set\'s ray, so ε = λη · exp((D − α₂/α) λη + (β₂/β) η): rung 18\'s picture (J_c through λ), bent by the hops (α₂/α = '+cx(G.a2a)+', β₂/β = '+cx(G.b2b)+') and drifted by D, how J_c\'s own ray moves when c moves. D climbs by −ρ′/ρ every trip round the loop (rung 21\'s drift) from a start D₀ = '+cx(G.d0)+'. On the picture: rung 20\'s circles, the measured rays (amber), and once guessed the predicted rays (dashed white).','第 21 級預計到 Mandelbrot 集合嘅差 / r 喺複製品嘅分叉 c = '+cz(X.point)+'（'+lo+' 同 '+hi+' 之間）升得幾快，但仲係除以第一個圈量到嘅差 / r：差 ≈ r ×（a + b · log(1/r)）入面嘅 a。呢度成個差都預計，淨係用 Julia 集合 J_c。一點 c′ = c + ε 喺參數射線上面，即係佢喺自己個 Julia 集合嘅射線上面，所以 ε = λη · exp((D − α₂/α) λη + (β₂/β) η)：第 18 級嘅圖（J_c 經 λ），加跳嘅彎（α₂/α = '+cx(G.a2a)+'，β₂/β = '+cx(G.b2b)+'）同偏差 D：c 郁嘅時候 J_c 自己條射線點郁。D 每兜一個圈升 −ρ′/ρ（第 21 級嘅偏差），由起點 D₀ = '+cx(G.d0)+' 開始。圖上：第 20 級嘅圈、量到嘅射線（黃色），估完之後仲有預計嘅射線（白色虛線）。');
@@ -424,8 +424,8 @@ function seconds(L,pre){var K=L.wsecond,S=K.S,i;
 for(i=0;i<msccp.length;i++){var d=msccp[i].dataset;msccp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mscp.length;i++){var e=mscp[i].dataset;mscp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mscd.length;i++)mscd[i].setAttribute('aria-pressed',String(+mscd[i].dataset.d===K.d));
-var g=K.guess!==null;mscw.hidden=!K.pending;mscs.hidden=K.pending;mscg.hidden=!S;var sh=!S||!g?(S&&!K.pending?1:0):2;shown(mscpl,sh);shown(mscr,sh);shown(msca,sh);
-if(K.pending){put(msci,'','');putHTML(mscpl,'');return;}
+var g=K.guess!==null;mscw.hidden=!K.pending;mscs.hidden=K.pending;mscg.hidden=!S;var sh=!S||!g?(S&&!K.pending||K.pending&&mscpl._pre?1:0):2;shown(mscpl,sh);shown(mscr,sh);shown(msca,sh);
+if(K.pending){put(msci,'','');if(!mscpl._pre)putHTML(mscpl,'');return;}
 if(!S){put(msci,'','');put(mscs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mscpl,'');return;}
 var X=S.X,C=X.C,lo=C.lo.join('/'),hi=C.hi.join('/'),cx=function(a){return cplx(a[0],a[1],0);},C0=S.circles[0],fb=S.firstBig.toFixed(2);
 put(msci,'Rung 22 predicted the whole gap round the copy\'s fork c = '+cz(X.point)+' (between '+lo+' and '+hi+') to first order: ε = λη · exp((D − α₂/α) λη + (β₂/β) η). Here it keeps the ε² terms too. Three new pieces: E = d²/dc² log ζ, how fast the drift D itself changes when c moves; the hops\' third derivatives (α₃/α = '+cx(S.a3)+', β₃/β = '+cx(S.b3)+'); and the cross term: rung 22 put λη for ε inside its own exponent, here the first-order ε goes back in. In all: log ε = log(λη) + b₂η + (b₃ − b₂²/2)η² + (D − a₂)ε + (½E − a₃ + a₂²/2)ε², a₂ = α₂/α, a₃ = α₃/α, b₂ = β₂/β, b₃ = β₃/β. Every derivative comes from power series in c, not from a chain rule written out. On the picture: rung 20\'s circles, the measured rays (amber), and once guessed the first order (dotted grey) and the second order (dashed white).','第 22 級喺複製品嘅分叉 c = '+cz(X.point)+'（'+lo+' 同 '+hi+' 之間）用一階預計成個差：ε = λη · exp((D − α₂/α) λη + (β₂/β) η)。呢度連 ε² 嗰幾項都留低。三樣新嘢：E = d²/dc² log ζ，c 郁嘅時候偏差 D 自己變得幾快；跳嘅三階導數（α₃/α = '+cx(S.a3)+'，β₃/β = '+cx(S.b3)+'）；同交叉項：第 22 級喺佢自己個指數入面用 λη 代替 ε，呢度將一階嘅 ε 放返入去。總共：log ε = log(λη) + b₂η + (b₃ − b₂²/2)η² + (D − a₂)ε + (½E − a₃ + a₂²/2)ε²，a₂ = α₂/α，a₃ = α₃/α，b₂ = β₂/β，b₃ = β₃/β。每個導數都係由 c 嘅冪級數計出嚟，唔係手寫連鎖律。圖上：第 20 級嘅圈、量到嘅射線（黃色），估完之後仲有一階（灰色點線）同二階（白色虛線）。');
@@ -589,8 +589,8 @@ function fines(L,pre){var K=L.wfine,F=K.F,i;
 for(i=0;i<mfncp.length;i++){var d=mfncp[i].dataset;mfncp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mfnp.length;i++){var e=mfnp[i].dataset;mfnp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mfnd.length;i++)mfnd[i].setAttribute('aria-pressed',String(+mfnd[i].dataset.i===K.d));
-var g=K.guess!==null;mfnw.hidden=!K.pending;mfns.hidden=K.pending;mfng.hidden=!F;var sh=!F||!g?(F&&!K.pending?1:0):2;shown(mfnpl,sh);shown(mfnr,sh);shown(mfna,sh);
-if(K.pending){put(mfni,'','');putHTML(mfnpl,'');return;}
+var g=K.guess!==null;mfnw.hidden=!K.pending;mfns.hidden=K.pending;mfng.hidden=!F;var sh=!F||!g?(F&&!K.pending||K.pending&&mfnpl._pre?1:0):2;shown(mfnpl,sh);shown(mfnr,sh);shown(mfna,sh);
+if(K.pending){put(mfni,'','');if(!mfnpl._pre)putHTML(mfnpl,'');return;}
 if(!F){put(mfni,'','');put(mfns,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mfnpl,'');return;}
 var CC=F.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return (x*100).toFixed(1)+'%';},sv=F.coarse.solved,np=F.rays.map(M.rayPts).join(', '),cp=F.R.mrays.map(M.rayPts).join(', ');
 put(mfni,'Every gap rungs 20–27 measured was read off the Mandelbrot set\'s rays as rung 10 traces them: 8 points a level down to depth 16, then one point every 2% of the depth. A cut on a circle is read off the straight chord between two points, so where they sit far apart the cut is off. Here the same rays round the copy\'s fork c = '+cz(F.point)+' (between '+lo+' and '+hi+') are traced 8 points a level all the way ('+np+' points, against '+cp+'), down past rung 20\'s smallest circle, and every order is read again. On the picture: the circle (amber) and the one |ρ| times smaller (white), the coarse rays (amber), and once guessed the fine rays (dashed white).',
@@ -699,8 +699,8 @@ function finers(L,pre){var K=L.wfiner,Q=K.Q,i;
 for(i=0;i<mfrcp.length;i++){var d=mfrcp[i].dataset;mfrcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mfrp.length;i++){var e=mfrp[i].dataset;mfrp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mfrd.length;i++)mfrd[i].setAttribute('aria-pressed',String(+mfrd[i].dataset.i===K.d));
-var g=K.guess!==null;mfrw.hidden=!K.pending;mfrs.hidden=K.pending;mfrg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending?1:0):2;shown(mfrpl,sh);shown(mfrr,sh);shown(mfra,sh);
-if(K.pending){put(mfri,'','');putHTML(mfrpl,'');return;}
+var g=K.guess!==null;mfrw.hidden=!K.pending;mfrs.hidden=K.pending;mfrg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending||K.pending&&mfrpl._pre?1:0):2;shown(mfrpl,sh);shown(mfrr,sh);shown(mfra,sh);
+if(K.pending){put(mfri,'','');if(!mfrpl._pre)putHTML(mfrpl,'');return;}
 if(!Q){put(mfri,'','');put(mfrs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mfrpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return x===null?'—':(x>=0?'+':'−')+Math.abs(x*100).toFixed(2)+'%';},E=Q.edge,pts=function(x){return Math.abs(x*100).toFixed(2);};
 put(mfri,'Rung 31 read the Julia rays of c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+') between 8 points a level. Here each is traced 16 points a level, '+Q.levels.join(', ')+' levels deep (8 past the smallest circle), rung 22\'s root solved again on every point, and the solved gaps, the measured miss and rung 31\'s predictions all re-read. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed the finer solved rays (grey dotted) and the same rays moved by e^δ̃ (white dashed).',
@@ -765,8 +765,8 @@ function solveds(L,pre){var K=L.wsolved,Q=K.Q,i;
 for(i=0;i<msvcp.length;i++){var d=msvcp[i].dataset;msvcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<msvp.length;i++){var e=msvp[i].dataset;msvp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<msvd.length;i++)msvd[i].setAttribute('aria-pressed',String(+msvd[i].dataset.i===K.d));
-var g=K.guess!==null;msvw.hidden=!K.pending;msvs.hidden=K.pending;msvg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending?1:0):2;shown(msvpl,sh);shown(msvr,sh);shown(msva,sh);
-if(K.pending){put(msvi,'','');putHTML(msvpl,'');return;}
+var g=K.guess!==null;msvw.hidden=!K.pending;msvs.hidden=K.pending;msvg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending||K.pending&&msvpl._pre?1:0):2;shown(msvpl,sh);shown(msvr,sh);shown(msva,sh);
+if(K.pending){put(msvi,'','');if(!msvpl._pre)putHTML(msvpl,'');return;}
 if(!Q){put(msvi,'','');put(msvs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(msvpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return x===null?'—':(x>=0?'+':'−')+Math.abs(x*100).toFixed(2)+'%';},E=Q.edge,pts=function(x){return Math.abs(x*100).toFixed(2);};
 put(msvi,'Rung 30 put the dropped terms δ back by adding δ̃ = δ / (1 − (D − a₂)ε) to rung 22\'s root: first order in δ. Here rung 22\'s equation X = b₂η + (D − a₂)ε + δ(ε, η) is solved with δ inside it for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), δ read at the root itself, Newton from rung 22\'s root on every point of rung 32\'s finer rays. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed rung 32\'s solved rays (grey dotted) and the rays solved with δ inside (white dashed).',
@@ -831,8 +831,8 @@ function fourths(L,pre){var K=L.wfourth,Q=K.Q,i;
 for(i=0;i<mfocp.length;i++){var d=mfocp[i].dataset;mfocp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mfop.length;i++){var e=mfop[i].dataset;mfop[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mfod.length;i++)mfod[i].setAttribute('aria-pressed',String(+mfod[i].dataset.i===K.d));
-var g=K.guess!==null;mfow.hidden=!K.pending;mfos.hidden=K.pending;mfog.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending?1:0):2;shown(mfopl,sh);shown(mfor,sh);shown(mfoa,sh);
-if(K.pending){put(mfoi,'','');putHTML(mfopl,'');return;}
+var g=K.guess!==null;mfow.hidden=!K.pending;mfos.hidden=K.pending;mfog.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending||K.pending&&mfopl._pre?1:0):2;shown(mfopl,sh);shown(mfor,sh);shown(mfoa,sh);
+if(K.pending){put(mfoi,'','');if(!mfopl._pre)putHTML(mfopl,'');return;}
 if(!Q){put(mfoi,'','');put(mfos,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mfopl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return x===null?'—':(x>=0?'+':'−')+Math.abs(x*100).toFixed(2)+'%';},E=Q.edge,pts=function(x){return Math.abs(x*100).toFixed(2);};
 put(mfoi,'Rung 33 solved rung 22\'s equation with the dropped terms δ = h₂η² + h₃η³ + Hε² + Kε³ inside it: a series cut at third order. Here it goes one order further, δ + h₄η⁴ + Qε⁴ (h₄ from β₅, Q from α₅ and d⁴/dc⁴ log ζ), solved in the same way for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), Newton from rung 33\'s root on every point of rung 32\'s finer rays. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed rung 33\'s rays (grey dotted) and the fourth order\'s (white dashed).',
@@ -899,8 +899,8 @@ function etas(L,pre){var K=L.weta,Q=K.Q,i;
 for(i=0;i<mewcp.length;i++){var d=mewcp[i].dataset;mewcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mewp.length;i++){var e=mewp[i].dataset;mewp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mewd.length;i++)mewd[i].setAttribute('aria-pressed',String(+mewd[i].dataset.i===K.d));
-var g=K.guess!==null;meww.hidden=!K.pending;mews.hidden=K.pending;mewg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending?1:0):2;shown(mewpl,sh);shown(mewr,sh);shown(mewa,sh);
-if(K.pending){put(mewi,'','');putHTML(mewpl,'');return;}
+var g=K.guess!==null;meww.hidden=!K.pending;mews.hidden=K.pending;mewg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending||K.pending&&mewpl._pre?1:0):2;shown(mewpl,sh);shown(mewr,sh);shown(mewa,sh);
+if(K.pending){put(mewi,'','');if(!mewpl._pre)putHTML(mewpl,'');return;}
 if(!Q){put(mewi,'','');put(mews,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mewpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return x===null?'—':(x>=0?'+':'−')+Math.abs(x*100).toFixed(2)+'%';},E=Q.edge,pts=function(x){return Math.abs(x*100).toFixed(2);};
 put(mewi,'Rung 34 carried δ to fourth order; its η half, h₂η² + h₃η³ + h₄η⁴, is the series of log(ζ₀ / βη) − b₂η, ζ₀ = f_c^{L−1}(c + η) − w, and at the copy\'s edge that series no longer shrinks. Here the η half is read whole: log(ζ₀ / βη) exactly at each ray point (ζ₀ as an offset from c\'s own orbit; the log\'s branch followed along the ray from its tip), the ε half kept at fourth order (Hε² + Kε³ + Qε⁴), solved for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), Newton from rung 34\'s root on every point of rung 32\'s finer rays. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed rung 34\'s rays (grey dotted) and the η-whole rays (white dashed).',
@@ -966,8 +966,8 @@ function epss(L,pre){var K=L.weps,Q=K.Q,i;
 for(i=0;i<mepcp.length;i++){var d=mepcp[i].dataset;mepcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mepp.length;i++){var e=mepp[i].dataset;mepp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mepd.length;i++)mepd[i].setAttribute('aria-pressed',String(+mepd[i].dataset.i===K.d));
-var g=K.guess!==null;mepw.hidden=!K.pending;meps.hidden=K.pending;mepg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending?1:0):2;shown(meppl,sh);shown(mepr,sh);shown(mepa,sh);
-if(K.pending){put(mepi,'','');putHTML(meppl,'');return;}
+var g=K.guess!==null;mepw.hidden=!K.pending;meps.hidden=K.pending;mepg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending||K.pending&&meppl._pre?1:0):2;shown(meppl,sh);shown(mepr,sh);shown(mepa,sh);
+if(K.pending){put(mepi,'','');if(!meppl._pre)putHTML(meppl,'');return;}
 if(!Q){put(mepi,'','');put(meps,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(meppl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return x===null?'—':(x>=0?'+':'−')+Math.abs(x*100).toFixed(2)+'%';},E=Q.edge,pt=function(x){return (x*100).toFixed(3);};
 put(mepi,'Rung 35 read the η side whole and left every circle within 0.11 points of the fine ruler, the ε half still a series: (D − a₂)ε + Hε² + Kε³ + Qε⁴, the series of log(ζ(c + ε) / ζ(c)) − log(A / αε). Here that half is read whole too, at the root itself: c + ε\'s own loop point (Newton), A = f^{L−1}(c + ε) − w(c + ε) from c + ε\'s own hops, ζ(c + ε) from the ray point retraced at c + ε, all as offsets from c\'s own orbits, for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), Newton from rung 35\'s root on every point of rung 32\'s finer rays. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed rung 35\'s rays (grey dotted) and the rays with both sides whole (white dashed).',
@@ -1028,8 +1028,8 @@ function rulers(L,pre){var K=L.wruler,Q=K.Q,i;
 for(i=0;i<mrlcp.length;i++){var d=mrlcp[i].dataset;mrlcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mrlp.length;i++){var e=mrlp[i].dataset;mrlp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mrld.length;i++)mrld[i].setAttribute('aria-pressed',String(+mrld[i].dataset.i===K.d));
-var g=K.guess!==null;mrlw.hidden=!K.pending;mrls.hidden=K.pending;mrlg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending?1:0):2;shown(mrlpl,sh);shown(mrlr,sh);shown(mrla,sh);
-if(K.pending){put(mrli,'','');putHTML(mrlpl,'');return;}
+var g=K.guess!==null;mrlw.hidden=!K.pending;mrls.hidden=K.pending;mrlg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending||K.pending&&mrlpl._pre?1:0):2;shown(mrlpl,sh);shown(mrlr,sh);shown(mrla,sh);
+if(K.pending){put(mrli,'','');if(!mrlpl._pre)putHTML(mrlpl,'');return;}
 if(!Q){put(mrli,'','');put(mrls,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mrlpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return x===null?'—':(x>=0?'+':'−')+Math.abs(x*100).toFixed(3);},pt=rulerPt;
 put(mrli,'Rung 36 read rung 27\'s whole equation with nothing expanded: its root is the parameter ray\'s own point, so what is left on each circle is two rulers disagreeing. The predicted rays are rung 32\'s Julia rays, 16 points a level, solved through; the measured are rung 28\'s Mandelbrot rays, 8 points a level; each cut is read off the chord between two points. Here the Mandelbrot rays are traced again at 16 and 32 points a level, down to the same inner circle, for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), and rung 36\'s gaps read against each with the same reader. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed rung 36\'s rays (grey dotted) and the Mandelbrot rays traced 32 points a level (white dashed).',
@@ -1096,8 +1096,8 @@ function limits(L,pre){var K=L.wlimit,Q=K.Q,i;
 for(i=0;i<mlmcp.length;i++){var d=mlmcp[i].dataset;mlmcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mlmp.length;i++){var e=mlmp[i].dataset;mlmp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mlmd.length;i++)mlmd[i].setAttribute('aria-pressed',String(+mlmd[i].dataset.i===K.d));
-var g=K.guess!==null;mlmw.hidden=!K.pending;mlms.hidden=K.pending;mlmg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending?1:0):2;shown(mlmpl,sh);shown(mlmr,sh);shown(mlma,sh);
-if(K.pending){put(mlmi,'','');putHTML(mlmpl,'');return;}
+var g=K.guess!==null;mlmw.hidden=!K.pending;mlms.hidden=K.pending;mlmg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending||K.pending&&mlmpl._pre?1:0):2;shown(mlmpl,sh);shown(mlmr,sh);shown(mlma,sh);
+if(K.pending){put(mlmi,'','');if(!mlmpl._pre)putHTML(mlmpl,'');return;}
 if(!Q){put(mlmi,'','');put(mlms,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mlmpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pt=limitPt,zh=!!window.__zh;
 put(mlmi,'Every rung from 28 to 36 read its measured gaps off a chord ruler: the Mandelbrot set\'s rays traced 8 points a level, each cut read off the straight chord between two points. Here the rays are traced 8, 16, 32 and 64 points a level for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), each circle\'s gap read off each, the order it converges at measured, and the gap carried to a ruler with no chord. Then the nine rungs\' answers are read again against that limit. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed rung 36\'s rays (grey dotted) and the rays traced 64 points a level (white dashed).',
@@ -1161,8 +1161,8 @@ function boths(L,pre){var K=L.wboth,Q=K.Q,i;
 for(i=0;i<mbtcp.length;i++){var d=mbtcp[i].dataset;mbtcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mbtp.length;i++){var e=mbtp[i].dataset;mbtp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mbtd.length;i++)mbtd[i].setAttribute('aria-pressed',String(+mbtd[i].dataset.i===K.d));
-var g=K.guess!==null;mbtw.hidden=!K.pending;mbts.hidden=K.pending;mbtg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending?1:0):2;shown(mbtpl,sh);shown(mbtr,sh);shown(mbta,sh);
-if(K.pending){put(mbti,'','');putHTML(mbtpl,'');return;}
+var g=K.guess!==null;mbtw.hidden=!K.pending;mbts.hidden=K.pending;mbtg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending||K.pending&&mbtpl._pre?1:0):2;shown(mbtpl,sh);shown(mbtr,sh);shown(mbta,sh);
+if(K.pending){put(mbti,'','');if(!mbtpl._pre)putHTML(mbtpl,'');return;}
 if(!Q){put(mbti,'','');put(mbts,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mbtpl,'');return;}
 var lo=Q.C.lo.join('/'),hi=Q.C.hi.join('/'),pt=bothPt,zh=!!window.__zh;
 put(mbti,'Rung 38 carried the measured side (the Mandelbrot rays) to a ruler with no chord, but rung 36\'s predicted rays kept their own: rung 32\'s Julia rays, 16 points a level, solved through. Here the predicted side is traced 8, 16, 32 and 64 points a level too for c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), each circle\'s predicted gap read off each, its order measured and carried to no chord, and set against rung 38\'s measured limit. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot rays (amber), and once guessed rung 36\'s rays (grey dotted) and the predicted rays traced 64 points a level (white dashed).',
@@ -1228,8 +1228,8 @@ function curves(L,pre){var K=L.wcurve,Q=K.Q,i;
 for(i=0;i<mcvcp.length;i++){var d=mcvcp[i].dataset;mcvcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mcvp.length;i++){var e=mcvp[i].dataset;mcvp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mcvd.length;i++)mcvd[i].setAttribute('aria-pressed',String(+mcvd[i].dataset.i===K.d));
-var g=K.guess!==null;mcvw.hidden=!K.pending;mcvs.hidden=K.pending;mcvg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending?1:0):2;shown(mcvpl,sh);shown(mcvr,sh);shown(mcva,sh);
-if(K.pending){put(mcvi,'','');putHTML(mcvpl,'');return;}
+var g=K.guess!==null;mcvw.hidden=!K.pending;mcvs.hidden=K.pending;mcvg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending||K.pending&&mcvpl._pre?1:0):2;shown(mcvpl,sh);shown(mcvr,sh);shown(mcva,sh);
+if(K.pending){put(mcvi,'','');if(!mcvpl._pre)putHTML(mcvpl,'');return;}
 if(!Q){put(mcvi,'','');put(mcvs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mcvpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return (x>=0?'+':'−')+Math.abs(x*100).toFixed(1)+'%';},pr=Q.predicted,ms=Q.measured,was=Q.was;
 put(mcvi,'Rung 30 moved each Julia ray\'s cut of c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+') by the signed dropped terms δ̃, to first order: Im δ̃ − Re δ̃ · dθ/d log r. Here the same move to second order: the stretch Re δ̃ carries the cut along the ray, and the ray\'s winding changes on the way (½θ″a²), so does the stretch (θ′aa′), and the turn is read where the point came from (− b′a). On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed the solved rays (grey dotted) and the same rays moved by e^δ̃ (white dashed): the cut the second order reads.',
@@ -1293,8 +1293,8 @@ function signs(L,pre){var K=L.wsign,Q=K.G,i;
 for(i=0;i<msgcp.length;i++){var d=msgcp[i].dataset;msgcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<msgp.length;i++){var e=msgp[i].dataset;msgp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<msgd.length;i++)msgd[i].setAttribute('aria-pressed',String(+msgd[i].dataset.i===K.d));
-var g=K.guess!==null;msgw.hidden=!K.pending;msgs.hidden=K.pending;msgg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending?1:0):2;shown(msgpl,sh);shown(msgr,sh);shown(msga,sh);
-if(K.pending){put(msgi,'','');putHTML(msgpl,'');return;}
+var g=K.guess!==null;msgw.hidden=!K.pending;msgs.hidden=K.pending;msgg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending||K.pending&&msgpl._pre?1:0):2;shown(msgpl,sh);shown(msgr,sh);shown(msga,sh);
+if(K.pending){put(msgi,'','');if(!msgpl._pre)putHTML(msgpl,'');return;}
 if(!Q){put(msgi,'','');put(msgs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(msgpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return (x>=0?'+':'−')+Math.abs(x*100).toFixed(1)+'%';},pr=Q.predicted,ms=Q.measured,was=Q.was;
 put(msgi,'Rung 29 read the terms rung 22\'s solved equation drops as a size. Here they keep their sign, on every Julia ray of c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), each point mapped through λ and solved: δ is a turn (Im) and a stretch (Re) of ε. Over the equation\'s own slope, δ̃ = δ / (1 − (D − a₂)ε), it moves each ray\'s cut by Im δ̃ − Re δ̃ × the ray\'s winding there; a gap moves by a ray\'s shift on the circle |ρ| times smaller minus its partner\'s on the circle. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed the solved rays (dotted grey) and the same rays moved by δ̃ (dashed white).',
@@ -1317,8 +1317,8 @@ function leaves(L,pre){var K=L.wleave,Q=K.L,i;
 for(i=0;i<mlvcp.length;i++){var d=mlvcp[i].dataset;mlvcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mlvp.length;i++){var e=mlvp[i].dataset;mlvp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mlvd.length;i++)mlvd[i].setAttribute('aria-pressed',String(+mlvd[i].dataset.i===K.d));
-var g=K.guess!==null;mlvw.hidden=!K.pending;mlvs.hidden=K.pending;mlvg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending?1:0):2;shown(mlvpl,sh);shown(mlvr,sh);shown(mlva,sh);
-if(K.pending){put(mlvi,'','');putHTML(mlvpl,'');return;}
+var g=K.guess!==null;mlvw.hidden=!K.pending;mlvs.hidden=K.pending;mlvg.hidden=!Q;var sh=!Q||!g?(Q&&!K.pending||K.pending&&mlvpl._pre?1:0):2;shown(mlvpl,sh);shown(mlvr,sh);shown(mlva,sh);
+if(K.pending){put(mlvi,'','');if(!mlvpl._pre)putHTML(mlvpl,'');return;}
 if(!Q){put(mlvi,'','');put(mlvs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mlvpl,'');return;}
 var CC=Q.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return (x*100).toFixed(1)+'%';},pr=Q.predicted,ms=Q.measured;
 put(mlvi,'Rung 26 found rung 22\'s solved equation off by no more than what it drops: h₂η² + h₃η³ from the hops, Hε² + Kε³ from the drift and the hops\' bend. Here those terms are read before any Mandelbrot ray is traced: along the first Julia ray of c = '+cz(Q.point)+' (the copy\'s fork, between '+lo+' and '+hi+'), each point mapped through λ. A gap sets a ray\'s cut on the circle |ρ| times smaller against its partner\'s on the circle, so what can move it is how much the dropped terms differ between those two circles; over the solved gap, that is the predicted miss, and where it reaches 5% is the predicted circle. On the picture: the circle (amber) and the one |ρ| times smaller (white), the Mandelbrot set\'s rays (amber), and once guessed the solved equation\'s rays (dotted grey) and the fine rays (dashed white).',
@@ -1382,8 +1382,8 @@ function wholes(L,pre){var K=L.wwhole,W=K.W,i;
 for(i=0;i<mwhcp.length;i++){var d=mwhcp[i].dataset;mwhcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mwhp.length;i++){var e=mwhp[i].dataset;mwhp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mwhd.length;i++)mwhd[i].setAttribute('aria-pressed',String(+mwhd[i].dataset.i===K.d));
-var g=K.guess!==null;mwhw.hidden=!K.pending;mwhs.hidden=K.pending;mwhg.hidden=!W;var sh=!W||!g?(W&&!K.pending?1:0):2;shown(mwhpl,sh);shown(mwhr,sh);shown(mwha,sh);
-if(K.pending){put(mwhi,'','');putHTML(mwhpl,'');return;}
+var g=K.guess!==null;mwhw.hidden=!K.pending;mwhs.hidden=K.pending;mwhg.hidden=!W;var sh=!W||!g?(W&&!K.pending||K.pending&&mwhpl._pre?1:0):2;shown(mwhpl,sh);shown(mwhr,sh);shown(mwha,sh);
+if(K.pending){put(mwhi,'','');if(!mwhpl._pre)putHTML(mwhpl,'');return;}
 if(!W){put(mwhi,'','');put(mwhs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mwhpl,'');return;}
 var CC=W.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return (x*100).toFixed(1)+'%';},sv=W.reach.solved;
 put(mwhi,'Rung 26 read rung 22\'s equation solved with its pieces as power series. Here neither side is expanded, round the copy\'s fork c = '+cz(W.point)+' (between '+lo+' and '+hi+'): A(ε) = z_L(c + ε) − w(c + ε) from c + ε\'s own hops, and ζ(c + ε) the Julia ray point pulled back from its own target at c + ε, then sent the same hops on; log A = log ζ is solved by Newton for each ray point, starting from rung 22\'s root. On the picture: the circle (amber) and the one |ρ| times smaller (white), the measured rays (amber), and once guessed rung 22\'s equation solved (dotted grey) and the whole equation (dashed white).','第 26 級讀嘅係第 22 級條方程，件件寫成冪級數再解。呢度兩邊都唔展開，圍住複製品嘅分叉 c = '+cz(W.point)+'（'+lo+' 同 '+hi+' 之間）：A(ε) = z_L(c + ε) − w(c + ε) 用 c + ε 自己嘅跳，ζ(c + ε) 係喺 c + ε 由自己目標拉返落嚟嘅 Julia 射線點，再跳同樣咁多下；log A = log ζ 每個射線點用 Newton 解，由第 22 級嘅根開始。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、量到嘅射線（黃色），估完之後仲有第 22 級解出嘅方程（灰色點線）同成條方程（白色虛線）。');
@@ -1403,8 +1403,8 @@ function pasts(L,pre){var K=L.wpast,V=K.V,i;
 for(i=0;i<mpecp.length;i++){var d=mpecp[i].dataset;mpecp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mpep.length;i++){var e=mpep[i].dataset;mpep[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mped.length;i++)mped[i].setAttribute('aria-pressed',String(+mped[i].dataset.i===K.d));
-var g=K.guess!==null;mpew.hidden=!K.pending;mpes.hidden=K.pending;mpeg.hidden=!V;var sh=!V||!g?(V&&!K.pending?1:0):2;shown(mpepl,sh);shown(mper,sh);shown(mpea,sh);
-if(K.pending){put(mpei,'','');putHTML(mpepl,'');return;}
+var g=K.guess!==null;mpew.hidden=!K.pending;mpes.hidden=K.pending;mpeg.hidden=!V;var sh=!V||!g?(V&&!K.pending||K.pending&&mpepl._pre?1:0):2;shown(mpepl,sh);shown(mper,sh);shown(mpea,sh);
+if(K.pending){put(mpei,'','');if(!mpepl._pre)putHTML(mpepl,'');return;}
 if(!V){put(mpei,'','');put(mpes,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mpepl,'');return;}
 var CC=V.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),pc=function(x){return (x*100).toFixed(1)+'%';},ed=V.edge<V.circles.length;
 put(mpei,'Rung 24 read the gap by pairing each cut with the nearest cut, so it had to stop where the gap reaches half the narrowest spacing between cuts: the edge. Here the reader knows which ray is which, round the copy\'s fork c = '+cz(V.point)+' (between '+lo+' and '+hi+'): the ρ-zoom carries the ray at angle θ to the ray at θ′ with 2^l θ′ = 2^(l+d) θ (here ray '+V.pair.map(function(j,k){return (k+1)+' → '+(j+1);}).join(', ')+'), and each ray\'s offset is followed outwards circle by circle. On the picture: the circle (amber) and the one |ρ| times smaller (white), the measured rays (amber), and once guessed the third order (dotted grey) and rung 22\'s equation solved (dashed white).','第 24 級讀個差係將每個切點配最近嗰個切點，所以個差去到切點之間最窄距離一半嘅地方就要停：條邊。呢度讀法知道邊條射線係邊條，圍住複製品嘅分叉 c = '+cz(V.point)+'（'+lo+' 同 '+hi+' 之間）：ρ 放大將角度 θ 嘅射線帶去 θ′ 嗰條，2^l θ′ = 2^(l+d) θ（呢度射線 '+V.pair.map(function(j,k){return (k+1)+' → '+(j+1);}).join('、')+'），每條射線嘅偏移由裏面一個圈一個圈跟出去。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、量到嘅射線（黃色），估完之後仲有三階（灰色點線）同第 22 級解出嘅方程（白色虛線）。');
@@ -1424,8 +1424,8 @@ function thirds(L,pre){var K=L.wthird,T=K.T,i;
 for(i=0;i<mthcp.length;i++){var d=mthcp[i].dataset;mthcp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mthp.length;i++){var e=mthp[i].dataset;mthp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mthd.length;i++)mthd[i].setAttribute('aria-pressed',String(+mthd[i].dataset.i===K.d));
-var g=K.guess!==null;mthw.hidden=!K.pending;mths.hidden=K.pending;mthg.hidden=!T;var sh=!T||!g?(T&&!K.pending?1:0):2;shown(mthpl,sh);shown(mthr,sh);shown(mtha,sh);
-if(K.pending){put(mthi,'','');putHTML(mthpl,'');return;}
+var g=K.guess!==null;mthw.hidden=!K.pending;mths.hidden=K.pending;mthg.hidden=!T;var sh=!T||!g?(T&&!K.pending||K.pending&&mthpl._pre?1:0):2;shown(mthpl,sh);shown(mthr,sh);shown(mtha,sh);
+if(K.pending){put(mthi,'','');if(!mthpl._pre)putHTML(mthpl,'');return;}
 if(!T){put(mthi,'','');put(mths,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mthpl,'');return;}
 var CC=T.S.X.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),sr=T.second,s2=sr.toEdge?'holds to the edge ('+T.lastSize+' of the copy)':'leaves 5% at '+sr.reach.toFixed(2)+' of the copy',z2=sr.toEdge?'一直去到邊（複製品 '+T.lastSize+'）都啱':'喺複製品 '+sr.reach.toFixed(2)+' 走出 5%';
 put(mthi,'Rung 24 carried rung 23\'s second order out to the whole copy round the copy\'s fork c = '+cz(T.point)+' (between '+lo+' and '+hi+'). Here the series goes one order further: the ε³ terms (α₄ and β₄, the hops\' fourth derivatives; F = d³/dc³ log ζ, D\'s second drift; and the cross terms that come with them), on the same thirteen circles with the same edge. One more line rides along: rung 22\'s own first-order equation, ε = λη · e^{b₂η + (D − a₂)ε}, solved on each ray point instead of expanded. On the picture: the circle (amber) and the one |ρ| times smaller (white), the measured rays (amber), and once guessed the second order (dotted grey) and the third order (dashed white).','第 24 級將第 23 級嘅二階帶到成個複製品，圍住複製品嘅分叉 c = '+cz(T.point)+'（'+lo+' 同 '+hi+' 之間）。呢度級數再多一階：ε³ 嗰幾項（α₄ 同 β₄，跳步嘅四階導數；F = d³/dc³ log ζ，D 嘅二次偏差；同埋跟住嚟嘅交叉項），用同樣十三個圈、同一條邊。仲多一條線：第 22 級自己嘅一階方程 ε = λη · e^{b₂η + (D − a₂)ε}，每個射線點直接解，唔展開。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、量到嘅射線（黃色），估完之後仲有二階（灰色點線）同三階（白色虛線）。');
@@ -1460,8 +1460,8 @@ function reaches(L,pre){var K=L.wreach,X=K.X,i;
 for(i=0;i<mrccp.length;i++){var d=mrccp[i].dataset;mrccp[i].setAttribute('aria-pressed',String(+d.k===K.c.k&&+d.n===K.c.n&&K.picked));}
 for(i=0;i<mrcp.length;i++){var e=mrcp[i].dataset;mrcp[i].setAttribute('aria-pressed',String(+e.k===K.f.k&&+e.n===K.f.n&&K.forkPicked));}
 for(i=0;i<mrcd.length;i++)mrcd[i].setAttribute('aria-pressed',String(+mrcd[i].dataset.i===K.d));
-var g=K.guess!==null;mrcw.hidden=!K.pending;mrcs.hidden=K.pending;mrcg.hidden=!X;var sh=!X||!g?(X&&!K.pending?1:0):2;shown(mrcpl,sh);shown(mrcr,sh);shown(mrca,sh);
-if(K.pending){put(mrci,'','');putHTML(mrcpl,'');return;}
+var g=K.guess!==null;mrcw.hidden=!K.pending;mrcs.hidden=K.pending;mrcg.hidden=!X;var sh=!X||!g?(X&&!K.pending||K.pending&&mrcpl._pre?1:0):2;shown(mrcpl,sh);shown(mrcr,sh);shown(mrca,sh);
+if(K.pending){put(mrci,'','');if(!mrcpl._pre)putHTML(mrcpl,'');return;}
 if(!X){put(mrci,'','');put(mrcs,'Pick a small copy and a fork.','揀一個細複製品同一個分叉。');putHTML(mrcpl,'');return;}
 var XX=X.S.X,CC=XX.C,lo=CC.lo.join('/'),hi=CC.hi.join('/'),C10=X.circles[M.REACH_START],q10=C10.r2.toFixed(2);
 put(mrci,'Rung 23\'s second order held within 5% on all of rung 20\'s circles round the copy\'s fork c = '+cz(X.point)+' (between '+lo+' and '+hi+'), the biggest a tenth of the copy. Here the circles go on out to the whole copy: thirteen of them, from a hundredth of the copy to all of it, each measured as rung 20 measures (the cuts on r and on r / |ρ|, turned by arg ρ) and set against the first order (rung 22) and the second order (rung 23). The measurement has its own edge: a gap is read by pairing each cut with the nearest one, so once the gap reaches half the narrowest spacing between cuts it can no longer tell a ray from its neighbour; circles past that edge are drawn, not counted. An order leaves 5% where it misses on two circles in a row (one stray miss is rounding in the rays). On the picture: the circle (amber) and the one |ρ| times smaller (white), the measured rays (amber), and once guessed the first order (dotted grey) and the second order (dashed white).','第 23 級嘅二階喺第 20 級所有圈都喺 5% 以內，圍住複製品嘅分叉 c = '+cz(X.point)+'（'+lo+' 同 '+hi+' 之間），最大嗰個係複製品十分一。呢度啲圈繼續向外，去到成個複製品：十三個，由複製品百分一到成個，每個都用第 20 級嘅方法量（r 同 r / |ρ| 上面嘅切點，轉 arg ρ），再同一階（第 22 級）同二階（第 23 級）比。量法有自己嘅邊：個差係將每個切點配最近嗰個嚟讀，所以差去到切點之間最窄距離嘅一半，就分唔到一條射線同佢隔籬嗰條；過咗呢條邊嘅圈照畫，但唔計。一個階連續兩個圈差過 5% 先算走出 5%（單獨一個係射線嘅捨入）。圖上：個圈（黃色）同細 |ρ| 倍嗰個（白色）、量到嘅射線（黃色），估完之後仲有一階（灰色點線）同二階（白色虛線）。');
