@@ -5782,7 +5782,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       const own = (L, n) => L.every((x) => { const bh = x.pass ? 32 : 8; for (let r = x.y; r < x.y + x.h; r++) if (Math.floor(r / bh) % n !== x.w) return false; return true; });
       const once = (L) => { const c = new Array(100).fill(0); L.forEach((x) => { for (let r = x.y; r < x.y + x.h; r++) c[r]++; }); return c.every((v) => v === 1); };
       for (const s of ['', '?md=20&mc=1.9&mt=1.4', '?md=3', '?x=-0.75&y=0.1&z=40&j=1&cx=-0.12&cy=0.75']) {
-        const a = paint83(s, { worker: false, then: ['zoomIn'] }), b = paint83(s, { worker: true, cores: 8, then: ['zoomIn'] });
+        const a = paint83(s, { worker: false, then: ['zoomIn'] }), b = paint83(s, { worker: true, cores: 4, then: ['zoomIn'] });
         if (!a.pic.equals(b.pic)) s84.push(s + ': final picture differs');
         if (!a.boot.equals(b.boot)) s84.push(s + ': boot picture differs');
         const p = b.log.posts.filter((m) => m.p);
@@ -5798,23 +5798,51 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       }
       const one = paint83('', { worker: true, cores: 2, then: ['zoomIn'] }), p1 = one.log.posts.filter((m) => m.p);
       if (p1.length !== 1 || p1[0].n !== 1 || one.log.bands.some((x) => x.w !== 0)) s84.push('2 cores: not one worker');
-      const held = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, cores: 8, hold: 1, then: ['zoomIn'] }), ref = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, then: ['zoomIn'] });
+      const held = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, cores: 4, hold: 1, then: ['zoomIn'] }), ref = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, then: ['zoomIn'] });
       if (!held.pic.equals(ref.pic) || !(held.log.held > 0)) s84.push('held: a late coarse band covered a sharp row (' + held.log.held + ' held)');
       // the held bands land in one go: a frame puts for PUT_BUDGET (8 ms; this clock ticks 1 a read) and leaves the rest to the next
       if (!(held.log.held >= 8) || !(held.log.maxPuts < held.log.held) || !(held.log.maxPuts <= 9)) s84.push('held: ' + held.log.held + ' bands queued at once, a frame put ' + held.log.maxPuts + ' (budget 8 reads)');
       ok(s84.length === 0 && seen84.b0 >= 8 && seen84.b1 >= 8,
         'step 84: two drawing workers (4 cores or more) draw interleaved row bands, the page puts them in any order and the canvas is the page\'s own picture byte for byte (Mandelbrot, rungs 3 and 20, a Julia set); a late coarse band never covers a sharp row; one worker on 2 cores' + (s84.length ? ': ' + s84 : '') + ' ' + JSON.stringify(seen84));
-      const steps = ['zoomIn', 'bands:3', 'zoomOut'], c = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, then: steps }), d = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, cores: 8, then: steps });
+      const steps = ['zoomIn', 'bands:3', 'zoomOut'], c = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, then: steps }), d = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, cores: 4, then: steps });
       const pd = d.log.posts.filter((m) => m.p), ids = [...new Set(pd.map((m) => m.id))];
       ok(ids.length === 2 && pd.length === 4 && c.pic.equals(d.pic) && d.log.staleIn >= 1,
         `step 84: a newer picture's id stops both workers' older one (${d.log.staleIn} late bands, none put) and the canvas is the newer picture byte for byte`);
-      const f1 = paint83('', { worker: true, cores: 8, fail: 1, then: ['zoomIn'] }), fa = paint83('', { worker: true, cores: 8, failAll: true, then: ['zoomIn'] }), r0 = paint83('', { worker: false, then: ['zoomIn'] });
+      const f1 = paint83('', { worker: true, cores: 4, fail: 1, then: ['zoomIn'] }), fa = paint83('', { worker: true, cores: 4, failAll: true, then: ['zoomIn'] }), r0 = paint83('', { worker: false, then: ['zoomIn'] });
       const last = f1.log.posts.filter((m) => m.p).pop();
       ok(r0.pic.equals(f1.pic) && f1.log.warn.some((m) => /the drawing worker failed \(boom\); drawing with the other worker/.test(m)) && last && last.n === 1 && f1.log.bands.some((x) => x.id === last.id && x.pass === 1) &&
         r0.pic.equals(fa.pic) && fa.log.warn.some((m) => /drawing on the main thread/.test(m)) && fa.log.bands.length === 0,
         'step 84: a failing drawing worker warns and the other draws the picture alone; both failing, the page draws it; byte for byte each time');
-      ok(/var BANDS = \[8, 32\];/.test(msrc74) && /var PUT_BUDGET = 8;/.test(msrc74) && /return hc >= 4 \? 2 : 1;/.test(msrc74) && /SLICE, d\.k \|\| 0, d\.n \|\| 1\)/.test(wsrc83),
+      ok(/var BANDS = \[8, 32\];/.test(msrc74) && /var PUT_BUDGET = 8;/.test(msrc74) && /: hc >= 4 \? 2 : 1;/.test(msrc74) && /SLICE, d\.k \|\| 0, d\.n \|\| 1\)/.test(wsrc83),
         'step 84: bands of 8 rows (coarse) and 32 (sharp); two workers from 4 cores; draw-worker.js passes its k of n to drawSlices');
+    }
+    // Step 90: min(4, cores − 2) drawing workers on 6 cores or more, two on 4–5, one below; ?dw=1…8 sets the count (the
+    // measure's hook, scripts/final-split.mjs --workers=N), opts.drawWorkers over both. Four workers draw interleaved bands
+    // b mod 4 and the canvas is the page's own picture byte for byte (Mandelbrot, rungs 3, 20 and 22, two Julia sets); a newer
+    // id stops all four; one of four failing leaves the picture to the other three.
+    {
+      const s90 = [], seen = {};
+      const own = (L, n) => L.every((x) => { const bh = x.pass ? 32 : 8; for (let r = x.y; r < x.y + x.h; r++) if (Math.floor(r / bh) % n !== x.w) return false; return true; });
+      const once = (L) => { const c = new Array(100).fill(0); L.forEach((x) => { for (let r = x.y; r < x.y + x.h; r++) c[r]++; }); return c.every((v) => v === 1); };
+      const count = (search, cores) => { const r = paint83(search, { worker: true, cores, then: ['zoomIn'] }), p = r.log.posts.filter((m) => m.p); return p.length && p.every((m) => m.n === p.length && m.id === p[0].id) ? p.length : -p.length; };
+      for (const [cores, n] of [[2, 1], [3, 1], [4, 2], [5, 2], [6, 4], [8, 4], [10, 4], [12, 4], [16, 4]]) { const got = count('', cores); seen['c' + cores] = got; if (got !== n) s90.push(cores + ' cores: ' + got + ' workers, not ' + n); }
+      for (const [q, cores, n] of [['?dw=3', 8, 3], ['?dw=1', 8, 1], ['?dw=6', 2, 6], ['?dw=9', 8, 4], ['?dw=0', 4, 2], ['?dw=x', 2, 1]]) { const got = count(q, cores); if (got !== n) s90.push(q + ' on ' + cores + ' cores: ' + got + ' workers, not ' + n); }
+      for (const s of ['', '?md=20&mc=1.9&mt=1.4', '?md=22&mc=1.9&mt=1.4', '?md=3', '?x=-0.75&y=0.1&z=40&j=1&cx=-0.12&cy=0.75', '?x=0&y=0&z=1&j=1&cx=-0.4&cy=0.6']) {
+        const a = paint83(s, { worker: false, then: ['zoomIn'] }), b = paint83(s, { worker: true, cores: 8, then: ['zoomIn'] });
+        if (!a.pic.equals(b.pic)) s90.push(s + ': final picture differs');
+        const p = b.log.posts.filter((m) => m.p);
+        if (p.length !== 4 || p.some((m, i) => m.k !== i || m.n !== 4 || m.id !== p[0].id)) { s90.push(s + ': not one picture posted to four workers as k 0…3 of 4'); continue; }
+        const B = b.log.bands.filter((x) => x.id === p[0].id);
+        if (!once(B.filter((x) => x.pass === 0)) || !once(B.filter((x) => x.pass === 1)) || !own(B, 4) || !B.every((x) => x.tr)) s90.push(s + ': bands do not cover each row once a pass, interleaved b mod 4, transferred');
+        for (let w = 0; w < 4; w++) seen['b' + w] = (seen['b' + w] || 0) + B.filter((x) => x.w === w).length;
+      }
+      const steps = ['zoomIn', 'bands:5', 'zoomOut'], c = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, then: steps }), d = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, cores: 8, then: steps });
+      const pd = d.log.posts.filter((m) => m.p);
+      if (new Set(pd.map((m) => m.id)).size !== 2 || pd.length !== 8 || !c.pic.equals(d.pic) || !(d.log.staleIn >= 1)) s90.push('newer id: ' + pd.length + ' posts, ' + d.log.staleIn + ' late bands, same picture ' + c.pic.equals(d.pic));
+      const f1 = paint83('', { worker: true, cores: 8, fail: 1, then: ['zoomIn'] }), r0 = paint83('', { worker: false, then: ['zoomIn'] }), last = f1.log.posts.filter((m) => m.p).pop();
+      if (!r0.pic.equals(f1.pic) || !last || last.n !== 3 || !f1.log.warn.some((m) => /drawing with the other worker/.test(m))) s90.push('one of four failing: last post n ' + (last && last.n) + ', same picture ' + r0.pic.equals(f1.pic));
+      ok(s90.length === 0 && [0, 1, 2, 3].every((w) => seen['b' + w] >= 8) && /return hc >= 6 \? Math\.min\(4, hc - 2\) : hc >= 4 \? 2 : 1;/.test(msrc74) && /var dw = parseQuery\(location\.search\)\.dw;/.test(msrc74),
+        'step 90: min(4, cores − 2) drawing workers from 6 cores (two on 4–5, one below), ?dw=1…8 sets the count; four workers draw bands b mod 4 and the canvas is the page\'s own picture byte for byte; a newer id stops all four; one of four failing leaves it to three' + (s90.length ? ': ' + s90 : '') + ' ' + JSON.stringify(seen));
     }
   }
   // --- Step 75: the table fill's flight recorder (table … --capture=<dir>: every fill task over the bar of thread time kept) ---
@@ -8769,6 +8797,34 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     /ws\[wi\]\.w\.postMessage\(\{ id: id, p: dp, k: wi, n: ws\.length \}\)/.test(ms89) && /ctx\.putImageData\(new ImageData\(d\.buf, a\.cw, d\.h\), 0, d\.y\)/.test(ms89) &&
     ss.includes(HEADFUL) && fs89.includes(HEADFUL) && bad === 2,
     `step 89: scripts/final-split.mjs splits a pick's final picture into page / start / draw (busy, idle) / hand / put on one clock, the later worker's band the last (${JSON.stringify(v[0])}), no picture or an unput sharp band gives none (${v[1]}, ${v[2]}); its page probe files sends with p and bands by their buffer with the put's end (${JSON.stringify(pageGot)}), its worker probe stamps posts with buffers, files pictures and times port handlers as slices (${JSON.stringify(workerGot)}); the seams it rides on hold (draw-worker.js tick and transfer, the page's post and put); --headful in it and step-split.mjs; missing arguments refused (exit ${bad})`);
+}
+
+// Step 90: scripts/worker-boot.mjs times each drawing worker from the page's `new Worker` to its { ready } (mandel.js loaded,
+// its wasm compiled) and reads its JS heap; scripts/final-split.mjs --workers=N opens the page with ?dw=N (the page's hook).
+{
+  const cp = require('child_process'), vm = require('vm'), wbp = path.join(__dirname, 'scripts', 'worker-boot.mjs'), fsp = path.join(__dirname, 'scripts', 'final-split.mjs');
+  const code = `import(${JSON.stringify(require('url').pathToFileURL(wbp).href)}).then((m) => {
+    const wb = [{ url: '/both-worker.js', made: 1, ready: 3 }, { url: '/draw-worker.js', made: 10, ready: 28 }, { url: '/draw-worker.js', made: 11, ready: null }];
+    const b = m.bootOf(wb, [2097152, null]), rows = [{ n: 2, firstIdle: 140, boot: [{ ms: 18, heap: 1048576 }, { ms: 30, heap: 1048576 }] }, { n: 2, firstIdle: 150, boot: [{ ms: 20, heap: 2097152 }, { ms: 22, heap: 1048576 }] }];
+    console.log(JSON.stringify([b, m.summarize(rows), m.BOOT_PROBE]));
+  })`;
+  const r = cp.spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' }), v = r.status === 0 ? JSON.parse(r.stdout) : [];
+  // the boot probe on a stub page: each Worker filed with its url and time made, its first { ready } stamped, a later one not
+  let got = null;
+  if (v[2]) {
+    let now = 0; function W(u) { this.ls = []; } W.prototype.addEventListener = function (t, f) { this.ls.push(f); };
+    const c = { performance: { timeOrigin: 100, now: () => now }, Worker: W }; c.window = c; vm.createContext(c); vm.runInContext(v[2], c);
+    now = 1; const w = new c.Worker('/draw-worker.js'); now = 7; w.ls.forEach((f) => f({ data: { id: 1 } })); now = 9; w.ls.forEach((f) => f({ data: { ready: 1 } })); now = 12; w.ls.forEach((f) => f({ data: { ready: 1 } }));
+    got = [c.window.__wb, w instanceof W];
+  }
+  const fs90 = fs.readFileSync(fsp, 'utf8'), bad = cp.spawnSync(process.execPath, [wbp, 'http://a'], { encoding: 'utf8' }).status;
+  // the URL final-split builds for --workers=N, run on its own line of source
+  const qline = (fs90.match(/const q0 = [^\n]*/) || [''])[0].replace(/, url = .*$/, ''), Q = (md, WN) => vm.runInNewContext(qline + '; q', { md, WN });
+  ok(r.status === 0 && JSON.stringify(v[0]) === '[{"k":0,"ms":18,"heap":2097152},{"k":1,"ms":null,"heap":null}]' &&
+    JSON.stringify(v[1]) === '{"2":{"runs":2,"workers":2,"bootMed":21,"lastReady":26,"heapPerWorkerMB":1,"firstIdle":145}}' &&
+    JSON.stringify(got) === '[[{"url":"/draw-worker.js","made":101,"ready":109}],true]' && bad === 2 &&
+    Q(0, 4) === '?dw=4' && Q(22, 3) === '?md=22&mc=1.9&mt=1.4&dw=3' && Q(8, 2) === '?md=8&dw=2' && Q(22, null) === '?md=22&mc=1.9&mt=1.4' && /WN = opt\('workers'\)/.test(fs90),
+    `step 90: scripts/worker-boot.mjs files each drawing worker's made → ready and heap (${JSON.stringify(v[0])}), sums runs (${JSON.stringify(v[1])}), its probe stamps the first ready only; final-split --workers=N opens ?dw=N (${Q(22, 3)})`);
 }
 
 Promise.all(asyncChecks).then(() => {

@@ -6031,11 +6031,16 @@
     // each drawing interleaved row bands of the same picture, so the final picture comes in about half the worker time. Bands
     // come in any order: each row's level (0 none, 1 coarse, 2 sharp) is kept, a coarse band never covers a sharp row, the
     // stage is ready once every row holds at least the coarse pass, and the picture is done once every row is sharp.
+    // Step 90: more workers where the device has the cores: min(4, hardwareConcurrency − 2) on 6 or more (two cores left to
+    // the page and the browser), still two on 4–5 and one below. Measured in headful Chrome at 4x (scripts/final-split.mjs
+    // --workers=N, three runs): the final picture after a pick on rung 22 83–87 ms with two, 59–62 with three, 47–50 with four.
     var drawers = [], drawQ = [], drawPut = false, drawAt = null;
     function drawCount() {
       if (opts.drawWorkers) return Math.max(1, Math.floor(opts.drawWorkers));
+      var dw = parseQuery(location.search).dw;  // step 90: ?dw=1…8 sets the count, for scripts/final-split.mjs --workers=N
+      if (/^[1-8]$/.test(dw || '')) return +dw;
       var hc = typeof navigator !== 'undefined' && navigator && navigator.hardwareConcurrency;
-      return hc >= 4 ? 2 : 1;
+      return hc >= 6 ? Math.min(4, hc - 2) : hc >= 4 ? 2 : 1;
     }
     function drawReady() { var r = []; for (var i = 0; i < drawers.length; i++) if (drawers[i].ready) r.push(drawers[i]); return r; }
     function drawStart() {

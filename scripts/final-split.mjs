@@ -15,7 +15,8 @@
 // Worker throttling: CDP's Emulation.setCPUThrottlingRate is page-only ("Operation is only supported for pages, not
 // workers"), so at --cpu=4 the page runs 4x slower and the workers at full speed; this tool says so in its output and
 // prints the workers' busy ms as measured (not scaled).
-//   node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful]
+//   node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful] [--workers=N]
+//     --workers=N: open the page with ?dw=N (1…8 drawing workers; the page's default otherwise)
 //     --headful: a real Chrome window (420 × 900) instead of headless, whose frame clock is the display's
 //   node scripts/final-split.mjs --summarize <out.json> …
 import fs from 'node:fs';
@@ -99,9 +100,9 @@ if (isMain && process.argv[2] === '--summarize') {
   for (const f of process.argv.slice(3)) { const j = JSON.parse(fs.readFileSync(f, 'utf8')), s = summarize(j.rungs); console.log(f + ` (cpu ${j.cpu}, ${j.headful ? 'headful' : 'headless'}, workers throttled: ${j.workersThrottled}, idle rAF ${j.rungs.map((r) => r.rafMs).join(' / ')} ms)`); for (const md in s.by) console.log(line(md, s.by[md])); console.log(line('all', s.all)); }
 } else if (isMain) {
   const argv = process.argv.slice(2), opt = (k) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); return a ? +a.slice(k.length + 3) : null; };
-  const CPU = opt('cpu') || 1;
+  const CPU = opt('cpu') || 1, WN = opt('workers');  // --workers=N: the page's ?dw=N (step 90), N drawing workers
   const [base, out, mdList, portArg] = argv.filter((a) => !a.startsWith('--'));
-  if (!base || !out || !mdList || !(CPU >= 1)) { console.error('usage: node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful]  |  --summarize <out.json> …'); process.exit(2); }
+  if (!base || !out || !mdList || !(CPU >= 1)) { console.error('usage: node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful] [--workers=N]  |  --summarize <out.json> …'); process.exit(2); }
   const lsrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'ladder-longtasks.mjs'), 'utf8');
   const PICKS = vm.runInNewContext(lsrc.slice(lsrc.indexOf('const PICKS = {'), lsrc.indexOf('const results = {};')) + '; PICKS', {});
   const mds = mdList.split(',').map(Number), port = +(portArg || 9437), B = base.replace(/\/+$/, '');
@@ -135,7 +136,7 @@ if (isMain && process.argv[2] === '--summarize') {
       if (CPU > 1) await send('Emulation.setCPUThrottlingRate', { rate: CPU }, S);
       await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, S);
       await send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_PROBE }, S);
-      const q = (!md ? '' : md >= 13 ? `?md=${md}&mc=1.9&mt=1.4` : `?md=${md}`), url = `${B}/${q}`;
+      const q0 = (!md ? '' : md >= 13 ? `?md=${md}&mc=1.9&mt=1.4` : `?md=${md}`), q = WN ? `${q0 ? q0 + '&' : '?'}dw=${WN}` : q0, url = `${B}/${q}`;
       await send('Page.navigate', { url }, S);
       const idle = `(function(){var s=document.getElementById('stage');return document.readyState==='complete'&&s&&s.getAttribute('aria-busy')==='false';})()`;
       const t0 = Date.now(); while (Date.now() - t0 < 120000 && !(await ev(idle))) await sleep(100);
