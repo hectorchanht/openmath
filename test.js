@@ -5533,6 +5533,73 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       `step 86: interior points stop on their cycle (4 calls at maxIter 2e9 in ${ms86} ms, under 1000); a slow escaper near the cusp keeps its count`);
     ok(mut86.length > 0,'step 86: a tolerance check (|Δ| < 1e-3 in place of ===) changes the picture on some view, so the seam above catches it: ' + JSON.stringify(mut86));
 
+    // Step 87: the escape loop as WebAssembly SIMD in drawBand (the drawing workers' loop): four pixels' orbits a loop in two f64x2
+    // vectors, the same sums in the same order as escape / escapeJulia, the smooth count's log-log in JS from each lane's final hop
+    // and x² + y². The picture it draws must be the JS loop's byte for byte: the page's own picture (p as it posts it to its worker)
+    // on Mandelbrot, rungs 3 and 20, two Julia sets (the basilica-like c = −0.12+0.75i at 40x, a Siegel disc c = −0.4+0.6i) and a
+    // slow-escape view near the cusp, both passes; the night colour, a turn (rungs 18–19), banded hops, rows with no pixel or one left after the big
+    // bulbs, a row wider than the module's first memory page. A mutant that sums x = x² − (y² − cx) (a reassociation, the kind of
+    // rounding an FMA contraction brings) changes it; a host with no wasm SIMD keeps the JS loop and the same picture.
+    {
+      const load87 = (src, wa) => { const mod = { exports: {} }; new Function('module', 'exports', 'WebAssembly', src)(mod, mod.exports, wa); return mod.exports; };
+      const capture87 = (search) => {
+        let got = null;
+        const ctx2d = () => new Proxy({}, { get: (o, k) => { if (k in o) return o[k];
+          if (k === 'createImageData') return (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
+          if (k === 'getImageData') return (a, b, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) });
+          if (k === 'measureText') return () => ({ width: 10 });
+          if (/^create.*Gradient$/.test(k)) return () => ({ addColorStop() {} });
+          return () => {}; }, set: (o, k, v) => { o[k] = v; return true; } });
+        const el = () => ({ width: 300, height: 150, style: {}, dataset: {}, getContext: () => ctx2d(), getBoundingClientRect: () => ({ width: 90, height: 70, left: 0, top: 0 }),
+          setAttribute() {}, removeAttribute() {}, addEventListener() {}, removeEventListener() {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+        const c = { setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: () => 0, cancelAnimationFrame() {},
+          location: { search, pathname: '/' }, history: { replaceState() {}, pushState() {} }, document: { createElement: () => el(), hidden: false, addEventListener() {} },
+          performance: { now: () => 0 }, devicePixelRatio: 2, addEventListener() {}, removeEventListener() {}, structuredClone, console: { warn() {}, log() {}, error() {} },
+          ImageData: function (d, w, h) { this.data = d; this.width = w; this.height = h; } };
+        c.Worker = function (url) {
+          let h = null;
+          Object.defineProperty(this, 'onmessage', { get: () => h, set: (f) => { h = f; if (/draw-worker/.test(url)) f({ data: { ready: 1 } }); } });
+          this.addEventListener = () => {};
+          this.postMessage = (m) => { if (/draw-worker/.test(url) && m.p && !got) got = m.p; };
+        };
+        c.window = c; c.self = c; vm.createContext(c); vm.runInContext(msrc74, c);
+        c.OpenMathMandel.mount({ canvas: el(), over: el(), stage: el(), onLadder() {}, onView() {} });
+        return got && JSON.parse(JSON.stringify(got));
+      };
+      const W87 = load87(msrc74, WebAssembly), J87 = load87(msrc74, { validate: () => false });
+      const fmaMut = msrc74.replace("get(X2), get(Y2), v(V_SUB), get(vg(g, 'CX')), v(V_ADD), set(X),", "get(X2), get(Y2), get(vg(g, 'CX')), v(V_SUB), v(V_SUB), set(X),"), F87 = load87(fmaMut, WebAssembly);
+      const ps87 = [], s87 = [], m87 = [], j87 = [];
+      for (const s of ['', '?md=3', '?md=20&mc=1.9&mt=1.4', '?x=-0.75&y=0.1&z=40&j=1&cx=-0.12&cy=0.75', '?x=0&y=0&z=1&j=1&cx=-0.4&cy=0.6', '?x=0.2501&y=0&z=400']) {
+        const p = capture87(s);
+        if (!p) { s87.push(s + ': no picture posted'); continue; }
+        ps87.push([s, p]);
+      }
+      const base87 = ps87.length && ps87[0][1];
+      if (base87) {  // the night colour, a turn (rungs 18–19's turnBack, on the Julia set), banded hops, empty and one-pixel rows (the cardioid's middle), a row of 3000 pixels
+        ps87.push(['lit', Object.assign({}, base87, { lit: true })], ['turned', Object.assign({}, ps87[3][1], { tl: [0.8, 0.35], tP: [0.01, -0.02] })], ['flat', Object.assign({}, base87, { flat: true })],
+          ['empty rows', Object.assign({}, base87, { cw: 2, ch: 3, re0: -0.2, im0: 0.01, u: 0.001 })],
+          ['one left', Object.assign({}, base87, { cw: 3, ch: 2, re0: 0.2, im0: 0.01, u: 0.2 })],
+          ['wide', Object.assign({}, base87, { cw: 3000, ch: 3, re0: -2.2, im0: 0.3, u: 0.001 })]);
+      }
+      for (const [s, p] of ps87) for (const block of [8, 1]) {
+        W87.wasmEscape(false); const js = Buffer.from(W87.drawBand(p, block, 0, p.ch).buffer);
+        W87.wasmEscape(true); const wa = Buffer.from(W87.drawBand(p, block, 0, p.ch).buffer);
+        if (!wa.equals(js)) s87.push(s + ' block ' + block);
+        if (!Buffer.from(F87.drawBand(p, block, 0, p.ch).buffer).equals(js)) m87.push(s + ' block ' + block);
+        if (!Buffer.from(J87.drawBand(p, block, 0, p.ch).buffer).equals(js)) j87.push(s + ' block ' + block);
+      }
+      ok(W87.wasmEscape() && W87.WASM_ESCAPE instanceof Uint8Array && WebAssembly.validate(W87.WASM_ESCAPE) && ps87.length === 12 && s87.length === 0,
+        'step 87: the wasm SIMD loop draws the JS loop\'s picture byte for byte (the page\'s p on Mandelbrot, rungs 3 and 20, two Julia sets, the cusp at 400x; the night colour, a turn, banded hops, empty and one-pixel rows, a 3000-pixel row; coarse and sharp passes)' + (s87.length ? ': differs ' + s87 : ''));
+      ok(fmaMut !== msrc74 && m87.length > 0, 'step 87: a mutant summing x = x² − (y² − cx) in the wasm loop (an FMA-like rounding change) changes the picture, so the seam above catches it: ' + JSON.stringify(m87));
+      ok(!J87.wasmEscape() && j87.length === 0, 'step 87: a host with no wasm SIMD (WebAssembly.validate false) keeps the JS loop and the same picture' + (j87.length ? ': differs ' + j87 : ''));
+      // pinned: two f64x2 vectors, plain IEEE add / sub / mul (no relaxed-simd), the sums of escape's own lines, the worker's loop
+      ok(/var WASM_VECTORS = 2;/.test(msrc74) && /V_ADD = 0xf0, V_SUB = 0xf1, V_MUL = 0xf2;/.test(msrc74) && !/relaxed_|fma\(|V_FMA/i.test(msrc74) &&
+        msrc74.includes("get(TWO), get(X), v(V_MUL), get(Y), v(V_MUL), get(vg(g, 'CY')), v(V_ADD), set(Y),") &&
+        msrc74.includes("get(X2), get(Y2), v(V_SUB), get(vg(g, 'CX')), v(V_ADD), set(X),") && msrc74.includes('lane(vg(g, \'LIM\'), ln, f(PERIOD_FIRST))') &&
+        /ns = !p\.flat && wasmEscape\(\) && new Float64Array/.test(msrc74) && /ns\[c\] = i < 0 \|\| i >= mi \? -1 : i \+ 1 - Math\.log\(Math\.log\(Math\.sqrt\(w\.or\[k\]\)\)\) \/ Math\.LN2;/.test(msrc74),
+        'step 87: the wasm loop is two f64x2 vectors of plain add / sub / mul with escape\'s sums and Brent\'s first save at PERIOD_FIRST, drawBand runs it when the colouring is smooth, the log-log in JS as escape has it');
+    }
+
     // Step 83: the picture drawn in draw-worker.js. One event loop (tasks and frames in one queue) runs the page and the
     // worker; the worker is the real draw-worker.js in its own context (importScripts runs the same mandel.js), its messages
     // structured-cloned both ways. The canvas keeps every fillRect and putImageData, and the picture as it stood when the

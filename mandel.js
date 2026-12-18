@@ -117,12 +117,14 @@
   // rim takes longer than the view's maxIter (the plain explorer: median 250 hops against 120), and a Siegel disc's interior
   // never repeats: those pay the compare (1–10% of their loop) for nothing. Only the path to -1 changes, never a value.
   var PERIOD_FIRST = 8;
+  // The two biggest regions skipped outright (they never escape): the main cardioid and the period-2 bulb.
+  function bigBulbs(cx, cy) {
+    var q = (cx - 0.25) * (cx - 0.25) + cy * cy;
+    return q * (q + (cx - 0.25)) <= 0.25 * cy * cy || (cx + 1) * (cx + 1) + cy * cy <= 0.0625;
+  }
   // Smooth escape count for c = (cx, cy); -1 when c stays bounded for maxIter steps (inside the set).
   function escape(cx, cy, maxIter) {
-    // Skip the two biggest regions outright: the main cardioid and the period-2 bulb.
-    var q = (cx - 0.25) * (cx - 0.25) + cy * cy;
-    if (q * (q + (cx - 0.25)) <= 0.25 * cy * cy) return -1;
-    if ((cx + 1) * (cx + 1) + cy * cy <= 0.0625) return -1;
+    if (bigBulbs(cx, cy)) return -1;
     var x = 0, y = 0, x2 = 0, y2 = 0, i = 0, sx = 0, sy = 0, lim = PERIOD_FIRST;
     while (i < maxIter && x2 + y2 <= 256) {
       y = 2 * x * y + cy;
@@ -193,9 +195,7 @@
   // orbit() calls escaped), or -1 when it stays within 2 for maxIter hops (inside: painted night).
   // Mandelbrot: z0 = 0, c = (cx, cy). Julia: z0 = (zx, zy), c fixed. A start already past 2 is hop 0.
   function escapeHops(cx, cy, maxIter) {
-    var q = (cx - 0.25) * (cx - 0.25) + cy * cy;
-    if (q * (q + (cx - 0.25)) <= 0.25 * cy * cy) return -1;    // main cardioid: never escapes
-    if ((cx + 1) * (cx + 1) + cy * cy <= 0.0625) return -1;    // period-2 bulb: never escapes
+    if (bigBulbs(cx, cy)) return -1;
     return hopsFrom(0, 0, cx, cy, maxIter);
   }
   function escapeHopsJulia(zx, zy, cx, cy, maxIter) { return hopsFrom(zx, zy, cx, cy, maxIter); }
@@ -4293,20 +4293,167 @@
   // cw × h × 4 bytes; each block filled with the colour at its centre, cut at the canvas edge, the same sums as render's own
   // loop (cy = im0 − (row + block / 2)·u, re = re0 + (col + block / 2)·u, turnBack on rungs 18–19), so the same bytes as
   // its fillRect / putImageData.
+  // Step 87: with the wasm loop (wasmEscape()), each row's smooth counts come from wasmRow first, the colours from them as
+  // pixelColour has it; banded hops (rung 3's flat colouring) keep the JS loop.
   function drawBand(p, block, y, h) {
-    var cw = p.cw, out = new Uint8ClampedArray(cw * h * 4), v = p.v, tl = p.tl, tP = p.tP;
+    var cw = p.cw, out = new Uint8ClampedArray(cw * h * 4), v = p.v, tl = p.tl, tP = p.tP, ns = !p.flat && wasmEscape() && new Float64Array(Math.ceil(cw / block));
     for (var r = 0; r < h; r += block) {
       var row = y + r, cy = p.im0 - (row + block / 2) * p.u, bh = Math.min(block, h - r);
-      for (var col = 0; col < cw; col += block) {
-        var pre = p.re0 + (col + block / 2) * p.u, pim = cy;
-        if (tl) { var tz = turnBack(tP, tl, pre, pim); pre = tz[0]; pim = tz[1]; }
-        var c = pixelColour(v, pre, pim, p.maxIter, p.flat, p.lit), bw = Math.min(block, cw - col);
+      if (ns) wasmRow(p, cy, block, ns);
+      for (var col = 0, ci = 0; col < cw; col += block, ci++) {
+        var c, bw = Math.min(block, cw - col);
+        if (ns) c = ns[ci] < 0 && p.lit ? nightColour(sampleLoop(v, wv.re[ci], wv.im[ci], p.maxIter)) : colour(ns[ci]);
+        else {
+          var pre = p.re0 + (col + block / 2) * p.u, pim = cy;
+          if (tl) { var tz = turnBack(tP, tl, pre, pim); pre = tz[0]; pim = tz[1]; }
+          c = pixelColour(v, pre, pim, p.maxIter, p.flat, p.lit);
+        }
         for (var yy = 0; yy < bh; yy++) {
           for (var xx = 0, o = ((r + yy) * cw + col) * 4; xx < bw; xx++, o += 4) { out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255; }
         }
       }
     }
     return out;
+  }
+  // Step 87: the escape loop as WebAssembly SIMD, four pixels' orbits at once: two 128-bit vectors of two f64 lanes, run side by
+  // side (as the vectorised CPU paths of deep-zoom renderers like Kalles Fraktaler and FractalShark run several pixels a loop).
+  // One orbit is a chain of dependent sums (x² waits for x, x for x²), so one vector alone waits on its own sums as a scalar loop
+  // does; two vectors fill those waits. Each lane keeps its own z, c, hop count, Brent's saved point and next save (step 86);
+  // the moment a lane escapes, hits maxIter or comes back exactly to its saved point, its count is written out and the lane
+  // takes the row's next pixel, so every lane stays busy until the row runs out (a lane with none left idles: its hop count −∞,
+  // its saved point NaN, z = c = 0, so it never stops the loop). Every sum is the one escape / escapeJulia does, in the same
+  // order: y = (2·x)·y + cy, x = (x² − y²) + cx, x² = x·x, y² = y·y, plain IEEE-754 f64x2 add / sub / mul (wasm has no FMA
+  // contraction and JS none either; no relaxed-simd), the same tests (x² + y² ≤ 256, i < maxIter, x === sx && y === sy,
+  // i === lim → save and double), so every lane ends on the hop and the x² + y² the JS loop ends on, and JS takes the smooth
+  // count's log-log from them. The fast loop runs while no lane does anything but hop: one branch a hop for four pixels.
+  // Hand-written: the module's bytes are assembled below from named opcodes (WebAssembly 1.0 + fixed-width SIMD, standard
+  // since 2021), no toolchain. One function, run(n, s, maxIter), on the module's own memory: six f64 arrays s bytes apart
+  // (zx, zy, cx, cy of the n pixels in; their hop count i and x² + y² out). Out i = −1: back on its saved point (inside).
+  var WASM_VECTORS = 2;
+  var WASM_ESCAPE = (function () {
+    function uleb(v) { var b = []; do { var x = v & 127; v >>>= 7; b.push(v ? x | 128 : x); } while (v); return b; }
+    function sleb(v) { var b = []; for (;;) { var x = v & 127; v >>= 7; if ((v === 0 && !(x & 64)) || (v === -1 && (x & 64))) { b.push(x); return b; } b.push(x | 128); } }
+    function f64(v) { return Array.prototype.slice.call(new Uint8Array(new Float64Array([v]).buffer)); }
+    function str(s) { return uleb(s.length).concat(s.split('').map(function (ch) { return ch.charCodeAt(0); })); }
+    function sec(id, body) { return [id].concat(uleb(body.length), body); }
+    function cat() { return [].concat.apply([], arguments); }
+    // G vectors (2: four lanes). Locals: 0 n, 1 s (i32), 2 maxIter (f64); i32 3 nx, 4 m, 5 mh, 6 mc, 7 k, then the pixel in each
+    // lane (−1: none); f64 zx, zy; v128 per vector g: X, Y, X2, Y2, CX, CY, SX, SY, I, LIM, P, H, C; then MI, ONE, TWO, R256
+    var G = WASM_VECTORS, N = 0, S = 1, MAXI = 2, NX = 3, MSK = 4, MH = 5, MC = 6, K = 7, KL = [], VG = 13;
+    for (var q = 0; q < 2 * G; q++) KL.push(8 + q);
+    var ZX = 8 + 2 * G, ZY = ZX + 1, VB = ZX + 2, MI = VB + G * VG, ONE = MI + 1, TWO = MI + 2, R256 = MI + 3;
+    function vg(g, name) { return VB + g * VG + ['X', 'Y', 'X2', 'Y2', 'CX', 'CY', 'SX', 'SY', 'I', 'LIM', 'P', 'H', 'C'].indexOf(name); }
+    function each(fn) { var o = []; for (var g = 0; g < G; g++) o = o.concat(fn(g)); return o; }
+    function get(l) { return [0x20, l]; } function set(l) { return [0x21, l]; }
+    function i32(v) { return [0x41].concat(sleb(v)); } function f(v) { return [0x44].concat(f64(v)); }
+    function v(op, ln) { return [0xfd].concat(uleb(op), ln === undefined ? [] : [ln]); }
+    var ADD = 0x6a, MUL = 0x6c, SHL = 0x74, LT_S = 0x48, GE_S = 0x4e, AND = 0x71, EQZ = 0x45, F_ADD = 0xa0, F_MUL = 0xa2,
+      LOAD = [0x2b, 3, 0], STORE = [0x39, 3, 0], IF = [0x04, 0x40], ELSE = 0x05, END = 0x0b, BR = 0x0c, BR_IF = 0x0d,
+      V_SPLAT = 0x14, V_EXTRACT = 0x21, V_REPLACE = 0x22, V_EQ = 0x47, V_LT = 0x49, V_LE = 0x4b, V_NOT = 0x4d, V_AND = 0x4e,
+      V_ANDNOT = 0x4f, V_SELECT = 0x52, V_ALL = 0xc3, V_MASK = 0xc4, V_ADD = 0xf0, V_SUB = 0xf1, V_MUL = 0xf2;
+    function at(arr, kl) { return cat(get(S), i32(arr), [MUL], get(kl), i32(3), [SHL], [ADD]); }  // byte address of array arr, pixel kl
+    function lane(vec, ln, val) { return cat(get(vec), val, v(V_REPLACE, ln), set(vec)); }
+    function load(g, ln, kl) {  // lane ln of vector g takes pixel k: its z0, c, hop 0, saved point z0, next save at hop PERIOD_FIRST
+      return cat(get(K), set(kl), get(K), i32(1), [ADD], set(NX), at(0, K), LOAD, set(ZX), at(1, K), LOAD, set(ZY),
+        lane(vg(g, 'X'), ln, get(ZX)), lane(vg(g, 'Y'), ln, get(ZY)), lane(vg(g, 'X2'), ln, cat(get(ZX), get(ZX), [F_MUL])),
+        lane(vg(g, 'Y2'), ln, cat(get(ZY), get(ZY), [F_MUL])), lane(vg(g, 'SX'), ln, get(ZX)), lane(vg(g, 'SY'), ln, get(ZY)),
+        lane(vg(g, 'CX'), ln, cat(at(2, K), LOAD)), lane(vg(g, 'CY'), ln, cat(at(3, K), LOAD)),
+        lane(vg(g, 'I'), ln, f(0)), lane(vg(g, 'LIM'), ln, f(PERIOD_FIRST)));
+    }
+    function idle(g, ln, kl) {  // no pixel left: the lane hops z = 0 forever, never escapes (i = −∞ < maxIter), never matches (NaN)
+      return cat(i32(-1), set(kl), lane(vg(g, 'X'), ln, f(0)), lane(vg(g, 'Y'), ln, f(0)), lane(vg(g, 'X2'), ln, f(0)), lane(vg(g, 'Y2'), ln, f(0)),
+        lane(vg(g, 'CX'), ln, f(0)), lane(vg(g, 'CY'), ln, f(0)), lane(vg(g, 'SX'), ln, f(NaN)), lane(vg(g, 'SY'), ln, f(NaN)),
+        lane(vg(g, 'I'), ln, f(-Infinity)), lane(vg(g, 'LIM'), ln, f(NaN)));
+    }
+    function refill(g, ln, kl) { return cat(get(NX), get(N), [LT_S], IF, get(NX), set(K), load(g, ln, kl), [ELSE], idle(g, ln, kl), [END]); }
+    function done(g, ln, kl, out) {  // lane ln's pixel kl: out (its count) to i, x² + y² to the second array
+      return cat(at(4, kl), out, STORE, at(5, kl), get(vg(g, 'X2')), v(V_EXTRACT, ln), get(vg(g, 'Y2')), v(V_EXTRACT, ln), [F_ADD], STORE);
+    }
+    function count(g, ln) { return cat(get(vg(g, 'I')), v(V_EXTRACT, ln)); }
+    function test(g) {  // the loop's test, per lane: i < maxIter && x² + y² ≤ 256
+      return cat(get(vg(g, 'I')), get(MI), v(V_LT), get(vg(g, 'X2')), get(vg(g, 'Y2')), v(V_ADD), get(R256), v(V_LE), v(V_AND));
+    }
+    function hop(g) {  // y = (2·x)·y + cy, x = (x² − y²) + cx, x² = x·x, y² = y·y, i + 1; then P (back on its saved point), H (i === lim), C (the test)
+      var X = vg(g, 'X'), Y = vg(g, 'Y'), X2 = vg(g, 'X2'), Y2 = vg(g, 'Y2'), I = vg(g, 'I');
+      return cat(get(TWO), get(X), v(V_MUL), get(Y), v(V_MUL), get(vg(g, 'CY')), v(V_ADD), set(Y),
+        get(X2), get(Y2), v(V_SUB), get(vg(g, 'CX')), v(V_ADD), set(X),
+        get(X), get(X), v(V_MUL), set(X2), get(Y), get(Y), v(V_MUL), set(Y2), get(I), get(ONE), v(V_ADD), set(I),
+        get(X), get(vg(g, 'SX')), v(V_EQ), get(Y), get(vg(g, 'SY')), v(V_EQ), v(V_AND), set(vg(g, 'P')),
+        get(I), get(vg(g, 'LIM')), v(V_EQ), set(vg(g, 'H')),  // i === lim: z saved there, the next save twice as far (after P read the old one)
+        get(X), get(vg(g, 'SX')), get(vg(g, 'H')), v(V_SELECT), set(vg(g, 'SX')), get(Y), get(vg(g, 'SY')), get(vg(g, 'H')), v(V_SELECT), set(vg(g, 'SY')),
+        get(vg(g, 'LIM')), get(vg(g, 'LIM')), v(V_ADD), get(vg(g, 'LIM')), get(vg(g, 'H')), v(V_SELECT), set(vg(g, 'LIM')),
+        test(g), set(vg(g, 'C')));
+    }
+    function goOn(g) { return cat(get(vg(g, 'C')), get(vg(g, 'P')), v(V_ANDNOT)); }  // the lanes that go on hopping
+    function slow(g, ln) {  // one lane after a hop that stopped the fast loop, in escape's order
+      var kl = KL[2 * g + ln], bit = 1 << ln;
+      return cat(get(MSK), i32(bit), [AND], IF, done(g, ln, kl, f(-1)), refill(g, ln, kl), [ELSE],  // back on its saved point: −1
+        get(MC), i32(bit), [AND], [EQZ], IF, done(g, ln, kl, count(g, ln)), refill(g, ln, kl), [END],  // the loop's test fails: its count
+        [END]);
+    }
+    function top(g) {  // the loop's test before a lane's first hop: a start already past it ends at once
+      return cat(test(g), v(V_NOT), v(V_MASK), set(MSK), get(MH), get(MSK), [0x72], set(MH),  // mh: some lane took a new pixel
+        [0, 1].map(function (ln) { return cat(get(MSK), i32(1 << ln), [AND], IF, done(g, ln, KL[2 * g + ln], count(g, ln)), refill(g, ln, KL[2 * g + ln]), [END]); }).reduce(cat2, []));
+    }
+    function cat2(a, b) { return a.concat(b); }
+    function allIdle() {  // every lane k = −1
+      return cat(get(KL[0]), KL.slice(1).map(function (kl) { return cat(get(kl), [AND]); }).reduce(cat2, []), i32(0), [LT_S]);
+    }
+    function masks(g) { return cat(get(vg(g, 'P')), v(V_MASK), set(MSK), get(vg(g, 'C')), v(V_MASK), set(MC), slow(g, 0), slow(g, 1)); }
+    var g, ln, body = cat(get(MAXI), v(V_SPLAT), set(MI), f(1), v(V_SPLAT), set(ONE), f(2), v(V_SPLAT), set(TWO), f(256), v(V_SPLAT), set(R256));
+    for (g = 0; g < G; g++) for (ln = 0; ln < 2; ln++) body = body.concat(refill(g, ln, KL[2 * g + ln]));
+    body = cat(body,
+      [0x02, 0x40, 0x03, 0x40],  // block $out { loop $top {
+      allIdle(), [BR_IF, 1],     // every lane idle: the row is done
+      i32(0), set(MH), each(top), get(MH), [BR_IF, 0],  // a lane took a new pixel: test it before its first hop (br $top)
+      [0x03, 0x40], each(hop), goOn(0), each(function (g) { return g ? cat(goOn(g), v(V_AND)) : []; }), v(V_ALL), [BR_IF, 0], [END],  // loop $hop while every lane only hops
+      each(masks),
+      [BR, 0], [END, END]);      // br $top } }
+    var locals = [3].concat(uleb(5 + 2 * G), [0x7f], uleb(2), [0x7c], uleb(G * VG + 4), [0x7b]), code = locals.concat(body, [END]);
+    return new Uint8Array(cat([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0],
+      sec(1, [1, 0x60, 3, 0x7f, 0x7f, 0x7c, 0]),          // type: (i32, i32, f64) → ()
+      sec(3, [1, 0]),                                     // function 0 has type 0
+      sec(5, [1, 0, 1]),                                  // memory 0: min 1 page
+      sec(7, cat([2], str('run'), [0, 0], str('mem'), [2, 0])),
+      sec(10, cat([1], uleb(code.length), code))));
+  })();
+  var wasmEsc = null, wasmOn = true, wv = null;
+  try {
+    if (typeof WebAssembly === 'object' && WebAssembly.validate(WASM_ESCAPE)) {
+      var wInst = new WebAssembly.Instance(new WebAssembly.Module(WASM_ESCAPE), {});
+      wasmEsc = { run: wInst.exports.run, mem: wInst.exports.mem };
+    }
+  } catch (e) { wasmEsc = null; }  // no wasm, or no SIMD: drawBand keeps step 86's JS loop
+  // wasmEscape(): whether drawBand runs the wasm loop; wasmEscape(false) switches it off (tests, scripts/band-bench.cjs --js).
+  function wasmEscape(on) { if (arguments.length) wasmOn = !!on; return !!(wasmEsc && wasmOn); }
+  function wasmViews(n) {  // the module's memory as six f64 arrays of n pixels (grown when a row is wider than any before)
+    if (wv && wv.n >= n && wv.buf === wasmEsc.mem.buffer) return wv;
+    var need = Math.ceil(n * 48 / 65536) - wasmEsc.mem.buffer.byteLength / 65536;
+    if (need > 0) wasmEsc.mem.grow(need);
+    var b = wasmEsc.mem.buffer, a = function (k) { return new Float64Array(b, k * n * 8, n); };
+    wv = { n: n, buf: b, s: n * 8, zx: a(0), zy: a(1), cx: a(2), cy: a(3), oi: a(4), or: a(5), idx: new Int32Array(n), re: new Float64Array(n), im: new Float64Array(n) };
+    return wv;
+  }
+  // The smooth counts of one row of drawBand (block columns from col 0, the block's centre, turnBack on rungs 18–19) into ns:
+  // the cardioid and period-2 bulb skipped as escape skips them, the rest through the wasm loop, the log-log here as escape
+  // has it. w.re / w.im keep each column's point for the night colour.
+  function wasmRow(p, cy, block, ns) {
+    var cw = p.cw, v = p.v, mi = p.maxIter, w = wasmViews(Math.ceil(cw / block)), m = 0, ci = 0;
+    for (var col = 0; col < cw; col += block, ci++) {
+      var re = p.re0 + (col + block / 2) * p.u, im = cy;
+      if (p.tl) { var tz = turnBack(p.tP, p.tl, re, im); re = tz[0]; im = tz[1]; }
+      w.re[ci] = re; w.im[ci] = im;
+      if (v.j) { w.zx[m] = re; w.zy[m] = im; w.cx[m] = v.cx; w.cy[m] = v.cy; }
+      else if (bigBulbs(re, im)) { ns[ci] = -1; continue; }
+      else { w.zx[m] = 0; w.zy[m] = 0; w.cx[m] = re; w.cy[m] = im; }
+      w.idx[m++] = ci;
+    }
+    wasmEsc.run(m, w.s, mi);
+    for (var k = 0; k < m; k++) {
+      var i = w.oi[k], c = w.idx[k];
+      ns[c] = i < 0 || i >= mi ? -1 : i + 1 - Math.log(Math.log(Math.sqrt(w.or[k]))) / Math.LN2;
+    }
+    return ci;
   }
   // drawSlices(p, post, now, slice[, k, n]): the worker's loop for one picture. Each call of the function it returns draws whole
   // rows (a coarse pass's row is 8 pixels tall) for `slice` ms of now(), at least one row, and posts them as bands
@@ -4479,7 +4626,7 @@
     viewMaths: viewMaths, clamp: clamp, num: num, parseQuery: parseQuery, mergeSearch: mergeSearch, KEYS: KEYS,
     bindGestures: bindGestures,
     orbit: orbit, orbitLoop: orbitLoop, spin: spin, parseLadder: parseLadder, ownQuery: ownQuery,
-    escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, drawBand: drawBand, drawSlices: drawSlices, legend: legend,
+    escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, drawBand: drawBand, drawSlices: drawSlices, wasmEscape: wasmEscape, WASM_ESCAPE: WASM_ESCAPE, legend: legend,
     loopLength: loopLength, sampleLoop: sampleLoop, loopIterFor: loopIterFor, nightColour: nightColour, NIGHT: NIGHT, TOP_BULB: TOP_BULB,
     cardioidPoint: cardioidPoint, bulbNucleus: bulbNucleus, antennaJunction: antennaJunction, countArms: countArms,
     distanceTo: distanceTo, bulb: bulb, bulbAt: bulbAt, SPOKES: SPOKES, spokeView: spokeView, RUNGS: RUNGS,
