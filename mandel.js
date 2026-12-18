@@ -4330,7 +4330,7 @@
   // since 2021), no toolchain. One function, run(n, s, maxIter), on the module's own memory: six f64 arrays s bytes apart
   // (zx, zy, cx, cy of the n pixels in; their hop count i and x² + y² out). Out i = −1: back on its saved point (inside).
   var WASM_VECTORS = 2;
-  var WASM_ESCAPE = (function () {
+  function wasmBytes() {  // assembled when a drawing worker first draws (the page itself never runs it: no cost at load)
     function uleb(v) { var b = []; do { var x = v & 127; v >>>= 7; b.push(v ? x | 128 : x); } while (v); return b; }
     function sleb(v) { var b = []; for (;;) { var x = v & 127; v >>= 7; if ((v === 0 && !(x & 64)) || (v === -1 && (x & 64))) { b.push(x); return b; } b.push(x | 128); } }
     function f64(v) { return Array.prototype.slice.call(new Uint8Array(new Float64Array([v]).buffer)); }
@@ -4416,16 +4416,24 @@
       sec(5, [1, 0, 1]),                                  // memory 0: min 1 page
       sec(7, cat([2], str('run'), [0, 0], str('mem'), [2, 0])),
       sec(10, cat([1], uleb(code.length), code))));
-  })();
-  var wasmEsc = null, wasmOn = true, wv = null;
-  try {
-    if (typeof WebAssembly === 'object' && WebAssembly.validate(WASM_ESCAPE)) {
-      var wInst = new WebAssembly.Instance(new WebAssembly.Module(WASM_ESCAPE), {});
-      wasmEsc = { run: wInst.exports.run, mem: wInst.exports.mem };
+  }
+  var wasmEsc, wasmOn = true, wv = null;
+  // wasmEscape(): whether drawBand runs the wasm loop, the module compiled on the first ask; wasmEscape(false) switches it off
+  // (tests, scripts/band-bench.cjs --js). No wasm, or no SIMD (validate refuses the module): drawBand keeps step 86's JS loop.
+  function wasmEscape(on) {
+    if (wasmEsc === undefined) {
+      wasmEsc = null;
+      try {
+        var bytes = wasmBytes();
+        if (typeof WebAssembly === 'object' && WebAssembly.validate(bytes)) {
+          var wInst = new WebAssembly.Instance(new WebAssembly.Module(bytes), {});
+          wasmEsc = { run: wInst.exports.run, mem: wInst.exports.mem };
+        }
+      } catch (e) { wasmEsc = null; }
     }
-  } catch (e) { wasmEsc = null; }  // no wasm, or no SIMD: drawBand keeps step 86's JS loop
-  // wasmEscape(): whether drawBand runs the wasm loop; wasmEscape(false) switches it off (tests, scripts/band-bench.cjs --js).
-  function wasmEscape(on) { if (arguments.length) wasmOn = !!on; return !!(wasmEsc && wasmOn); }
+    if (arguments.length) wasmOn = !!on;
+    return !!(wasmEsc && wasmOn);
+  }
   function wasmViews(n) {  // the module's memory as six f64 arrays of n pixels (grown when a row is wider than any before)
     if (wv && wv.n >= n && wv.buf === wasmEsc.mem.buffer) return wv;
     var need = Math.ceil(n * 48 / 65536) - wasmEsc.mem.buffer.byteLength / 65536;
@@ -4626,7 +4634,7 @@
     viewMaths: viewMaths, clamp: clamp, num: num, parseQuery: parseQuery, mergeSearch: mergeSearch, KEYS: KEYS,
     bindGestures: bindGestures,
     orbit: orbit, orbitLoop: orbitLoop, spin: spin, parseLadder: parseLadder, ownQuery: ownQuery,
-    escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, drawBand: drawBand, drawSlices: drawSlices, wasmEscape: wasmEscape, WASM_ESCAPE: WASM_ESCAPE, legend: legend,
+    escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, drawBand: drawBand, drawSlices: drawSlices, wasmEscape: wasmEscape, wasmBytes: wasmBytes, legend: legend,
     loopLength: loopLength, sampleLoop: sampleLoop, loopIterFor: loopIterFor, nightColour: nightColour, NIGHT: NIGHT, TOP_BULB: TOP_BULB,
     cardioidPoint: cardioidPoint, bulbNucleus: bulbNucleus, antennaJunction: antennaJunction, countArms: countArms,
     distanceTo: distanceTo, bulb: bulb, bulbAt: bulbAt, SPOKES: SPOKES, spokeView: spokeView, RUNGS: RUNGS,

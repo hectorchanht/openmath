@@ -4,12 +4,13 @@
 // picture is drawn after boot, by the drawing workers where the page has them), wait until two reads 1.5 s apart agree,
 // print one JSON line { url, cpu, sha1, workers, errors }. Exit 1 when any view logged a console error or warning.
 //   node scripts/canvas-sha.mjs <base url> [port] [cpu] [md,md,…]   (md 0 = the plain explorer; default 9461 4 0,8,22,34,39)
+// Step 87: an item that starts with ? is a whole search (a Julia set: ?x=0&y=0&z=1&j=1&cx=-0.4&cy=0.6), opened as it is.
 // Compare two pages: run it on each (e.g. live and `git archive <sha>` served locally) and diff the sha1 fields.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
 const [base, portArg = '9461', cpuArg = '4', mdList = '0,8,22,34,39'] = process.argv.slice(2);
 if (!base || !/^https?:\/\//.test(base) || !(+cpuArg >= 1)) { console.error('usage: node scripts/canvas-sha.mjs <base url> [port] [cpu ≥ 1] [md,md,…]'); process.exit(2); }
-const B = base.replace(/\/+$/, ''), port = +portArg, CPU = +cpuArg, mds = mdList.split(',').map(Number);
+const B = base.replace(/\/+$/, ''), port = +portArg, CPU = +cpuArg, mds = mdList.split(',').map((m) => (m[0] === '?' ? m : Number(m)));
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 let failed = false;
 const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'om-sha-'));
@@ -34,7 +35,7 @@ try {
     await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, S);
     if (CPU > 1) await send('Emulation.setCPUThrottlingRate', { rate: CPU }, S);
     await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, S);
-    const url = !md ? `${B}/` : md >= 13 ? `${B}/?md=${md}&mc=1.9&mt=1.4` : `${B}/?md=${md}`;
+    const url = typeof md === 'string' ? `${B}/${md}` : !md ? `${B}/` : md >= 13 ? `${B}/?md=${md}&mc=1.9&mt=1.4` : `${B}/?md=${md}`;
     await send('Page.navigate', { url }, S);
     const idle = `(function(){var s=document.getElementById('stage');return document.readyState==='complete'&&s&&s.getAttribute('aria-busy')==='false';})()`;
     let t0 = Date.now(); while (Date.now() - t0 < 120000 && !(await ev(idle))) await sleep(100);
