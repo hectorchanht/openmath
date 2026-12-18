@@ -8443,6 +8443,18 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   }
 }
 
+// scripts/canvas-sha.mjs: the "same picture byte for byte" probe (claim-gate live re-check of step 83, 2026-12-18)
+{
+  const csp = path.join(__dirname, 'scripts', 'canvas-sha.mjs'), src = fs.readFileSync(csp, 'utf8');
+  const r = require('child_process').spawnSync(process.execPath, [csp], { encoding: 'utf8' }), bad = require('child_process').spawnSync(process.execPath, [csp, 'not-a-url'], { encoding: 'utf8' });
+  const readme = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+  ok(r.status === 2 && /usage: node scripts\/canvas-sha\.mjs/.test(r.stderr) && bad.status === 2 &&
+    /crypto\.subtle\.digest\('SHA-1'/.test(src) && /getImageData\(0,0,c\.width,c\.height\)/.test(src) && /key:'\+'/.test(src) &&
+    /if \(errs\.length\) failed = true;/.test(src) && /if \(failed\) process\.exitCode = 1;/.test(src) && /aria-busy/.test(src) &&
+    /- `scripts\/canvas-sha\.mjs` — /.test(readme),
+    `canvas-sha.mjs: no base or a bad one prints its usage and exits 2 (${r.status}, ${bad.status}); it hashes the whole explorer canvas (SHA-1) after one + zoom once the stage is idle, and a console error makes it exit 1; README lists it`);
+}
+
 Promise.all(asyncChecks).then(() => {
   console.log(`${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
