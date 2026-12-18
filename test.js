@@ -6694,15 +6694,28 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       /the picture took 13–17% more frames/.test(st[1]) && /the 12–14 ms a frame is the escape loop itself/.test(st[1]) &&
       /18 fills, 129,515 tasks, none over 50 ms of thread time; every guess 1\.3–24\.1 ms; every frame after a guess 10\.4–27\.7, laying out 27–30 of 526–670 objects/.test(st[1]) && /rung 38 open 1\.8, rung 39 1\.5/.test(st[1]) &&
       /Picks on rungs 8–39 at 4× \(497 clicks\): 0 over 40 ms of thread time, the longest on rungs 22–39 18\.9–23\.1 a rung/.test(st[1]) && /at full speed \(497 clicks\): 0 over 40, the longest 17\.3/.test(st[1]) &&
-      /Out of reach this step: a pick's frame at 4× still holds 12–14 ms of drawing/.test(st[1]) && /Next: draw the explorer's picture in a worker, so a pick's frame at 4× holds no drawing, with the same picture\./.test(st[1]) &&
-      /仲有新嘅：探索器畫圖守住每一幀（第 82 步）/.test(st[2]) && /129,515 件工作/.test(st[2]) && /5 幀對 6 幀/.test(st[2]) && /下一步：喺 Web Worker 畫探索器嘅圖，等慢 4 倍揀嘢嗰一幀冇畫圖，幅圖照樣一樣。/.test(st[2]) &&
+      /Out of reach this step: a pick's frame at 4× still holds 12–14 ms of drawing/.test(st[1]) && !/Next: draw the explorer's picture in a worker, so a pick's frame at 4× holds no drawing, with the same picture\./.test(st[1]) &&
+      /仲有新嘅：探索器畫圖守住每一幀（第 82 步）/.test(st[2]) && /129,515 件工作/.test(st[2]) && /5 幀對 6 幀/.test(st[2]) && !/下一步：喺 Web Worker 畫探索器嘅圖，等慢 4 倍揀嘢嗰一幀冇畫圖，幅圖照樣一樣。/.test(st[2]) &&
       (st[1].match(/Next:/g) || []).length === 1 && (st[2].match(/下一步：/g) || []).length === 1 && st[1].indexOf('Also new: the explorer\'s drawing keeps') > st[1].indexOf('Also new: a pick leaves the boxes') &&
       !/[ℓ∈∝⌈⌉]/.test(st[1].slice(st[1].indexOf('Also new: the explorer\'s drawing keeps')) + st[2].slice(st[2].indexOf('仲有新嘅：探索器畫圖守住每一幀'))),
-      'STATUS (EN + 繁中) names step 82 (the explorer\'s drawing keeps to its frame) with the frames named, the clock every 32 pixels, the 14 ms budget, the model, the same picture, the 12 ms budget tried and not shipped, the live run, the heap and the picks, what is out of reach, and step 83 as the one next step');
+      'STATUS (EN + 繁中) names step 82 (the explorer\'s drawing keeps to its frame) with the frames named, the clock every 32 pixels, the 14 ms budget, the model, the same picture, the 12 ms budget tried and not shipped, the live run, the heap and the picks, what is out of reach; its Next dropped (step 83 shipped)');
+    // Step 83: the explorer's picture is drawn in a worker — what moved, what stays on the page, the same picture, the picks against
+    // step 82's page, the model at the slowed clock, the live run; step 84 next.
+    ok(st && /Also new: the explorer's picture is drawn in a worker \(step 83\)/.test(st[1]) && /Now draw-worker\.js loads the same mandel\.js and draws both passes, posting whole rows every 12 ms/.test(st[1]) &&
+      /the page only puts them, in a frame that takes 0\.2–3\.2 ms/.test(st[1]) && /a worker that fails says so on the console and the page draws the picture itself/.test(st[1]) &&
+      /In Chrome the finished picture is the same, byte for byte \(the plain explorer, rungs 3, 4, 8, 18, 19, 22, 34, 39 and a Julia set\)/.test(st[1]) &&
+      /half under 5\.2 ms against 17\.4, nine in ten under 7\.0 against 19\.6, the longest 9\.4 against 23 \(333 clicks a page\)/.test(st[1]) &&
+      /the first picture in 3–5 frames as before, the final one in 143–257 frames against 154–287/.test(st[1]) && /at 1x half under 2\.0 against 14\.9, the longest 4\.3/.test(st[1]) &&
+      /Next: step 84, split the picture between two drawing workers \(bands of rows each\)/.test(st[1]) &&
+      /仲有新嘅：探索器幅圖交咗畀 worker 畫（第 83 步）/.test(st[2]) && /143–257 幀對 154–287/.test(st[2]) && /下一步：第 84 步，幅圖分畀兩個畫圖 worker/.test(st[2]) &&
+      (st[1].match(/Next:/g) || []).length === 1 && (st[2].match(/下一步：/g) || []).length === 1 && st[1].indexOf('Also new: the explorer\'s picture is drawn in a worker') > st[1].indexOf('Also new: the explorer\'s drawing keeps') &&
+      !/[ℓ∈∝⌈⌉]/.test(st[1].slice(st[1].indexOf('Also new: the explorer\'s picture is drawn in a worker')) + st[2].slice(st[2].indexOf('仲有新嘅：探索器幅圖交咗畀 worker 畫'))),
+      'STATUS (EN + 繁中) names step 83 (the explorer\'s picture is drawn in a worker) with what moved and what stays, the same picture, the picks against step 82, the model, the live run, and step 84 as the one next step');
     {
       // Step 64: the step-63 paragraph lives in the older steps now (its Next sentence dropped); the newest span is step 64 alone.
       const nw = /<span id="statusNew" data-en="([^"]*)" data-zh="([^"]*)">/.exec(html) || [], od = /<span id="statusOlder" data-old-en="([^"]*)" data-old-zh="([^"]*)">/.exec(html) || [];
-      ok((nw[1] || '').startsWith('Also new: the explorer\'s drawing keeps to its frame (step 82)') && (nw[2] || '').startsWith('仲有新嘅：探索器畫圖守住每一幀（第 82 步）') &&
+      ok((nw[1] || '').startsWith('Also new: the explorer\'s picture is drawn in a worker (step 83)') && (nw[2] || '').startsWith('仲有新嘅：探索器幅圖交咗畀 worker 畫（第 83 步）') &&
+        /the 12–14 ms a frame is the escape loop itself, and only drawing off the page's main thread takes it out\./.test(od[1] || '') && !/\(step 82\)/.test(nw[1] || '') &&
         /9 in 10 under 19\.2 against 19\.0, the longest 22\.3 against 24\.3; step 78's own page moves between 17\.3 and 17\.5 from one pass to the next, so what is left is noise against a 50 ms task, and this line of work is closed\./.test(od[1] || '') && /Out of reach this step: the explorer's own drawing is 14\.5 ms of a pick's 17\.5 at 4×\.$/.test(od[1] || '') && /今步未做到：慢 4 倍揀嘢 17\.5 毫秒入面有 14\.5 係探索器自己畫圖。$/.test(od[2] || '') && !/\(step 81\)/.test(nw[1] || '') &&
         /side by side again\)\. Also new: a box drawn but not shown runs no animation \(step 80\)/.test(od[1] || '') && /並排量）。仲有新嘅：畫好但未顯示嘅格唔再郁（第 80 步）/.test(od[2] || '') && /instead of 343\. Also new: a pick leaves the boxes that wait unseen as they are \(step 81\)/.test(od[1] || '') && /唔係 343。仲有新嘅：揀嘢唔再郁喺度等、未顯示嘅格（第 81 步）/.test(od[2] || '') && !/\(step 80\)/.test(nw[1] || '') &&
         /and the host was too loaded to set the two pages side by side again\)\./.test(od[1] || '') && /而主機太忙，未可以再將兩個頁面並排量）。/.test(od[2] || '') && !/\(step 79\)/.test(nw[1] || '') &&
@@ -6722,7 +6735,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
         /rung 38 101 MB against 66 with one\. Also new: the chain shown before goes once the new one has landed \(step 66\)/.test(od[1] || '') && /得一條嗰陣係 66。仲有新嘅：新嗰條一到，就放低之前顯示嗰條 chain（第 66 步）/.test(od[2] || '') && !/\(step 66\)/.test(nw[1] || '') && /in a loop\. Also new: a full table lets each chain go once its row is kept \(step 65\)/.test(od[1] || '') && /不停咁再問。仲有新嘅：表一填滿，每行一留低就放低嗰條 chain（第 65 步）/.test(od[2] || '') && !/\(step 65\)/.test(nw[1] || '') &&
         /0 over 40\. Also new: the ladder's tables keep only what they print \(step 64\)/.test(od[1] || '') && /0 下超過 40。仲有新嘅：階梯嘅表只留佢印出嚟嘅嘢（第 64 步）/.test(od[2] || '') &&
         !/\(step 64\)/.test(nw[1] || '') && !/Next:/.test(od[1] || '') && !/下一步：/.test(od[2] || ''),
-        'STATUS: steps 64–81 moved into the older steps (EN + 繁中, their Next dropped), the newest span holds step 82 only');
+        'STATUS: steps 64–82 moved into the older steps (EN + 繁中, their Next dropped), the newest span holds step 83 only');
     }
     {
       // Step 57: what the late layout shapes. The browser's content read (~1.2 s) lays out all text in the page, locked or not, so
@@ -6733,7 +6746,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       const tag = /<span id="statusOlder" data-old-en="([^"]*)" data-old-zh="([^"]*)">/.exec(html) || [];
       ok(iS > 0 && shown.length < 6000 && !/[ℓ∈∝⌈⌉]/.test(shown) && (tag[1] || '').length > 30000 && (tag[2] || '').length > 10000,
         'the text the late layout shapes: STATUS shown + the text after it ' + shown.length + ' characters (was ~39,000), none of ℓ ∈ ∝ ⌈ ⌉; the older steps ' + (tag[1] || '').length + ' characters in attributes');
-      ok(/<details id="statusOld"><summary data-en="Earlier steps — rungs 1–39 and the page's steps up to 81 \(tap to read\)" data-zh="[^"]*到第 81 步為止[^"]*">Earlier steps — rungs 1–39 and the page's steps up to 81 \(tap to read\)<\/summary>/.test(html) && !/<details id="statusOld" open/.test(html) && /\n\.status details\{[^}]*\}\.status summary\{cursor:pointer;padding:12px 0;font-weight:700\}/.test(html),
+      ok(/<details id="statusOld"><summary data-en="Earlier steps — rungs 1–39 and the page's steps up to 82 \(tap to read\)" data-zh="[^"]*到第 82 步為止[^"]*">Earlier steps — rungs 1–39 and the page's steps up to 82 \(tap to read\)<\/summary>/.test(html) && !/<details id="statusOld" open/.test(html) && /\n\.status details\{[^}]*\}\.status summary\{cursor:pointer;padding:12px 0;font-weight:700\}/.test(html),
         'STATUS\'s older steps fold under a closed details whose summary names them (EN + 繁中), a 44 px touch row in an already-open weight (700)');
       const ps = fs.readFileSync(path.join(__dirname, 'scripts', 'parser-slice.mjs'), 'utf8');
       ok(/late layout \(STATUS enters\)/.test(ps) && /id='status'/.test(ps) && /dirtyObjects !== e\.args\?\.beginData\?\.totalObjects/.test(ps) && /quads\?\.\[0\] \? e\.args\.endData\.layoutRoots\[0\]\.quads\[0\]\[2\] > 0 : e\.dur > 1000/.test(ps),
