@@ -5806,7 +5806,7 @@
         if (d.ready) { dr.ready = true; return; }
         if (!drawAt || d.id !== drawAt.id || d.id !== job) return;
         drawQ.push(d);
-        if (!drawPut) { drawPut = true; raf = requestAnimationFrame(function step() { drawPut = false; drawBands(); }); }
+        drawFrame();
       };
       dr.w.onerror = function (e) {
         var was = dr.ready && drawAt && drawAt.id === job, at = drawers.indexOf(dr);
@@ -5816,11 +5816,17 @@
         if (was) { drawQ = []; drawAt = null; render(); }
       };
     }
+    function drawFrame() { if (!drawPut) { drawPut = true; raf = requestAnimationFrame(function step() { drawPut = false; drawBands(); }); } }
+    // Step 84: a frame puts bands for PUT_BUDGET ms at most and leaves the rest, in order, to the next one. Two workers deliver
+    // the same bytes in half the time, and a frame that comes after a long task found 143 bands queued (911 rows, 19 ms of
+    // putImageData at 4x on rung 34 live).
+    var PUT_BUDGET = 8;
     function drawBands() {
-      var a = drawAt, q = drawQ;
+      var a = drawAt, q = drawQ, t0 = performance.now();
       drawQ = [];
       if (!a || a.id !== job) return;
       for (var i = 0; i < q.length; i++) {
+        if (i && performance.now() - t0 >= PUT_BUDGET) { drawQ = q.slice(i).concat(drawQ); drawFrame(); return; }
         var d = q[i], lv = a.lv, r, r0, img = null;
         if (d.pass === 1) {
           ctx.putImageData(new ImageData(d.buf, a.cw, d.h), 0, d.y);
