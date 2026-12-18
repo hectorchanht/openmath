@@ -5506,6 +5506,111 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       if (Buffer.compare(Buffer.from(a.pic.buffer), Buffer.from(w.pic.buffer)) !== 0) s82.push(s + ' picture differs');
     }
     ok(s82.length === 0, 'step 82: a frame stops within one span of its budget (the fine pass four frames a 120-px row, 300 more than a row a frame), and the picture is the same byte for byte' + (s82.length ? ': ' + s82 : ''));
+
+    // Step 83: the picture drawn in draw-worker.js. One event loop (tasks and frames in one queue) runs the page and the
+    // worker; the worker is the real draw-worker.js in its own context (importScripts runs the same mandel.js), its messages
+    // structured-cloned both ways. The canvas keeps every fillRect and putImageData, and the picture as it stood when the
+    // coarse pass finished (stage 'ready'), so both passes are compared byte for byte with the page drawing on its own thread.
+    const wsrc83 = fs.readFileSync(path.join(__dirname, 'draw-worker.js'), 'utf8');
+    const paint83 = (search, opt) => {
+      const q = [], cw = 120, ch = 100, pic = new Uint8ClampedArray(cw * ch * 4), log = { posts: [], bands: [], puts: 0, steps: 0, warn: [], firstPic: null, busy: [] };
+      let clock = 0, stageReady = false;
+      const ctx2d = (name) => { const t = {}; return new Proxy(t, { get: (o, k) => { if (k in o) return o[k];
+        if (k === 'createImageData') return (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
+        if (k === 'getImageData') return (a, b, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) });
+        if (k === 'putImageData' && name === 'canvas') return (img, dx, dy, sx = 0, sy = 0, sw = img.width, sh = img.height) => { log.puts++;
+          for (let y = sy; y < sy + sh; y++) for (let x = sx; x < sx + sw; x++) for (let i = 0; i < 4; i++) pic[((dy + y) * cw + dx + x) * 4 + i] = img.data[(y * img.width + x) * 4 + i]; };
+        if (k === 'fillRect' && name === 'canvas') return (x0, y0, w, h) => { const m = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(o.fillStyle); if (!m) return;
+          for (let y = Math.max(0, y0); y < Math.min(ch, y0 + h); y++) for (let x = Math.max(0, x0); x < Math.min(cw, x0 + w); x++) { const p = (y * cw + x) * 4; pic[p] = +m[1]; pic[p + 1] = +m[2]; pic[p + 2] = +m[3]; pic[p + 3] = 255; } };
+        if (k === 'measureText') return () => ({ width: 10 });
+        if (/^create.*Gradient$/.test(k)) return () => ({ addColorStop() {} });
+        return () => {}; }, set: (o, k, v) => { o[k] = v; return true; } }); };
+      const el = (name) => ({ width: 300, height: 150, style: {}, dataset: {}, getContext: () => ctx2d(name), getBoundingClientRect: () => ({ width: 60, height: 50, left: 0, top: 0 }),
+        setAttribute(k, v) { if (name === 'stage' && k === 'aria-busy') log.busy.push(v); }, removeAttribute() {}, addEventListener() {}, removeEventListener() {},
+        classList: { add(k) { if (name === 'stage' && k === 'ready' && !stageReady) { stageReady = true; log.firstPic = Buffer.from(pic); } }, remove(k) { if (k === 'ready') stageReady = false; }, toggle() {}, contains: () => false } });
+      const c = { setTimeout: (f) => { q.push(f); return q.length; }, clearTimeout() {}, requestAnimationFrame: (f) => { q.push(function () { if (f.name === 'step') log.steps++; f(); }); return q.length; }, cancelAnimationFrame() {},
+        location: { search, pathname: '/' }, history: { replaceState() {}, pushState() {} }, document: { createElement: () => el('shot'), hidden: false, addEventListener() {} },
+        performance: { now: () => (clock += 1) }, devicePixelRatio: 2, addEventListener() {}, removeEventListener() {}, structuredClone,
+        console: { warn: (m) => log.warn.push(String(m)), log() {}, error() {} },
+        ImageData: function (d, w, h) { if (!(d instanceof c.Uint8ClampedArray || d instanceof Uint8ClampedArray) || d.length !== w * h * 4) throw new Error('ImageData size'); this.data = d; this.width = w; this.height = h; } };
+      c.Uint8ClampedArray = Uint8ClampedArray;
+      if (opt.worker) c.Worker = function (url) {
+        const page = this; let wc = null;
+        page.postMessage = (m) => { if (!/draw-worker\.js$/.test(url)) return; log.posts.push(structuredClone(m)); const d = structuredClone(m); q.push(() => { if (opt.fail && m.p && opt.fail-- === 1) { page.onerror({ message: 'boom' }); return; } wc.onmessage({ data: d }); }); };
+        if (!/draw-worker\.js$/.test(url)) return;
+        q.push(() => {  // the worker's script loads in a task of its own: the boot picture is drawn by then
+          wc = { performance: { now: () => (clock += 1) }, structuredClone,
+            MessageChannel: function () { const a = {}, b = {}; a.postMessage = (v) => q.push(() => b.onmessage({ data: v })); b.postMessage = (v) => q.push(() => a.onmessage({ data: v })); this.port1 = b; this.port2 = a; },
+            importScripts: (u) => { if (u !== '/mandel.js') throw new Error(u); vm.runInContext(msrc74, wc); },
+            postMessage: (m, tr) => { if (m.buf) log.bands.push({ id: m.id, pass: m.pass, y: m.y, h: m.h, tr: !!(tr && tr[0] === m.buf.buffer) }); const d = structuredClone(m, { transfer: tr || [] }); q.push(() => { const ps = log.posts.filter((x) => x.p); if (ps.length && d.id !== ps[ps.length - 1].id) log.staleIn = (log.staleIn || 0) + 1; if (page.onmessage) page.onmessage({ data: d }); }); } };
+          wc.self = wc; vm.createContext(wc); vm.runInContext(wsrc83, wc);
+        });
+      };
+      c.window = c; c.self = c; vm.createContext(c); vm.runInContext(msrc74, c);
+      const api = c.OpenMathMandel.mount({ canvas: el('canvas'), over: el('over'), stage: el('stage'), onLadder() {}, onView() {} });
+      const run = () => { let n = 0; while (q.length && n++ < 200000) q.shift()(); };
+      run();
+      const boot = Buffer.from(pic);
+      for (const a of opt.then || []) {
+        if (/^bands:/.test(a)) { const n0 = log.bands.length; while (q.length && log.bands.length < n0 + +a.slice(6)) q.shift()(); continue; }  // stop right after the worker posts: its last band waits in the page's queue
+        stageReady = false; log.firstPic = null; api[a](); log.putsFrom = log.puts;
+      }
+      run();
+      return { pic: Buffer.from(pic), boot, log };
+    };
+    const s83 = [], seen83 = { tl: 0, coarse: 0, fine: 0 };
+    for (const s of ['', '?md=20&mc=1.9&mt=1.4', '?md=3', '?x=-0.75&y=0.1&z=40&j=1&cx=-0.12&cy=0.75']) {
+      const steps = ['zoomIn'];
+      const a = paint83(s, { worker: false, then: steps }), b = paint83(s, { worker: true, then: steps });
+      if (!a.pic.equals(b.pic)) s83.push(s + ': final picture differs');
+      if (!a.boot.equals(b.boot)) s83.push(s + ': boot picture differs');
+      if (!a.log.firstPic || !b.log.firstPic || !a.log.firstPic.equals(b.log.firstPic)) s83.push(s + ': coarse picture differs');
+      const p = b.log.posts.filter((m) => m.p);
+      if (p.length !== 1) s83.push(s + ': ' + p.length + ' pictures posted (the boot one drawn here, the zoom in the worker)');
+      const B = b.log.bands.filter((x) => x.id === (p[0] && p[0].id)), co = B.filter((x) => x.pass === 0), fi = B.filter((x) => x.pass === 1);
+      const tiles = (L) => L.length && L[0].y === 0 && L.every((x, i) => !i || x.y === L[i - 1].y + L[i - 1].h) && L[L.length - 1].y + L[L.length - 1].h === 100;
+      if (!tiles(co) || !tiles(fi) || !B.every((x) => x.tr) || !co.every((x, i) => i === co.length - 1 || x.h % 8 === 0)) s83.push(s + ': bands do not tile the canvas in order, transferred, coarse bands whole blocks');
+      seen83.coarse += co.length; seen83.fine += fi.length;
+      if (b.log.busy[b.log.busy.length - 1] !== 'false') s83.push(s + ': aria-busy not false at the end');
+    }
+    // Rungs 18–19 paint through a turn (turnBack about P by λ): drawBand takes it in p and draws what render's own loop does.
+    {
+      const M = require('./mandel.js'), pt = { v: { j: true, cx: -0.12, cy: 0.75 }, cw: 37, ch: 21, u: 0.004, re0: -0.1, im0: 0.05, maxIter: 300, flat: false, lit: false, tl: [0.8, 0.35], tP: [0.01, -0.02] };
+      let bad = 0;
+      for (const block of [8, 1]) {
+        const got = M.drawBand(pt, block, 0, 21);
+        for (let row = 0; row < 21; row += block) { const cy = pt.im0 - (row + block / 2) * pt.u;
+          for (let col = 0; col < 37; col += block) { const z = M.turnBack(pt.tP, pt.tl, pt.re0 + (col + block / 2) * pt.u, cy), cc = M.pixelColour(pt.v, z[0], z[1], 300, false, false);
+            for (let y = row; y < Math.min(21, row + block); y++) for (let x = col; x < Math.min(37, col + block); x++) { const o = (y * 37 + x) * 4; if (got[o] !== cc[0] || got[o + 1] !== cc[1] || got[o + 2] !== cc[2] || got[o + 3] !== 255) bad++; } } }
+      }
+      if (bad) s83.push('turned drawBand differs at ' + bad + ' pixels');
+      seen83.tl++;
+    }
+    ok(s83.length === 0 && seen83.tl === 1 && seen83.fine > seen83.coarse && seen83.coarse >= 4,
+      'step 83: draw-worker.js draws the picture the page drew on its own thread, byte for byte, the coarse pass too (Mandelbrot, rungs 3 and 20, a Julia set; rungs 18–19\'s turn in drawBand); the boot picture is drawn here while the worker loads; its bands tile the canvas in order, buffers transferred' + (s83.length ? ': ' + s83 : '') + ' ' + JSON.stringify(seen83));
+    // A newer picture stops the old one: zoom in, let the worker post two bands (the second still queued for the page), then zoom out. The
+    // worker drops the first job, the page puts none of the bands of it that come after (its puts are the zoom out's bands,
+    // one each), and the canvas is the zoom out's picture, the same as the page's own.
+    {
+      const steps = ['zoomIn', 'bands:2', 'zoomOut'], a = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, then: steps }), b = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, then: steps });
+      const p = b.log.posts.filter((m) => m.p), old = b.log.bands.filter((x) => x.id === p[0].id), fresh = b.log.bands.filter((x) => x.id === p[1].id);
+      const late = b.log.puts - b.log.putsFrom;
+      ok(p.length === 2 && a.pic.equals(b.pic) && old.length >= 2 && old.length < 20 && b.log.staleIn >= 1 && late === fresh.length && fresh.some((x) => x.pass === 1 && x.y + x.h === 100),
+        `step 83: a newer picture's id stops the worker's older one (${old.length} bands of it posted, ${b.log.staleIn} come after it and none is put: ${late} puts for ${fresh.length} bands) and the canvas is the newer picture byte for byte`);
+    }
+    // No silent breakage: a worker that fails says so on the console, and the picture in flight is drawn here, the same bytes.
+    {
+      const a = paint83('', { worker: false, then: ['zoomIn'] }), b = paint83('', { worker: true, fail: 1, then: ['zoomIn'] });
+      ok(a.pic.equals(b.pic) && b.log.warn.some((m) => /the drawing worker failed \(boom\); drawing on the main thread/.test(m)) && b.log.bands.length === 0,
+        'step 83: a failing drawing worker warns on the console and the page draws the picture itself, byte for byte');
+    }
+    // The page's own frame holds no escape loop once the worker draws: the frames named step that put bands make no pixelColour call.
+    {
+      const counted = msrc74.replace('  function pixelColour(view, re, im, maxIter, banded, night) {', '  function pixelColour(view, re, im, maxIter, banded, night) { if (typeof window !== "undefined" && window.__inStep) window.__pc = (window.__pc || 0) + 1;');
+      ok(counted !== msrc74 && /if \(drawer && drawer\.ready\) \{  \/\/ step 83/.test(msrc74) && /raf = requestAnimationFrame\(function step\(\) \{ drawPut = false; drawBands\(\); \}\)/.test(msrc74) &&
+        /ctx\.putImageData\(new ImageData\(d\.buf, a\.cw, d\.h\), 0, d\.y\)/.test(msrc74) && !/pixelColour/.test(msrc74.slice(msrc74.indexOf('    function drawBands() {'), msrc74.indexOf('    function drawStop() {'))),
+        'step 83: with the worker ready render posts the picture and returns; its frame (named step) only puts the bands queued, no escape loop in it');
+    }
   }
   // --- Step 75: the table fill's flight recorder (table … --capture=<dir>: every fill task over the bar of thread time kept) ---
   {
@@ -8077,6 +8182,33 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const r = run(path.join(__dirname, 'mandel.js'), '?z=4', '1'), v = r.status === 0 ? JSON.parse(r.stdout) : {}, bad = run().status;
     ok(r.status === 0 && Number.isInteger(v.first) && v.first >= 0 && Number.isInteger(v.final) && v.final > v.first && v.median > 0 && v.maxMs >= v.median && bad === 2,
       `step 82: scripts/frames-model.cjs counts a picture's frames on the page's own mandel.js (${r.stdout.trim()}) and refuses no file (exit ${bad})`);
+  }
+  // Step 83: step-split.mjs's probe files each band the drawing worker posts by its buffer, so the frame that puts it reads
+  // block 8 (coarse) or 1; frames-model.cjs --worker models the worker at the same slowed clock and still counts frames.
+  {
+    const cp = require('child_process'), vm = require('vm');
+    const code = `import(${JSON.stringify(require('url').pathToFileURL(path.join(__dirname, 'scripts', 'step-split.mjs')).href)}).then((m) => console.log(JSON.stringify(m.PROBE)))`;
+    const r = cp.spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' }), PROBE = r.status === 0 ? JSON.parse(r.stdout) : '';
+    let got = null;
+    if (PROBE) {
+      let now = 0; const q = [], P = { putImageData() { now += 1; }, fillRect() {}, drawImage() {} }, ls = [];
+      function Wk() { this.addEventListener = (t, f) => ls.push(f); }
+      const c = { performance: { now: () => now }, CanvasRenderingContext2D: function () {}, document: { getElementById: () => ({ width: 120, height: 100 }) }, requestAnimationFrame: (f) => q.push(f), WeakMap, Worker: Wk };
+      c.CanvasRenderingContext2D.prototype = P; c.window = c; vm.createContext(c); vm.runInContext(PROBE, c);
+      const w = new c.Worker('/draw-worker.js'), ctx = Object.create(P), b0 = new Uint8ClampedArray(120 * 16 * 4), b1 = new Uint8ClampedArray(120 * 5 * 4);
+      ls.forEach((f) => { f({ data: { id: 1, pass: 0, y: 0, h: 16, buf: b0 } }); f({ data: { id: 1, pass: 1, y: 0, h: 5, buf: b1 } }); });
+      c.requestAnimationFrame(function step() { ctx.putImageData({ data: b0, height: 16 }, 0, 0); });
+      c.requestAnimationFrame(function step() { ctx.putImageData({ data: b1, height: 5 }, 0, 0); });
+      q.splice(0).forEach((f) => f(0));
+      got = [w instanceof Wk, ...c.window.__sf.map((f) => [f.block, f.end])];
+    }
+    const fm = (...a) => cp.spawnSync(process.execPath, [path.join(__dirname, 'scripts', 'frames-model.cjs'), ...a], { encoding: 'utf8', timeout: 120000 });
+    const m1 = fm(path.join(__dirname, 'mandel.js'), '?z=4', '1', '--worker'), v = m1.status === 0 ? JSON.parse(m1.stdout) : {};
+    ok(JSON.stringify(got) === '[true,[8,16],[1,5]]' && Number.isInteger(v.first) && v.first >= 0 && v.final > v.first && v.maxMs < 5,
+      `step 83: the step-split probe reads a worker band's pass from its buffer (${JSON.stringify(got)}); frames-model.cjs --worker counts the worker's picture, the page's frames under 5 ms (${m1.stdout.trim()})`);
+    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), dw = fs.readFileSync(path.join(__dirname, 'draw-worker.js'), 'utf8');
+    ok(/<script src="\/mandel\.js"><\/script>/.test(html) && /^importScripts\('\/mandel\.js'\);$/m.test(dw) && /self\.postMessage\(\{ ready: 1 \}\);\s*$/.test(dw) && /self\.postMessage\(b, \[b\.buf\.buffer\]\)/.test(dw),
+      'step 83: draw-worker.js ships beside the page, loads the same mandel.js, says ready once loaded and transfers each band\'s buffer');
   }
   // Step 81: scripts/status-step.mjs, STATUS's turn of a step: the newest paragraph to the older steps (its Next dropped), the
   // new one in #statusNew (data-en, data-zh, its text), the summary one step on, README's Status line ends with the new one.

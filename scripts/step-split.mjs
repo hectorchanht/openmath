@@ -19,9 +19,13 @@ export const median = (a) => { const s = [...a].sort((x, y) => x - y), n = s.len
 const r2 = (x) => (x == null ? null : +x.toFixed(2));
 
 // The page's probe: every rAF whose callback is named `step` is timed, with the canvas calls inside it.
+// Step 83: with the picture drawn in draw-worker.js the frame only puts the worker's bands; the probe hears each band first
+// (its listener is added before the page's onmessage) and files its pass by its buffer, so a band put is block 8 or 1.
 export const PROBE = `window.__sf=[];(function(){var R=window.requestAnimationFrame.bind(window),P=CanvasRenderingContext2D.prototype,cur=null;`
+  + `var BP=typeof WeakMap==='function'?new WeakMap():null,Wk=window.Worker;if(Wk&&BP){window.Worker=function(u,o){var w=new Wk(u,o);`
+  + `w.addEventListener('message',function(e){var d=e.data;if(d&&d.buf&&d.buf.buffer)BP.set(d.buf.buffer,d.pass);});return w;};window.Worker.prototype=Wk.prototype;}`
   + `['putImageData','fillRect','drawImage'].forEach(function(m){var f=P[m];P[m]=function(){if(!cur)return f.apply(this,arguments);var a=arguments,t=performance.now(),r=f.apply(this,a);cur[m]+=performance.now()-t;cur[m+'N']++;`
-  + `if(m==='putImageData'){cur.block=1;cur.end=Math.max(cur.end,a[2]+(a.length>=7?a[6]:a[0].height));}`
+  + `if(m==='putImageData'){var bp=BP&&a[0]&&a[0].data&&a[0].data.buffer?BP.get(a[0].data.buffer):undefined;cur.block=bp===0?8:1;cur.end=Math.max(cur.end,a[2]+(a.length>=7?a[6]:a[0].height));}`
   + `if(m==='fillRect'&&a[2]===a[3]&&a[2]>1){cur.block=a[2];cur.end=Math.max(cur.end,a[1]+a[3]);}return r;};});`
   + `window.requestAnimationFrame=function(cb){if(cb.name!=='step')return R(cb);return R(function(ts){var t0=performance.now();`
   + `cur={t:t0,block:0,end:0,putImageData:0,putImageDataN:0,fillRect:0,fillRectN:0,drawImage:0,drawImageN:0,cw:0};`
@@ -91,8 +95,13 @@ if (isMain && process.argv[2] === '--summarize') {
   let ver; for (let i = 0; i < 100 && !ver; i++) { try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json(); } catch { await sleep(100); } }
   const ws = new WebSocket(ver.webSocketDebuggerUrl); await new Promise((r) => ws.addEventListener('open', r));
   let id = 0; const pend = new Map(), errs = [];
-  ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.id && pend.has(m.id)) { const p = pend.get(m.id); pend.delete(m.id); m.error ? p.rej(new Error(JSON.stringify(m.error))) : p.res(m.result); } else if (m.method === 'Runtime.exceptionThrown') errs.push(String(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text).slice(0, 300)); });
+  ws.addEventListener('message', (ev) => { const m = JSON.parse(ev.data); if (m.id && pend.has(m.id)) { const p = pend.get(m.id); pend.delete(m.id); m.error ? p.rej(new Error(JSON.stringify(m.error))) : p.res(m.result); } else if (m.method === 'Target.attachedToTarget' && m.params.targetInfo.type === 'worker') workerUp(m.params.sessionId); else if (m.method === 'Runtime.exceptionThrown') errs.push(String(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text).slice(0, 300)); });
   const send = (method, params = {}, sessionId) => new Promise((res, rej) => { const i = ++id; pend.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
+  // Step 83: the page's workers (draw-worker.js, both-worker.js) run at the same CPU rate as the page, or a picture drawn in
+  // a worker would read faster than a slow phone draws it. Each is attached (flatten) and throttled as it starts.
+  const workers = [];
+  function workerUp(ws2) { workers.push(ws2); const go = () => send('Runtime.runIfWaitingForDebugger', {}, ws2).catch(() => {});
+    if (CPU > 1) send('Emulation.setCPUThrottlingRate', { rate: CPU }, ws2).then(go, (e) => { console.error('worker not throttled: ' + e.message); go(); }); else go(); }
   const rungs = [];
   try {
     for (const md of mds) {
@@ -101,6 +110,7 @@ if (isMain && process.argv[2] === '--summarize') {
       await send('Runtime.enable', {}, S); await send('Page.enable', {}, S);
       await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, S);
       if (CPU > 1) await send('Emulation.setCPUThrottlingRate', { rate: CPU }, S);
+      await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, S);
       await send('Page.addScriptToEvaluateOnNewDocument', { source: PROBE }, S);
       const url = !md ? `${B}/` : md >= 13 ? `${B}/?md=${md}&mc=1.9&mt=1.4` : `${B}/?md=${md}`;
       await send('Page.navigate', { url }, S);
@@ -124,7 +134,7 @@ if (isMain && process.argv[2] === '--summarize') {
           clicks.push({ sel: q, i, split: clickSplit(fr, tc) });
         }
       }
-      rungs.push({ md, url, cpu: CPU, clicks });
+      rungs.push({ md, url, cpu: CPU, workers: workers.splice(0).length, clicks });
       const s = summarize([rungs[rungs.length - 1]]).all;
       console.log(`md ${md}: ${s.clicks} clicks, first frame ${s.firstMs} ms (${s.firstRows} rows, loop ${s.firstLoop}), max ${s.maxMs}, over 16.7 ${s.over16}, rows/frame coarse ${s.coarseRows} fine ${s.fineRows}, ms/row coarse ${s.coarseRowMs} fine ${s.fineRowMs}, put ${s.putMs} fill ${s.fillMs}, first picture ${s.firstPictureMs} final ${s.finalMs} ms`);
       await send('Target.closeTarget', { targetId });

@@ -4270,6 +4270,49 @@
     return n < 0 && night ? nightColour(sampleLoop(view, re, im, maxIter)) : colour(n);
   }
 
+  // Step 83: the explorer's picture drawn off the main thread (draw-worker.js). A pick's longest frame at 4x was render's
+  // `step`, and its 12–14 ms was the escape loop itself (step 82), so the worker draws and the page only puts what it posts.
+  // p is a render's whole input, plain numbers: { v: { j, cx, cy }, cw, ch, u, re0, im0, maxIter, flat, lit, tl, tP }.
+  // drawBand(p, block, y, h): rows y … y + h − 1 of the pass with that block (8: the coarse pass, 1: full resolution) as RGBA,
+  // cw × h × 4 bytes; each block filled with the colour at its centre, cut at the canvas edge, the same sums as render's own
+  // loop (cy = im0 − (row + block / 2)·u, re = re0 + (col + block / 2)·u, turnBack on rungs 18–19), so the same bytes as
+  // its fillRect / putImageData.
+  function drawBand(p, block, y, h) {
+    var cw = p.cw, out = new Uint8ClampedArray(cw * h * 4), v = p.v, tl = p.tl, tP = p.tP;
+    for (var r = 0; r < h; r += block) {
+      var row = y + r, cy = p.im0 - (row + block / 2) * p.u, bh = Math.min(block, h - r);
+      for (var col = 0; col < cw; col += block) {
+        var pre = p.re0 + (col + block / 2) * p.u, pim = cy;
+        if (tl) { var tz = turnBack(tP, tl, pre, pim); pre = tz[0]; pim = tz[1]; }
+        var c = pixelColour(v, pre, pim, p.maxIter, p.flat, p.lit), bw = Math.min(block, cw - col);
+        for (var yy = 0; yy < bh; yy++) {
+          for (var xx = 0, o = ((r + yy) * cw + col) * 4; xx < bw; xx++, o += 4) { out[o] = c[0]; out[o + 1] = c[1]; out[o + 2] = c[2]; out[o + 3] = 255; }
+        }
+      }
+    }
+    return out;
+  }
+  // drawSlices(p, post, now, slice): the worker's loop for one picture. Each call of the function it returns draws whole rows
+  // (a coarse pass's row is 8 pixels tall) for `slice` ms of now(), at least one row, and posts them as one band
+  // { pass, y, h, buf } (buf: cw × h RGBA); a pass's last band ends at ch. It answers false once the final band is posted.
+  // Between calls the worker yields, so a new picture (a new job id) stops this one within one slice.
+  function drawSlices(p, post, now, slice) {
+    var passes = [8, 1], pass = 0, row = 0;
+    return function () {
+      if (pass >= passes.length) return false;
+      var block = passes[pass], t0 = now(), y = row, parts = [];
+      do { var h = Math.min(block, p.ch - row); parts.push(drawBand(p, block, row, h)); row += h; } while (row < p.ch && now() - t0 < slice);
+      var buf = parts[0];
+      if (parts.length > 1) {
+        buf = new Uint8ClampedArray(p.cw * (row - y) * 4);
+        for (var i = 0, o = 0; i < parts.length; i++) { buf.set(parts[i], o); o += parts[i].length; }
+      }
+      post({ pass: pass, y: y, h: row - y, buf: buf });
+      if (row >= p.ch) { pass++; row = 0; }
+      return pass < passes.length;
+    };
+  }
+
   // Palette on the page's own night + amber: inside is the page background.
   var INSIDE = [11, 11, 16];
   var STOPS = [
@@ -4392,7 +4435,7 @@
     viewMaths: viewMaths, clamp: clamp, num: num, parseQuery: parseQuery, mergeSearch: mergeSearch, KEYS: KEYS,
     bindGestures: bindGestures,
     orbit: orbit, orbitLoop: orbitLoop, spin: spin, parseLadder: parseLadder, ownQuery: ownQuery,
-    escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, legend: legend,
+    escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, drawBand: drawBand, drawSlices: drawSlices, legend: legend,
     loopLength: loopLength, sampleLoop: sampleLoop, loopIterFor: loopIterFor, nightColour: nightColour, NIGHT: NIGHT, TOP_BULB: TOP_BULB,
     cardioidPoint: cardioidPoint, bulbNucleus: bulbNucleus, antennaJunction: antennaJunction, countArms: countArms,
     distanceTo: distanceTo, bulb: bulb, bulbAt: bulbAt, SPOKES: SPOKES, spokeView: spokeView, RUNGS: RUNGS,
@@ -5643,10 +5686,16 @@
       var u = unitsPerPx(view, W, H) / dpr;
       var re0 = view.x - (cw / 2) * u, im0 = view.y + (ch / 2) * u;
       var maxIter = maxIterFor(view.z), flat = bandsOn(), lit = nightOn(), pt = paintTurn(v), tl = pt && pt.lam, tP = pt && pt.P;
+      stage.setAttribute('aria-busy', 'true');
+      if (drawer && drawer.ready) {  // step 83: the worker draws; this thread only puts its bands
+        drawQ = []; drawPut = false;
+        drawer.w.postMessage({ id: id, p: { v: { j: !!v.j, cx: v.cx, cy: v.cy }, cw: cw, ch: ch, u: u, re0: re0, im0: im0, maxIter: maxIter, flat: flat, lit: lit, tl: tl || null, tP: tP || null } });
+        drawAt = { id: id, cw: cw, ch: ch, re0: re0, im0: im0, u: u };
+        return;
+      }
       var passes = [8, 1], pass = 0, row = 0;
       var img = null, data = null, y0 = 0;  // the strip: made when the full-resolution pass starts; its top row is y0
       var col = 0;  // step 82: where the row being drawn stands (a frame's budget can end inside a row)
-      stage.setAttribute('aria-busy', 'true');
 
       // Step 82: the budget is read every SPAN pixels, not once a row. On rungs 22–39 a full-resolution row costs 2–4 ms at 4x
       // (390 px, 2x: 780 pixels, many at the iteration cap), so a frame checked once a row ran its 12 ms and then most of one
@@ -5682,10 +5731,7 @@
           pass++; row = 0;
           if (pass >= passes.length) {
             img = data = null;  // the picture is on the canvas: the strip goes
-            shot.width = cw; shot.height = ch;
-            shotCtx.drawImage(canvas, 0, 0);
-            shotView = { re0: re0, im0: im0, re1: re0 + cw * u, im1: im0 - ch * u };
-            stage.setAttribute('aria-busy', 'false');
+            pictureDone(cw, ch, re0, im0, u);
             return;
           }
         }
@@ -5693,6 +5739,50 @@
       }
       raf = requestAnimationFrame(step);
     }
+    // The picture is whole on the canvas: keep a copy for the preview on move.
+    function pictureDone(cw, ch, re0, im0, u) {
+      shot.width = cw; shot.height = ch;
+      shotCtx.drawImage(canvas, 0, 0);
+      shotView = { re0: re0, im0: im0, re1: re0 + cw * u, im1: im0 - ch * u };
+      stage.setAttribute('aria-busy', 'false');
+    }
+
+    // Step 83: the drawing worker (draw-worker.js). Made at mount; it says ready once mandel.js has loaded in it, and until
+    // then (the boot picture) render draws here as step 82 did, so the first picture is no slower. Its bands queue and one
+    // frame (named step, as render's own, so scripts/step-split.mjs times it) puts every band queued, in order; a band of an
+    // older picture (job moved on) is dropped. A worker that fails says so on the console and the picture in flight is drawn
+    // here; no Worker (an old browser, Node's tests) draws here always.
+    var drawer = null, drawQ = [], drawPut = false, drawAt = null;
+    function drawStart() {
+      if (opts.drawWorker === false || typeof Worker === 'undefined') return;
+      try { drawer = { w: new Worker(opts.drawWorker || '/draw-worker.js'), ready: false }; } catch (err) { drawer = null; return; }
+      drawer.w.onmessage = function (e) {
+        var d = e.data;
+        if (d.ready) { drawer.ready = true; return; }
+        if (!drawAt || d.id !== drawAt.id || d.id !== job) return;
+        drawQ.push(d);
+        if (!drawPut) { drawPut = true; raf = requestAnimationFrame(function step() { drawPut = false; drawBands(); }); }
+      };
+      drawer.w.onerror = function (e) {
+        if (typeof console !== 'undefined') console.warn('explorer: the drawing worker failed (' + (e && e.message) + '); drawing on the main thread');
+        var was = drawer && drawer.ready && drawAt && drawAt.id === job;
+        drawer = null; drawQ = []; drawAt = null;
+        if (was) render();
+      };
+    }
+    function drawBands() {
+      var a = drawAt, q = drawQ;
+      drawQ = [];
+      if (!a || a.id !== job) return;
+      for (var i = 0; i < q.length; i++) {
+        var d = q[i];
+        ctx.putImageData(new ImageData(d.buf, a.cw, d.h), 0, d.y);
+        if (d.y + d.h < a.ch) continue;
+        if (d.pass === 0) stage.classList.add('ready');
+        else { drawAt = null; pictureDone(a.cw, a.ch, a.re0, a.im0, a.u); }
+      }
+    }
+    function drawStop() { if (drawer && drawer.ready) drawer.w.postMessage({ id: job }); drawAt = null; drawQ = []; }
 
     function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray, wake, land, pair, copy, tuned)) + location.hash; }
 
@@ -5710,7 +5800,7 @@
         if (push) history.pushState(null, '', urlFor(view));
         else urlTimer = setTimeout(function () { history.replaceState(null, '', urlFor(view)); }, 250);
       } else {
-        cancelAnimationFrame(raf); job++;
+        cancelAnimationFrame(raf); job++; drawStop(); drawPut = false;
         preview();
       }
     }
@@ -5820,6 +5910,7 @@
       if (was !== paintKey()) render();  // leaving rung 3 / 4 brings the plain colours back
     }
 
+    drawStart();  // step 83: the drawing worker loads while the boot picture draws here
     size(true);
     onView(view);
     // Step 53: the ladder's first panel (drawOver + onLadder: the rung's text, its canvas, a forced layout on rung 3)
