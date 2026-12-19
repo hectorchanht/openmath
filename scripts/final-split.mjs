@@ -15,9 +15,11 @@
 // Worker throttling: CDP's Emulation.setCPUThrottlingRate is page-only ("Operation is only supported for pages, not
 // workers"), so at --cpu=4 the page runs 4x slower and the workers at full speed; this tool says so in its output and
 // prints the workers' busy ms as measured (not scaled).
-//   node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful] [--workers=N]
+//   node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful] [--workers=N] [--raw]
 //     --workers=N: open the page with ?dw=N (1…8 drawing workers; the page's default otherwise)
 //     --headful: a real Chrome window (420 × 900) instead of headless, whose frame clock is the display's
+//     --raw: keep each click's bands (worker, pass, y, h, post) and each worker's slices in the out file, on the click's clock
+//       (step 93: scripts/slow-worker.mjs reads them, per row and per worker)
 //   node scripts/final-split.mjs --summarize <out.json> …
 import fs from 'node:fs';
 import os from 'node:os';
@@ -100,9 +102,9 @@ if (isMain && process.argv[2] === '--summarize') {
   for (const f of process.argv.slice(3)) { const j = JSON.parse(fs.readFileSync(f, 'utf8')), s = summarize(j.rungs); console.log(f + ` (cpu ${j.cpu}, ${j.headful ? 'headful' : 'headless'}, workers throttled: ${j.workersThrottled}, idle rAF ${j.rungs.map((r) => r.rafMs).join(' / ')} ms)`); for (const md in s.by) console.log(line(md, s.by[md])); console.log(line('all', s.all)); }
 } else if (isMain) {
   const argv = process.argv.slice(2), opt = (k) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); return a ? +a.slice(k.length + 3) : null; };
-  const CPU = opt('cpu') || 1, WN = opt('workers');  // --workers=N: the page's ?dw=N (step 90), N drawing workers
+  const CPU = opt('cpu') || 1, WN = opt('workers'), RAW = argv.includes('--raw');  // --workers=N: the page's ?dw=N (step 90), N drawing workers
   const [base, out, mdList, portArg] = argv.filter((a) => !a.startsWith('--'));
-  if (!base || !out || !mdList || !(CPU >= 1)) { console.error('usage: node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful] [--workers=N]  |  --summarize <out.json> …'); process.exit(2); }
+  if (!base || !out || !mdList || !(CPU >= 1)) { console.error('usage: node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful] [--workers=N] [--raw]  |  --summarize <out.json> …'); process.exit(2); }
   const lsrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'ladder-longtasks.mjs'), 'utf8');
   const PICKS = vm.runInNewContext(lsrc.slice(lsrc.indexOf('const PICKS = {'), lsrc.indexOf('const results = {};')) + '; PICKS', {});
   const mds = mdList.split(',').map(Number), port = +(portArg || 9437), B = base.replace(/\/+$/, '');
@@ -164,7 +166,8 @@ if (isMain && process.argv[2] === '--summarize') {
           const main = { taskMs: 1000 * (m1.TaskDuration - m0.TaskDuration), scriptMs: 1000 * (m1.ScriptDuration - m0.ScriptDuration), layoutMs: 1000 * (m1.LayoutDuration + m1.RecalcStyleDuration - m0.LayoutDuration - m0.RecalcStyleDuration) };
           for (const w of mine) wk.push((await ev('self.__fw', w).catch(() => null)) || { recv: [], slices: [] });
           // the page numbers its workers in the order it made them, and CDP attaches them in the same order
-          clicks.push({ sel: qs, i, main, fs: finalSplit(tc, page, wk), loaf: page.loaf.filter((l) => l.t + l.ms >= tc).map((l) => ({ ...l, t: l.t - tc, render: l.render && l.render - tc, style: l.style && l.style - tc })) });
+          const raw = RAW ? { bands: page.bands.map((b) => ({ w: b.w, id: b.id, pass: b.pass, y: b.y, h: b.h, post: r1(b.post - tc) })), slices: wk.map((w) => w.slices.map((x) => [r1(x[0] - tc), r1(x[1] - tc)])) } : undefined;
+          clicks.push({ sel: qs, i, main, raw, fs: finalSplit(tc, page, wk), loaf: page.loaf.filter((l) => l.t + l.ms >= tc).map((l) => ({ ...l, t: l.t - tc, render: l.render && l.render - tc, style: l.style && l.style - tc })) });
         }
       }
       rungs.push({ md, url, cpu: CPU, workers: mine.length, rafMs, clicks });
