@@ -8936,6 +8936,9 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   let o = null; try { o = JSON.parse(cli.stdout.trim()); } catch (e) {}
   if (!o || o.pixels !== p.cw * p.ch || o.maxIter !== p.maxIter || o.hops !== t.hops || !o.sa || o.sa.reach['0.001'] == null) s92.push('hop-split cli ' + (cli.stdout || cli.stderr).slice(0, 200));
   if (cp.spawnSync(process.execPath, [hsp], { encoding: 'utf8' }).status !== 2) s92.push('usage exit');
+  // scripts/pick-views.mjs (which view each pick lands on): the rung URL the measure tools open, its three groups, usage exit 2
+  const pvp = path.join(__dirname, 'scripts', 'pick-views.mjs'), pv = fs.readFileSync(pvp, 'utf8');
+  if (!/export const GROUPS = \['CopyPick', 'Pick', 'Dec'\];/.test(pv) || !/\/\?md=\$\{md\}&mc=1\.9&mt=1\.4/.test(pv) || cp.spawnSync(process.execPath, [pvp], { encoding: 'utf8' }).status !== 2) s92.push('pick-views');
   ok(s92.length === 0,
     `step 92: scripts/hop-split.cjs ends() gives escape()'s and escapeJulia()'s own smooth count on ${n} points, the four ways land right (bulb, repeat at the period-3 nucleus, max, escape), tally sums the plain picture's ${p.cw * p.ch} pixels, saReach's A is dZ/dc, the command prints a view` + (s92.length ? ': ' + s92 : ''));
 }
