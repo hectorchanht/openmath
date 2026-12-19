@@ -8,7 +8,7 @@
 //   quiet   its median is not above the base's by more than the base's quiet run medians spread.
 // Also, for information only (not the gate): the rounds paired, each label's run against the base's run of the same round (taken
 // next to each other by final-rotate.mjs, so a load that drifts falls on both), how many rounds it was faster in, and the sign
-// test's two-sided p (all rounds faster in 6 of 6: p 0.031).
+// test's two-sided p (all rounds faster in 6 of 6: p 0.031; step 99: in 12 of 12 p 0.00049, two significant figures under 0.001).
 //   node scripts/count-gate.mjs <quiet dir> <loaded dir> <base label> <label> [<label> …]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -40,7 +40,9 @@ export function paired(base, b) {
   const d = base.map((x, i) => (b[i] == null || x == null ? 0 : Math.sign(x - b[i]))).filter((x) => x), n = d.length, k = d.filter((x) => x > 0).length;
   const choose = (n, r) => { let c = 1; for (let i = 1; i <= r; i++) c = (c * (n - r + i)) / i; return c; };
   let tail = 0; for (let i = 0; i <= Math.min(k, n - k); i++) tail += choose(n, i);
-  return { faster: k, rounds: n, p: n ? Math.round(Math.min(1, (2 * tail) / 2 ** n) * 1000) / 1000 : null };
+  // step 99: a p under 0.001 keeps two significant figures (12 of 12 is 0.00049, not 0)
+  const p = n ? Math.min(1, (2 * tail) / 2 ** n) : null;
+  return { faster: k, rounds: n, p: p == null ? null : p < 0.001 ? +p.toPrecision(2) : Math.round(p * 1000) / 1000 };
 }
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
