@@ -15,7 +15,8 @@
 // Worker throttling: CDP's Emulation.setCPUThrottlingRate is page-only ("Operation is only supported for pages, not
 // workers"), so at --cpu=4 the page runs 4x slower and the workers at full speed; this tool says so in its output and
 // prints the workers' busy ms as measured (not scaled).
-//   node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful] [--workers=N] [--raw]
+//   node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful] [--workers=N] [--hand=N] [--raw]
+//     --hand=N: open the page with ?dh=N (step 93/94: 0 = step 84's fixed bands, 1…4 bands each drawing worker holds)
 //     --workers=N: open the page with ?dw=N (1…8 drawing workers; the page's default otherwise)
 //     --headful: a real Chrome window (420 × 900) instead of headless, whose frame clock is the display's
 //     --raw: keep each click's bands (worker, pass, y, h, post) and each worker's slices in the out file, on the click's clock
@@ -37,7 +38,8 @@ export const PAGE_PROBE = `window.__fs={send:[],bands:[],loaf:[]};(function(){va
   + `scripts:(e.scripts||[]).map(function(s){return {inv:s.invoker,ms:s.duration,src:(s.sourceURL||'').replace(/^.*\\//,'')+':'+(s.sourceFunctionName||'')};})});});}).observe({type:'long-animation-frame'});}catch(e){}`
   + `var BY=new WeakMap(),wi=0,P=CanvasRenderingContext2D.prototype,put=P.putImageData;`
   + `P.putImageData=function(img){var r=put.apply(this,arguments),b=img&&img.data&&BY.get(img.data.buffer);if(b)b.put=now();return r;};`
-  + `window.Worker=function(u,o){var w=new Wk(u,o),k=wi++,pm=w.postMessage;`
+  // step 94: only drawing workers are numbered (k: the order CDP attaches them; the band dispatcher is not one)
+  + `window.Worker=function(u,o){var w=new Wk(u,o),k=/draw-worker/.test(String(u))?wi++:-1,pm=w.postMessage;`
   + `w.postMessage=function(m){if(m&&m.p)window.__fs.send.push({w:k,id:m.id,t:now()});return pm.apply(w,arguments);};`
   + `w.addEventListener('message',function(e){var d=e.data;if(d&&d.buf){var b={w:k,id:d.id,pass:d.pass,y:d.y,h:d.h,post:d.tw,arrive:now(),put:null};window.__fs.bands.push(b);BY.set(d.buf.buffer,b);}});return w;};`
   + `window.Worker.prototype=Wk.prototype;})();`;
@@ -102,9 +104,9 @@ if (isMain && process.argv[2] === '--summarize') {
   for (const f of process.argv.slice(3)) { const j = JSON.parse(fs.readFileSync(f, 'utf8')), s = summarize(j.rungs); console.log(f + ` (cpu ${j.cpu}, ${j.headful ? 'headful' : 'headless'}, workers throttled: ${j.workersThrottled}, idle rAF ${j.rungs.map((r) => r.rafMs).join(' / ')} ms)`); for (const md in s.by) console.log(line(md, s.by[md])); console.log(line('all', s.all)); }
 } else if (isMain) {
   const argv = process.argv.slice(2), opt = (k) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); return a ? +a.slice(k.length + 3) : null; };
-  const CPU = opt('cpu') || 1, WN = opt('workers'), RAW = argv.includes('--raw');  // --workers=N: the page's ?dw=N (step 90), N drawing workers
+  const CPU = opt('cpu') || 1, WN = opt('workers'), RAW = argv.includes('--raw'), HN = opt('hand');  // --hand=N: the page's ?dh=N (step 94)  // --workers=N: the page's ?dw=N (step 90), N drawing workers
   const [base, out, mdList, portArg] = argv.filter((a) => !a.startsWith('--'));
-  if (!base || !out || !mdList || !(CPU >= 1)) { console.error('usage: node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful] [--workers=N] [--raw]  |  --summarize <out.json> …'); process.exit(2); }
+  if (!base || !out || !mdList || !(CPU >= 1)) { console.error('usage: node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful] [--workers=N] [--hand=N] [--raw]  |  --summarize <out.json> …'); process.exit(2); }
   const lsrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'ladder-longtasks.mjs'), 'utf8');
   const PICKS = vm.runInNewContext(lsrc.slice(lsrc.indexOf('const PICKS = {'), lsrc.indexOf('const results = {};')) + '; PICKS', {});
   const mds = mdList.split(',').map(Number), port = +(portArg || 9437), B = base.replace(/\/+$/, '');
@@ -139,7 +141,8 @@ if (isMain && process.argv[2] === '--summarize') {
       await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, S);
       await send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_PROBE }, S);
       const q0 = (!md ? '' : md >= 13 ? `?md=${md}&mc=1.9&mt=1.4` : `?md=${md}`), q = WN ? `${q0 ? q0 + '&' : '?'}dw=${WN}` : q0, url = `${B}/${q}`;
-      await send('Page.navigate', { url }, S);
+      const go = HN == null ? url : url + (url.includes('?') ? '&' : '?') + 'dh=' + HN;
+      await send('Page.navigate', { url: go }, S);
       const idle = `(function(){var s=document.getElementById('stage');return document.readyState==='complete'&&s&&s.getAttribute('aria-busy')==='false';})()`;
       const t0 = Date.now(); while (Date.now() - t0 < 120000 && !(await ev(idle))) await sleep(100);
       await sleep(2500);
@@ -170,12 +173,12 @@ if (isMain && process.argv[2] === '--summarize') {
           clicks.push({ sel: qs, i, main, raw, fs: finalSplit(tc, page, wk), loaf: page.loaf.filter((l) => l.t + l.ms >= tc).map((l) => ({ ...l, t: l.t - tc, render: l.render && l.render - tc, style: l.style && l.style - tc })) });
         }
       }
-      rungs.push({ md, url, cpu: CPU, workers: mine.length, rafMs, clicks });
+      rungs.push({ md, url: go, cpu: CPU, workers: mine.length, rafMs, clicks });
       console.log(line(md, summarize([rungs[rungs.length - 1]]).all) + `; idle rAF every ${rafMs} ms${rafMs > 20 ? ' (the browser\'s frame clock is slow: put waits on it; try --headful)' : ''}`);
       await send('Target.closeTarget', { targetId });
     }
     if (CPU > 1 && !throttled) console.log(`workers not throttled (CDP throttles pages only): the page ran at ${CPU}x, the workers at 1x`);
     fs.writeFileSync(out, JSON.stringify({ base, cpu: CPU, headful: HEAD[0] !== '--headless=new', workersThrottled: !!throttled, errors: errs, rungs, summary: summarize(rungs) }, null, 1));
     if (errs.length) console.log('errors:', errs);
-  } finally { ws.close(); chrome.kill(); await sleep(300); fs.rmSync(udd, { recursive: true, force: true }); }
+  } finally { ws.close(); chrome.kill(); await sleep(300); fs.rmSync(udd, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
 }

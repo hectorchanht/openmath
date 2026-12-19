@@ -5672,7 +5672,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     // coarse pass finished (stage 'ready'), so both passes are compared byte for byte with the page drawing on its own thread.
     const wsrc83 = fs.readFileSync(path.join(__dirname, 'draw-worker.js'), 'utf8');
     const paint83 = (search, opt) => {
-      const q = [], cw = 120, ch = 100, pic = new Uint8ClampedArray(cw * ch * 4), log = { posts: [], bands: [], puts: 0, steps: 0, warn: [], firstPic: null, busy: [] };
+      const q = [], cw = 120, ch = opt.ch || 100, pic = new Uint8ClampedArray(cw * ch * 4), log = { posts: [], bands: [], puts: 0, steps: 0, warn: [], firstPic: null, busy: [], hand: [], asks: [], gives: [] };
       let clock = 0, stageReady = false;
       const ctx2d = (name) => { const t = {}; return new Proxy(t, { get: (o, k) => { if (k in o) return o[k];
         if (k === 'createImageData') return (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
@@ -5684,7 +5684,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
         if (k === 'measureText') return () => ({ width: 10 });
         if (/^create.*Gradient$/.test(k)) return () => ({ addColorStop() {} });
         return () => {}; }, set: (o, k, v) => { o[k] = v; return true; } }); };
-      const el = (name) => ({ width: 300, height: 150, style: {}, dataset: {}, getContext: () => ctx2d(name), getBoundingClientRect: () => ({ width: 60, height: 50, left: 0, top: 0 }),
+      const el = (name) => ({ width: 300, height: 150, style: {}, dataset: {}, getContext: () => ctx2d(name), getBoundingClientRect: () => ({ width: 60, height: ch / 2, left: 0, top: 0 }),
         setAttribute(k, v) { if (name === 'stage' && k === 'aria-busy') log.busy.push(v); }, removeAttribute() {}, addEventListener() {}, removeEventListener() {},
         classList: { add(k) { if (name === 'stage' && k === 'ready' && !stageReady) { stageReady = true; log.firstPic = Buffer.from(pic); } }, remove(k) { if (k === 'ready') stageReady = false; }, toggle() {}, contains: () => false } });
       const c = { setTimeout: (f) => { q.push(f); return q.length; }, clearTimeout() {}, requestAnimationFrame: (f) => { q.push(function () { if (f.name === 'step') log.steps++; const p0 = log.puts; f(); if (f.name === 'step') log.maxPuts = Math.max(log.maxPuts || 0, log.puts - p0); }); return q.length; }, cancelAnimationFrame() {},
@@ -5694,10 +5694,24 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
         ImageData: function (d, w, h) { if (!(d instanceof c.Uint8ClampedArray || d instanceof Uint8ClampedArray) || d.length !== w * h * 4) throw new Error('ImageData size'); this.data = d; this.width = w; this.height = h; } };
       c.Uint8ClampedArray = Uint8ClampedArray;
       if (opt.cores) c.navigator = { hardwareConcurrency: opt.cores };  // step 84: two drawing workers on 4 cores or more
-      let wn = 0; const held = [];
+      let wn = 0, cn = 0; const held = [];
+      // step 94: the page's channels to the band dispatcher; channel k is drawing worker k's (drawOne makes them in turn). A
+      // port delivers once its onmessage is set, as a real one does; opt.holdAsk = k holds worker k's asks until the end.
+      if (opt.worker) c.MessageChannel = function () {
+        const k = cn++, a = {}, b = {};
+        const to = (port, v, lg) => { const d = structuredClone(v); const go = () => { if (!port.onmessage) { q.push(go); return; } port.onmessage({ data: d }); }; lg.push(Object.assign({ k }, d)); (lg === log.asks && opt.holdAsk === k ? held : q).push(go); };
+        a.postMessage = (v) => to(b, v, log.gives); b.postMessage = (v) => to(a, v, log.asks); this.port1 = a; this.port2 = b;
+      };
       if (opt.worker) c.Worker = function (url) {
         const page = this; let wc = null; const wi = /draw-worker\.js$/.test(url) ? wn++ : -1;
-        page.postMessage = (m) => { if (!/draw-worker\.js$/.test(url)) return; log.posts.push(structuredClone(m)); const d = structuredClone(m); q.push(() => { if (m.p && (opt.failAll || (opt.fail && opt.fail-- === 1))) { page.onerror({ message: 'boom' }); return; } wc.onmessage({ data: d }); }); };
+        if (/hand-worker\.js$/.test(url)) {  // step 94: the band dispatcher, its own script in a context of its own
+          if (opt.handFail) { q.push(() => page.onerror({ message: 'nope' })); page.postMessage = () => {}; return; }
+          let hc = null;
+          page.postMessage = (m) => { if (!m.port) log.hand.push(structuredClone(m)); const d = m.port ? m : structuredClone(m); q.push(() => hc.onmessage({ data: d })); };
+          q.push(() => { hc = { postMessage: (m) => q.push(() => page.onmessage && page.onmessage({ data: structuredClone(m) })) }; hc.self = hc; vm.createContext(hc); vm.runInContext(fs.readFileSync(path.join(__dirname, 'hand-worker.js'), 'utf8'), hc); });
+          return;
+        }
+        page.postMessage = (m) => { if (!/draw-worker\.js$/.test(url)) return; if (m.port) { q.push(() => wc.onmessage({ data: m })); return; } log.posts.push(structuredClone(m)); const d = structuredClone(m); q.push(() => { if (m.p && (opt.failAll || (opt.fail && opt.fail-- === 1))) { page.onerror({ message: 'boom' }); return; } wc.onmessage({ data: d }); }); };
         if (!/draw-worker\.js$/.test(url)) return;
         q.push(() => {  // the worker's script loads in a task of its own: the boot picture is drawn by then
           wc = { performance: { now: () => (clock += 1) }, structuredClone,
@@ -5843,6 +5857,53 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       if (!r0.pic.equals(f1.pic) || !last || last.n !== 3 || !f1.log.warn.some((m) => /drawing with the other worker/.test(m))) s90.push('one of four failing: last post n ' + (last && last.n) + ', same picture ' + r0.pic.equals(f1.pic));
       ok(s90.length === 0 && [0, 1, 2, 3].every((w) => seen['b' + w] >= 8) && /return hc >= 6 \? Math\.min\(4, hc - 2\) : hc >= 4 \? 2 : 1;/.test(msrc74) && /var dw = parseQuery\(location\.search\)\.dw;/.test(msrc74),
         'step 90: min(4, cores − 2) drawing workers from 6 cores (two on 4–5, one below), ?dw=1…8 sets the count; four workers draw bands b mod 4 and the canvas is the page\'s own picture byte for byte; a newer id stops all four; one of four failing leaves it to three' + (s90.length ? ': ' + s90 : '') + ' ' + JSON.stringify(seen));
+    }
+    // Step 94: the sharp pass handed out band by band by the band dispatcher (hand-worker.js), not the page: with the picture
+    // the page tells it { id, nb, next } and deals each worker HAND_DEPTH = 2 bands; each worker asks the dispatcher on its own
+    // channel for one more as it starts one. On a 400-row canvas (13 bands) four workers get bands i, i + 4 with the picture and
+    // the rest from the dispatcher: the canvas is the page's own picture byte for byte, each row drawn once a pass, every band
+    // handed exactly once, each worker's sharp bands the ones handed to it. A worker whose asks are held (a worker the dispatcher
+    // never hears) draws only its first two and the others the rest; ?dh=0 keeps step 84's fixed bands and tells the dispatcher
+    // nothing; a newer id stops the old picture's hand-out; one worker (2 cores) makes no dispatcher; a failing dispatcher warns
+    // and each worker draws its own bands. The page hands nothing out itself (no posts { id, b } to a drawing worker).
+    {
+      const s94 = [], seen = {};
+      const once = (L, ch) => { const c = new Array(ch).fill(0); L.forEach((x) => { for (let r = x.y; r < x.y + x.h; r++) c[r]++; }); return c.every((v) => v === 1); };
+      const sharpOf = (B, w) => { const s = new Set(); B.filter((x) => x.pass === 1 && x.w === w).forEach((x) => { for (let r = x.y; r < x.y + x.h; r++) s.add(Math.floor(r / 32)); }); return [...s].sort((x, y) => x - y); };
+      for (const s of ['', '?md=22&mc=1.9&mt=1.4', '?x=-0.75&y=0.1&z=40&j=1&cx=-0.12&cy=0.75']) {
+        const a = paint83(s, { worker: false, ch: 400, then: ['zoomIn'] }), b = paint83(s, { worker: true, cores: 8, ch: 400, then: ['zoomIn'] });
+        if (!a.pic.equals(b.pic)) s94.push(s + ': final picture differs');
+        const p = b.log.posts.filter((m) => m.p), id = p.length && p[p.length - 1].id, last = p.filter((m) => m.id === id);
+        if (last.length !== 4 || last.some((m, i) => m.k !== i || m.n !== 4 || JSON.stringify(m.b) !== JSON.stringify([i, i + 4]))) { s94.push(s + ': first hand-out ' + JSON.stringify(last.map((m) => m.b))); continue; }
+        if (!b.log.hand.some((m) => m.id === id && m.nb === 13 && m.next === 8)) s94.push(s + ': dispatcher told ' + JSON.stringify(b.log.hand));
+        if (b.log.posts.some((m) => !m.p && m.b)) s94.push(s + ': the page handed bands out itself');
+        const gives = b.log.gives.filter((g) => g.id === id), all = last.flatMap((m) => m.b).concat(gives.flatMap((g) => g.b)).sort((x, y) => x - y);
+        if (JSON.stringify(all) !== JSON.stringify([...Array(13).keys()])) s94.push(s + ': bands handed ' + JSON.stringify(all));
+        const B = b.log.bands.filter((x) => x.id === id);
+        if (!once(B.filter((x) => x.pass === 0), 400) || !once(B.filter((x) => x.pass === 1), 400) || !B.every((x) => x.tr)) s94.push(s + ': rows not drawn once a pass, or not transferred');
+        for (let w = 0; w < 4; w++) { const mine = last[w].b.concat(gives.filter((g) => g.k === w).flatMap((g) => g.b)).sort((x, y) => x - y); if (JSON.stringify(mine) !== JSON.stringify(sharpOf(B, w))) s94.push(s + ': worker ' + w + ' drew ' + JSON.stringify(sharpOf(B, w)) + ', handed ' + JSON.stringify(mine)); }
+        seen[s || 'plain'] = [0, 1, 2, 3].map((w) => sharpOf(B, w).length);
+      }
+      // held: worker 1's asks reach the dispatcher only at the end, so it draws its first two bands and the others the rest
+      const ref = paint83('?md=22&mc=1.9&mt=1.4', { worker: false, ch: 400, then: ['zoomIn'] });
+      const held = paint83('?md=22&mc=1.9&mt=1.4', { worker: true, cores: 8, ch: 400, holdAsk: 1, then: ['zoomIn'] });
+      const hp = held.log.posts.filter((m) => m.p), hid = hp[hp.length - 1].id, HB = held.log.bands.filter((x) => x.id === hid);
+      const h1 = sharpOf(HB, 1), others = [0, 2, 3].map((w) => sharpOf(HB, w).length);
+      if (!held.pic.equals(ref.pic) || JSON.stringify(h1) !== '[1,5]' || others.reduce((x, y) => x + y, 0) !== 11) s94.push('held: worker 1 drew ' + JSON.stringify(h1) + ', others ' + others + ', same picture ' + held.pic.equals(ref.pic));
+      const fixed = paint83('?md=22&mc=1.9&mt=1.4&dh=0', { worker: true, cores: 8, ch: 400, holdAsk: 1, then: ['zoomIn'] }), fp = fixed.log.posts.filter((m) => m.p), fid = fp[fp.length - 1].id;
+      const f1 = sharpOf(fixed.log.bands.filter((x) => x.id === fid), 1);
+      if (!fixed.pic.equals(ref.pic) || JSON.stringify(f1) !== '[1,5,9]' || fixed.log.posts.some((m) => m.b) || fixed.log.hand.some((m) => m.nb != null)) s94.push('?dh=0: worker 1 drew ' + JSON.stringify(f1) + ', posts with b ' + fixed.log.posts.filter((m) => m.b).length);
+      seen.held = [h1.length, ...others]; seen.fixed = f1.length;
+      // a newer id: the old picture is stopped at the dispatcher, both pictures the page's own
+      const steps = ['zoomIn', 'bands:6', 'zoomOut'], c = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, ch: 400, then: steps }), d = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, cores: 8, ch: 400, then: steps });
+      const ids = [...new Set(d.log.posts.filter((m) => m.p).map((m) => m.id))].slice(-2), told = d.log.hand.filter((m) => m.nb != null).map((m) => m.id);
+      if (!c.pic.equals(d.pic) || !ids.every((i) => told.includes(i)) || !d.log.hand.some((m) => m.nb == null && m.id > ids[0] && m.id < ids[1]) || d.log.gives.some((g) => g.id === ids[0] && d.log.gives.indexOf(g) > d.log.gives.findIndex((x) => x.id === ids[1]))) s94.push('newer id: told ' + JSON.stringify(d.log.hand) + ', same picture ' + c.pic.equals(d.pic));
+      const one = paint83('', { worker: true, cores: 2, ch: 400, then: ['zoomIn'] });
+      if (one.log.posts.some((m) => m.b) || one.log.hand.length) s94.push('one worker: bands handed out');
+      const bad = paint83('?md=22&mc=1.9&mt=1.4', { worker: true, cores: 8, ch: 400, handFail: true, then: ['zoomIn'] }), bp = bad.log.posts.filter((m) => m.p);
+      if (!bad.pic.equals(ref.pic) || bp.some((m) => m.b) || !bad.log.warn.some((m) => /the band dispatcher failed \(nope\); each drawing worker draws its own bands/.test(m))) s94.push('failing dispatcher: ' + JSON.stringify(bad.log.warn) + ', b ' + bp.filter((m) => m.b).length);
+      ok(s94.length === 0 && /var HAND_DEPTH = 2;/.test(msrc74) && /new Worker\(opts\.handWorker \|\| '\/hand-worker\.js'\)/.test(msrc74) && /if \(disp\) disp\.postMessage\(\{ id: cur, m: 1 \}\);/.test(wsrc83),
+        'step 94: the band dispatcher hands the sharp bands out (two in hand each, one more asked per band started): byte for byte the page\'s own picture, every band handed and drawn once by the worker it went to, a worker it never hears draws only its first two; ?dh=0 keeps step 84\'s fixed bands; a newer id stops it; one worker makes none; a failing one warns and leaves fixed bands' + (s94.length ? ': ' + s94 : '') + ' ' + JSON.stringify(seen));
     }
   }
   // --- Step 75: the table fill's flight recorder (table … --capture=<dir>: every fill task over the bar of thread time kept) ---
@@ -8980,6 +9041,34 @@ asyncChecks.push((async () => {
   if (/HAND_DEPTH|drawHand|function drawSlices\(p, post, now, slice, k, n, take\)/.test(ms93) || /hand\.push/.test(dw93)) S93.push('the hand-out is on main');
   ok(S93.length === 0, 'step 93: scripts/slow-worker.mjs reads band ms in a slice, marks a slow worker at 1.15x the others, a uniformly slow one against the same rows in other runs; final-split --raw; the page keeps step 84\'s fixed bands' + (S93.length ? ': ' + S93 : ''));
 })().catch((e) => ok(false, 'step 93: slow-worker.mjs threw ' + e.message)));
+
+// Step 94: scripts/final-ab.mjs sets two pages' final-split runs side by side (final median / p90, finish spread, idle, each
+// run's median) and says "beyond the spread" only when B's median and p90 both drop by more than A's run medians' spread;
+// final-split --hand=N opens the page with ?dh=N, and its page probe numbers drawing workers only (a band dispatcher made
+// first must not shift worker k onto another's bands).
+asyncChecks.push((async () => {
+  const S94 = [], AB = await import(path.join(__dirname, 'scripts', 'final-ab.mjs'));
+  const fsOf = (f, other, last, idle) => ({ fs: { finalMs: f, otherDone: other, lastDone: last, idle } });
+  const run = (fs) => ({ rungs: [{ md: 22, clicks: fs.map((x) => fsOf(...x)) }] });
+  const A = AB.side([run([[50, 40, 48, 0.1], [60, 40, 50, 0.2], [70, 40, 52, 0.3]]), run([[52, 40, 44, 0.1], [62, 40, 46, 0.1]]), run([[54, 40, 42, 0.2]])]);
+  if (JSON.stringify(A) !== '{"clicks":6,"final":57,"finalP90":70,"spread":7,"spreadP90":12,"idle":0.2,"runs":[60,57,54]}') S94.push('side ' + JSON.stringify(A));
+  const v1 = AB.verdict(A, { final: 49, finalP90: 61, runs: [49] }), v2 = AB.verdict(A, { final: 52, finalP90: 61, runs: [52] }), v3 = AB.verdict(A, { final: 49, finalP90: 66, runs: [49] });
+  if (!v1.beyond || v1.runSpread !== 6 || v1.drop !== 8 || v2.beyond || v3.beyond) S94.push('verdict ' + JSON.stringify([v1, v2, v3]));
+  const abp = path.join(__dirname, 'scripts', 'final-ab.mjs');
+  if (require('child_process').spawnSync(process.execPath, [abp], { encoding: 'utf8' }).status !== 2) S94.push('final-ab usage exit');
+  const fsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'final-split.mjs'), 'utf8'), FS = await import(path.join(__dirname, 'scripts', 'final-split.mjs'));
+  if (!/HN = opt\('hand'\)/.test(fsrc) || !/'dh=' \+ HN/.test(fsrc) || !/\[--hand=N\]/.test(fsrc)) S94.push('final-split --hand');
+  // the page probe in a window with a Worker stand-in: the dispatcher first, then two drawing workers
+  const made = [], W = function (u) { this.u = u; this.ls = []; made.push(this); };
+  W.prototype.postMessage = function () {}; W.prototype.addEventListener = function (t, f) { this.ls.push(f); };
+  const win = { performance: { timeOrigin: 0, now: () => 5 }, Worker: W, CanvasRenderingContext2D: function () {}, PerformanceObserver: function () { this.observe = () => {}; }, WeakMap };
+  win.window = win; require('vm').createContext(win); require('vm').runInContext(FS.PAGE_PROBE, win);
+  new win.Worker('/hand-worker.js'); new win.Worker('/draw-worker.js'); new win.Worker('/draw-worker.js');
+  made[2].ls.forEach((f) => f({ data: { id: 3, pass: 1, y: 0, h: 4, buf: new Uint8ClampedArray(4) } }));
+  made[0].ls.forEach((f) => f({ data: { id: 3, b: [5] } }));
+  if (JSON.stringify(win.__fs.bands.map((b) => b.w)) !== '[1]') S94.push('probe numbers ' + JSON.stringify(win.__fs.bands.map((b) => b.w)));
+  ok(S94.length === 0, 'step 94: scripts/final-ab.mjs side / verdict (beyond the spread only when median and p90 both drop by more than A\'s run spread), usage exit; final-split --hand=N, its page probe numbers drawing workers only' + (S94.length ? ': ' + S94 : ''));
+})().catch((e) => ok(false, 'step 94: final-ab.mjs threw ' + e.message)));
 
 Promise.all(asyncChecks).then(() => {
   console.log(`${passed} passed, ${failed} failed`);

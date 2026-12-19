@@ -5997,14 +5997,14 @@
       if (ws.length) {  // step 83: the worker draws; this thread only puts its bands (step 84: the ready workers share it)
         drawQ = []; drawPut = false;
         var dp = { v: { j: !!v.j, cx: v.cx, cy: v.cy }, cw: cw, ch: ch, u: u, re0: re0, im0: im0, maxIter: maxIter, flat: flat, lit: lit, tl: tl || null, tP: tP || null };
-        var hd = ws.length > 1 ? handDepth() : 0, nb = Math.ceil(ch / BANDS[1]), hb = 0;
-        drawAt = { id: id, cw: cw, ch: ch, re0: re0, im0: im0, u: u, lv: new Uint8Array(ch), coarse: 0, sharp: 0, ready: false, nb: nb, next: 0, hand: hd > 0 };
+        var hd = ws.length > 1 && hander && hander.ready ? handDepth() : 0, nb = Math.ceil(ch / BANDS[1]), hb = 0;
+        drawAt = { id: id, cw: cw, ch: ch, re0: re0, im0: im0, u: u, lv: new Uint8Array(ch), coarse: 0, sharp: 0, ready: false };
+        if (hd) hander.w.postMessage({ id: id, nb: nb, next: Math.min(nb, hd * ws.length) });  // step 94: the dispatcher deals the rest
         for (var wi = 0; wi < ws.length; wi++) {
           var msg = { id: id, p: dp, k: wi, n: ws.length };
-          if (hd) { msg.b = []; for (var j = 0; j < hd; j++) { hb = j * ws.length + wi; if (hb < nb) msg.b.push(hb); } }  // step 93: the first hd bands each, dealt in turn
+          if (hd) { msg.b = []; for (var j = 0; j < hd; j++) { hb = j * ws.length + wi; if (hb < nb) msg.b.push(hb); } }  // the first hd bands each, dealt in turn
           ws[wi].w.postMessage(msg);
         }
-        if (hd) drawAt.next = Math.min(nb, hd * ws.length);
         return;
       }
       var passes = [8, 1], pass = 0, row = 0;
@@ -6084,17 +6084,36 @@
     function drawReady() { var r = []; for (var i = 0; i < drawers.length; i++) if (drawers[i].ready) r.push(drawers[i]); return r; }
     function drawStart() {
       if (opts.drawWorker === false || typeof Worker === 'undefined') return;
-      for (var i = 0, n = drawCount(); i < n; i++) drawOne();
+      var n = drawCount();
+      if (n > 1) handStart();
+      for (var i = 0; i < n; i++) drawOne();
+    }
+    // Step 94: the band dispatcher (hand-worker.js), made at mount with two or more drawing workers; each drawing worker gets
+    // one end of a MessageChannel whose other end goes to the dispatcher, so a worker asks it, not the page, for its next sharp
+    // band. Until it says ready, or if it fails, render deals step 84's fixed bands.
+    var hander = null;
+    function handStart() {
+      try { hander = { w: new Worker(opts.handWorker || '/hand-worker.js'), ready: false }; } catch (err) { hander = null; return; }
+      var h = hander;
+      h.w.onmessage = function (e) { if (e.data && e.data.ready) h.ready = true; };
+      h.w.onerror = function (e) {
+        if (hander === h) hander = null;
+        if (typeof console !== 'undefined') console.warn('explorer: the band dispatcher failed (' + (e && e.message) + '); each drawing worker draws its own bands');
+      };
     }
     function drawOne() {
       var dr;
       try { dr = { w: new Worker(opts.drawWorker || '/draw-worker.js'), ready: false }; } catch (err) { return; }
       drawers.push(dr);
+      if (hander && typeof MessageChannel !== 'undefined') {  // step 94: its channel to the dispatcher
+        var mc = new MessageChannel();
+        hander.w.postMessage({ port: mc.port1 }, [mc.port1]);
+        dr.w.postMessage({ port: mc.port2 }, [mc.port2]);
+      }
       dr.w.onmessage = function (e) {
         var d = e.data;
         if (d.ready) { dr.ready = true; return; }
         if (!drawAt || d.id !== drawAt.id || d.id !== job) return;
-        if (d.done && drawAt.hand) drawHand(dr, d.done);  // step 93: as many bands more as it says it finished
         drawQ.push(d);
         drawFrame();
       };
@@ -6106,20 +6125,15 @@
         if (was) { drawQ = []; drawAt = null; render(); }
       };
     }
-    // Step 93: the sharp pass is handed out band by band (bands of BANDS[1] rows, top down) to whichever worker says it finished
-    // one, so a worker on a slower core draws fewer bands instead of holding the picture back; each worker holds HAND_DEPTH
-    // bands (the one it draws and the next), so the round trip through the page never leaves it idle. ?dh=0…4 sets the depth
-    // (0: step 84's fixed bands b mod n = k), for scripts/final-split.mjs; opts.drawHand over it.
+    // Step 93: the sharp pass is handed out band by band (bands of BANDS[1] rows, top down) to whichever worker asks, so a
+    // worker on a slower core draws fewer bands instead of holding the picture back. Step 94: the asking goes to the dispatcher
+    // (handStart), not the page; each worker holds HAND_DEPTH bands and asks for one more as it starts one. ?dh=0…4 sets the
+    // depth (0: step 84's fixed bands b mod n = k), for scripts/final-split.mjs --hand=N; opts.drawHand over it.
     var HAND_DEPTH = 2;
     function handDepth() {
       if (opts.drawHand != null) return Math.max(0, Math.floor(opts.drawHand));
       var dh = parseQuery(location.search).dh;
       return /^[0-4]$/.test(dh || '') ? +dh : HAND_DEPTH;
-    }
-    function drawHand(dr, m) {
-      var a = drawAt, b = [];
-      while (m-- > 0 && a.next < a.nb) b.push(a.next++);
-      if (b.length) dr.w.postMessage({ id: a.id, b: b });
     }
     function drawFrame() { if (!drawPut) { drawPut = true; raf = requestAnimationFrame(function step() { drawPut = false; drawBands(); }); } }
     // Step 84: a frame puts bands for PUT_BUDGET ms at most and leaves the rest, in order, to the next one. Two workers deliver
@@ -6151,7 +6165,7 @@
         if (a.sharp === a.ch) { drawAt = null; pictureDone(a.cw, a.ch, a.re0, a.im0, a.u); return; }
       }
     }
-    function drawStop() { var ws = drawReady(); for (var i = 0; i < ws.length; i++) ws[i].w.postMessage({ id: job }); drawAt = null; drawQ = []; }
+    function drawStop() { var ws = drawReady(); for (var i = 0; i < ws.length; i++) ws[i].w.postMessage({ id: job }); if (hander && hander.ready) hander.w.postMessage({ id: job }); drawAt = null; drawQ = []; }
 
     function urlFor(v) { return location.pathname + mergeSearch(location.search, KEYS, ownQuery(v, md, farey, bob, jb, ray, wake, land, pair, copy, tuned)) + location.hash; }
 
