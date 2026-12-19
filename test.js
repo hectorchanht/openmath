@@ -5894,10 +5894,10 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       const f1 = sharpOf(fixed.log.bands.filter((x) => x.id === fid), 1);
       if (!fixed.pic.equals(ref.pic) || JSON.stringify(f1) !== '[1,5,9]' || fixed.log.posts.some((m) => m.b) || fixed.log.hand.some((m) => m.nb != null)) s94.push('?dh=0: worker 1 drew ' + JSON.stringify(f1) + ', posts with b ' + fixed.log.posts.filter((m) => m.b).length);
       seen.held = [h1.length, ...others]; seen.fixed = f1.length;
-      // a newer id: the old picture is stopped at the dispatcher, both pictures the page's own
+      // a newer id: the dispatcher is told the newer picture (its counter replaced), no band of the older one handed after it
       const steps = ['zoomIn', 'bands:6', 'zoomOut'], c = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, ch: 400, then: steps }), d = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, cores: 8, ch: 400, then: steps });
       const ids = [...new Set(d.log.posts.filter((m) => m.p).map((m) => m.id))].slice(-2), told = d.log.hand.filter((m) => m.nb != null).map((m) => m.id);
-      if (!c.pic.equals(d.pic) || !ids.every((i) => told.includes(i)) || !d.log.hand.some((m) => m.nb == null && m.id > ids[0] && m.id < ids[1]) || d.log.gives.some((g) => g.id === ids[0] && d.log.gives.indexOf(g) > d.log.gives.findIndex((x) => x.id === ids[1]))) s94.push('newer id: told ' + JSON.stringify(d.log.hand) + ', same picture ' + c.pic.equals(d.pic));
+      if (!c.pic.equals(d.pic) || !ids.every((i) => told.includes(i)) || d.log.gives.some((g) => g.id === ids[0] && d.log.gives.indexOf(g) > d.log.gives.findIndex((x) => x.id === ids[1]))) s94.push('newer id: told ' + JSON.stringify(d.log.hand) + ', same picture ' + c.pic.equals(d.pic));
       const one = paint83('', { worker: true, cores: 2, ch: 400, then: ['zoomIn'] });
       if (one.log.posts.some((m) => m.b) || one.log.hand.length) s94.push('one worker: bands handed out');
       const bad = paint83('?md=22&mc=1.9&mt=1.4', { worker: true, cores: 8, ch: 400, handFail: true, then: ['zoomIn'] }), bp = bad.log.posts.filter((m) => m.p);
