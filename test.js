@@ -5672,7 +5672,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     // coarse pass finished (stage 'ready'), so both passes are compared byte for byte with the page drawing on its own thread.
     const wsrc83 = fs.readFileSync(path.join(__dirname, 'draw-worker.js'), 'utf8');
     const paint83 = (search, opt) => {
-      const q = [], cw = 120, ch = 100, pic = new Uint8ClampedArray(cw * ch * 4), log = { posts: [], bands: [], puts: 0, steps: 0, warn: [], firstPic: null, busy: [] };
+      const q = [], cw = 120, ch = opt.ch || 100, pic = new Uint8ClampedArray(cw * ch * 4), log = { posts: [], bands: [], puts: 0, steps: 0, warn: [], firstPic: null, busy: [] };
       let clock = 0, stageReady = false;
       const ctx2d = (name) => { const t = {}; return new Proxy(t, { get: (o, k) => { if (k in o) return o[k];
         if (k === 'createImageData') return (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
@@ -5684,7 +5684,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
         if (k === 'measureText') return () => ({ width: 10 });
         if (/^create.*Gradient$/.test(k)) return () => ({ addColorStop() {} });
         return () => {}; }, set: (o, k, v) => { o[k] = v; return true; } }); };
-      const el = (name) => ({ width: 300, height: 150, style: {}, dataset: {}, getContext: () => ctx2d(name), getBoundingClientRect: () => ({ width: 60, height: 50, left: 0, top: 0 }),
+      const el = (name) => ({ width: 300, height: 150, style: {}, dataset: {}, getContext: () => ctx2d(name), getBoundingClientRect: () => ({ width: 60, height: ch / 2, left: 0, top: 0 }),
         setAttribute(k, v) { if (name === 'stage' && k === 'aria-busy') log.busy.push(v); }, removeAttribute() {}, addEventListener() {}, removeEventListener() {},
         classList: { add(k) { if (name === 'stage' && k === 'ready' && !stageReady) { stageReady = true; log.firstPic = Buffer.from(pic); } }, remove(k) { if (k === 'ready') stageReady = false; }, toggle() {}, contains: () => false } });
       const c = { setTimeout: (f) => { q.push(f); return q.length; }, clearTimeout() {}, requestAnimationFrame: (f) => { q.push(function () { if (f.name === 'step') log.steps++; const p0 = log.puts; f(); if (f.name === 'step') log.maxPuts = Math.max(log.maxPuts || 0, log.puts - p0); }); return q.length; }, cancelAnimationFrame() {},
@@ -5703,7 +5703,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
           wc = { performance: { now: () => (clock += 1) }, structuredClone,
             MessageChannel: function () { const a = {}, b = {}; a.postMessage = (v) => q.push(() => b.onmessage({ data: v })); b.postMessage = (v) => q.push(() => a.onmessage({ data: v })); this.port1 = b; this.port2 = a; },
             importScripts: (u) => { if (u !== '/mandel.js') throw new Error(u); vm.runInContext(msrc74, wc); },
-            postMessage: (m, tr) => { if (m.buf) log.bands.push({ id: m.id, pass: m.pass, y: m.y, h: m.h, w: wi, tr: !!(tr && tr[0] === m.buf.buffer) }); const d = structuredClone(m, { transfer: tr || [] }); (opt.hold === wi && m.buf ? held : q).push(() => { const ps = log.posts.filter((x) => x.p); if (ps.length && d.id !== ps[ps.length - 1].id) log.staleIn = (log.staleIn || 0) + 1; if (page.onmessage) page.onmessage({ data: d }); }); } };
+            postMessage: (m, tr) => { if (m.buf) log.bands.push({ id: m.id, pass: m.pass, y: m.y, h: m.h, w: wi, tr: !!(tr && tr[0] === m.buf.buffer), done: m.done }); const d = structuredClone(m, { transfer: tr || [] }); (opt.hold === wi && m.buf ? held : q).push(() => { const ps = log.posts.filter((x) => x.p); if (ps.length && d.id !== ps[ps.length - 1].id) log.staleIn = (log.staleIn || 0) + 1; if (page.onmessage) page.onmessage({ data: d }); }); } };
           wc.self = wc; vm.createContext(wc); vm.runInContext(wsrc83, wc);
         });
       };
@@ -5813,7 +5813,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       ok(r0.pic.equals(f1.pic) && f1.log.warn.some((m) => /the drawing worker failed \(boom\); drawing with the other worker/.test(m)) && last && last.n === 1 && f1.log.bands.some((x) => x.id === last.id && x.pass === 1) &&
         r0.pic.equals(fa.pic) && fa.log.warn.some((m) => /drawing on the main thread/.test(m)) && fa.log.bands.length === 0,
         'step 84: a failing drawing worker warns and the other draws the picture alone; both failing, the page draws it; byte for byte each time');
-      ok(/var BANDS = \[8, 32\];/.test(msrc74) && /var PUT_BUDGET = 8;/.test(msrc74) && /: hc >= 4 \? 2 : 1;/.test(msrc74) && /SLICE, d\.k \|\| 0, d\.n \|\| 1\)/.test(wsrc83),
+      ok(/var BANDS = \[8, 32\];/.test(msrc74) && /var PUT_BUDGET = 8;/.test(msrc74) && /: hc >= 4 \? 2 : 1;/.test(msrc74) && /SLICE, d\.k \|\| 0, d\.n \|\| 1, d\.b \? take : undefined\)/.test(wsrc83),
         'step 84: bands of 8 rows (coarse) and 32 (sharp); two workers from 4 cores; draw-worker.js passes its k of n to drawSlices');
     }
     // Step 90: min(4, cores − 2) drawing workers on 6 cores or more, two on 4–5, one below; ?dw=1…8 sets the count (the
@@ -5843,6 +5843,50 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       if (!r0.pic.equals(f1.pic) || !last || last.n !== 3 || !f1.log.warn.some((m) => /drawing with the other worker/.test(m))) s90.push('one of four failing: last post n ' + (last && last.n) + ', same picture ' + r0.pic.equals(f1.pic));
       ok(s90.length === 0 && [0, 1, 2, 3].every((w) => seen['b' + w] >= 8) && /return hc >= 6 \? Math\.min\(4, hc - 2\) : hc >= 4 \? 2 : 1;/.test(msrc74) && /var dw = parseQuery\(location\.search\)\.dw;/.test(msrc74),
         'step 90: min(4, cores − 2) drawing workers from 6 cores (two on 4–5, one below), ?dw=1…8 sets the count; four workers draw bands b mod 4 and the canvas is the page\'s own picture byte for byte; a newer id stops all four; one of four failing leaves it to three' + (s90.length ? ': ' + s90 : '') + ' ' + JSON.stringify(seen));
+    }
+    // Step 93: the sharp pass is handed out band by band (bands of 32 rows, top down) to whichever worker says it finished one;
+    // each holds two (HAND_DEPTH). On a 400-row canvas (13 bands) four workers get bands 0…7 dealt in turn with the picture and
+    // the rest as their posts say done: the canvas is the page's own picture byte for byte, each sharp row drawn once, every band
+    // handed exactly once, each worker's sharp bands the ones it was handed, in that order. A worker whose posts are held (a slow
+    // one: the page never hears it finish) draws only its first two bands and the others draw the rest; with step 84's fixed
+    // split (?dh=0) the held worker still draws every fourth band. A newer id stops the hand-out; one worker on 2 cores, none.
+    {
+      const s93 = [], seen = {};
+      const once = (L, ch) => { const c = new Array(ch).fill(0); L.forEach((x) => { for (let r = x.y; r < x.y + x.h; r++) c[r]++; }); return c.every((v) => v === 1); };
+      const sharpOf = (B, w) => { const s = new Set(); B.filter((x) => x.pass === 1 && x.w === w).forEach((x) => { for (let r = x.y; r < x.y + x.h; r++) s.add(Math.floor(r / 32)); }); return [...s]; };
+      for (const s of ['', '?md=22&mc=1.9&mt=1.4', '?x=-0.75&y=0.1&z=40&j=1&cx=-0.12&cy=0.75']) {
+        const a = paint83(s, { worker: false, ch: 400, then: ['zoomIn'] }), b = paint83(s, { worker: true, cores: 8, ch: 400, then: ['zoomIn'] });
+        if (!a.pic.equals(b.pic)) s93.push(s + ': final picture differs');
+        const p = b.log.posts.filter((m) => m.p), id = p[0] && p[0].id, more = b.log.posts.filter((m) => !m.p && m.b && m.id === id);
+        if (p.length !== 4 || p.some((m, i) => m.k !== i || m.n !== 4 || JSON.stringify(m.b) !== JSON.stringify([i, i + 4]))) { s93.push(s + ': first hand-out ' + JSON.stringify(p.map((m) => m.b))); continue; }
+        const handed = p.map((m) => m.b.slice()), byW = b.log.posts.filter((m) => m.b && m.id === id);
+        const all = p.flatMap((m) => m.b).concat(more.flatMap((m) => m.b)).sort((x, y) => x - y);
+        if (JSON.stringify(all) !== JSON.stringify([...Array(13).keys()])) s93.push(s + ': bands handed ' + JSON.stringify(all));
+        const B = b.log.bands.filter((x) => x.id === id);
+        if (!once(B.filter((x) => x.pass === 0), 400) || !once(B.filter((x) => x.pass === 1), 400) || !B.every((x) => x.tr)) s93.push(s + ': rows not drawn once a pass, or not transferred');
+        const done = B.filter((x) => x.pass === 1).reduce((t, x) => t + (x.done || 0), 0);
+        if (done !== 13) s93.push(s + ': posts say ' + done + ' bands done, not 13');
+        seen[s || 'plain'] = [0, 1, 2, 3].map((w) => sharpOf(B, w).length);
+        if (more.length < 2) s93.push(s + ': ' + more.length + ' hand-outs after the first');
+      }
+      // held: worker 1's posts reach the page only at the end, so it is handed nothing past its first two bands
+      const ref = paint83('?md=22&mc=1.9&mt=1.4', { worker: false, ch: 400, then: ['zoomIn'] });
+      const held = paint83('?md=22&mc=1.9&mt=1.4', { worker: true, cores: 8, ch: 400, hold: 1, then: ['zoomIn'] });
+      const hid = held.log.posts.filter((m) => m.p)[0].id, HB = held.log.bands.filter((x) => x.id === hid);
+      const h1 = sharpOf(HB, 1).sort((x, y) => x - y), others = [0, 2, 3].map((w) => sharpOf(HB, w).length);
+      if (!held.pic.equals(ref.pic) || JSON.stringify(h1) !== '[1,5]' || others.reduce((x, y) => x + y, 0) !== 11 || held.log.posts.some((m) => !m.p && m.b && m.id === hid && m.b.includes(-1))) s93.push('held: worker 1 drew ' + JSON.stringify(h1) + ', others ' + others + ', same picture ' + held.pic.equals(ref.pic));
+      const fixed = paint83('?md=22&mc=1.9&mt=1.4&dh=0', { worker: true, cores: 8, ch: 400, hold: 1, then: ['zoomIn'] }), fid = fixed.log.posts.filter((m) => m.p)[0].id;
+      const f1 = sharpOf(fixed.log.bands.filter((x) => x.id === fid), 1).sort((x, y) => x - y);
+      if (!fixed.pic.equals(ref.pic) || JSON.stringify(f1) !== '[1,5,9]' || fixed.log.posts.some((m) => m.b)) s93.push('?dh=0: worker 1 drew ' + JSON.stringify(f1) + ', posts with b ' + fixed.log.posts.filter((m) => m.b).length);
+      seen.held = [h1.length, ...others]; seen.fixed = f1.length;
+      // a newer id: the older picture's bands are neither handed on nor put
+      const steps = ['zoomIn', 'bands:6', 'zoomOut'], c = paint83('?md=20&mc=1.9&mt=1.4', { worker: false, ch: 400, then: steps }), d = paint83('?md=20&mc=1.9&mt=1.4', { worker: true, cores: 8, ch: 400, then: steps });
+      const ids = [...new Set(d.log.posts.filter((m) => m.p).map((m) => m.id))], late = d.log.posts.filter((m) => !m.p && m.b && m.id === ids[0]).length;
+      if (ids.length !== 2 || !c.pic.equals(d.pic) || late > 4) s93.push('newer id: ' + ids.length + ' pictures, ' + late + ' hand-outs of the old one, same picture ' + c.pic.equals(d.pic));
+      const one = paint83('', { worker: true, cores: 2, ch: 400, then: ['zoomIn'] });
+      if (one.log.posts.some((m) => m.b)) s93.push('one worker: bands handed out');
+      ok(s93.length === 0 && /var HAND_DEPTH = 2;/.test(msrc74) && /if \(d\.done && drawAt\.hand\) drawHand\(dr, d\.done\);/.test(msrc74) && /var dh = parseQuery\(location\.search\)\.dh;/.test(msrc74),
+        'step 93: the sharp pass handed out band by band to whichever worker finished one (two in hand each): byte for byte the page\'s own picture, every band handed and drawn once, a held worker draws only its first two and the others the rest; ?dh=0 keeps step 84\'s fixed bands; a newer id stops it; one worker gets none' + (s93.length ? ': ' + s93 : '') + ' ' + JSON.stringify(seen));
     }
   }
   // --- Step 75: the table fill's flight recorder (table … --capture=<dir>: every fill task over the bar of thread time kept) ---
@@ -8843,7 +8887,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     JSON.stringify(pageGot) === '[[{"w":0,"id":3,"t":1001}],[{"w":0,"id":3,"pass":1,"y":0,"h":4,"post":1004,"arrive":1005,"put":1011}],2]' &&
     JSON.stringify(workerGot) === '[[2003,null],[{"id":2,"t":2003}],[[2010,2015]],1,null]' && /^new Promise\(/.test(v[5] || '') &&
     /tick\.port1\.onmessage = function/.test(dws) && /self\.postMessage\(b, \[b\.buf\.buffer\]\)/.test(dws) &&
-    /ws\[wi\]\.w\.postMessage\(\{ id: id, p: dp, k: wi, n: ws\.length \}\)/.test(ms89) && /ctx\.putImageData\(new ImageData\(d\.buf, a\.cw, d\.h\), 0, d\.y\)/.test(ms89) &&
+    /var msg = \{ id: id, p: dp, k: wi, n: ws\.length \};/.test(ms89) && /ws\[wi\]\.w\.postMessage\(msg\);/.test(ms89) && /ctx\.putImageData\(new ImageData\(d\.buf, a\.cw, d\.h\), 0, d\.y\)/.test(ms89) &&
     ss.includes(HEADFUL) && fs89.includes(HEADFUL) && bad === 2,
     `step 89: scripts/final-split.mjs splits a pick's final picture into page / start / draw (busy, idle) / hand / put on one clock, the later worker's band the last (${JSON.stringify(v[0])}), no picture or an unput sharp band gives none (${v[1]}, ${v[2]}); its page probe files sends with p and bands by their buffer with the put's end (${JSON.stringify(pageGot)}), its worker probe stamps posts with buffers, files pictures and times port handlers as slices (${JSON.stringify(workerGot)}); the seams it rides on hold (draw-worker.js tick and transfer, the page's post and put); --headful in it and step-split.mjs; missing arguments refused (exit ${bad})`);
 }
@@ -8939,6 +8983,41 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   ok(s92.length === 0,
     `step 92: scripts/hop-split.cjs ends() gives escape()'s and escapeJulia()'s own smooth count on ${n} points, the four ways land right (bulb, repeat at the period-3 nucleus, max, escape), tally sums the plain picture's ${p.cw * p.ch} pixels, saReach's A is dZ/dc, the command prints a view` + (s92.length ? ': ' + s92 : ''));
 }
+
+// Step 93: drawSlices with take draws the coarse pass as before (b mod n = k) and then only the sharp bands take hands it, in
+// that order: adjacent ones in one post, each post's done the bands it finishes, false with none in hand (and on again once one
+// comes), the rows the same bytes as drawBand's. scripts/slow-worker.mjs: bandMs reads a band's ms inside its slice, slowOne
+// marks the busiest worker at ≥ 1.15× the others' median, analyse sets a slow worker's bands against the same rows in other
+// runs (uniform: every band slower); final-split --raw keeps the bands and slices.
+asyncChecks.push((async () => {
+  const S93 = [], { picture } = require(path.join(__dirname, 'scripts', 'band-bench.cjs')), { R, p } = picture(path.join(__dirname, 'mandel.js'), '?md=22&mc=1.9&mt=1.4');
+  const hand = [3, 4, 9], got = [], run = R.drawSlices(p, (b) => got.push(b), () => 0, 1e9, 1, 4, () => (hand.length ? hand.shift() : -1));
+  const r1 = run(), r2 = run(), mid = got.length;
+  hand.push(0); const r3 = run(), r4 = run();
+  const co = got.filter((b) => b.pass === 0), sh = got.filter((b) => b.pass === 1);
+  if (!co.every((b) => Math.floor(b.y / 8) % 4 === 1 && b.h % 8 === 0 || b.y + b.h === p.ch)) S93.push('coarse not b mod 4 = 1');
+  const want = [[96, 64, 2], [288, 32, 1], [0, 32, 1]];
+  if (JSON.stringify(sh.map((b) => [b.y, b.h, b.done])) !== JSON.stringify(want)) S93.push('sharp posts ' + JSON.stringify(sh.map((b) => [b.y, b.h, b.done])));
+  if (!(r1 === true && r2 === false && r3 === false && r4 === false) || mid !== got.length - 1) S93.push('answers ' + [r1, r2, r3, r4, mid, got.length]);
+  for (const b of sh) if (!Buffer.from(b.buf).equals(Buffer.from(R.drawBand(p, 1, b.y, b.h)))) S93.push('band ' + b.y + ' bytes differ');
+  // without take: step 84's bands, and no done field
+  const g0 = []; const r0 = R.drawSlices(p, (b) => g0.push(b), () => 0, 1e9, 1, 4); while (r0());
+  if (!g0.filter((b) => b.pass === 1).every((b) => Math.floor(b.y / 32) % 4 === 1 && b.done === undefined)) S93.push('no take: not b mod 4');
+  const SW = await import(path.join(__dirname, 'scripts', 'slow-worker.mjs'));
+  const raw = { slices: [[[0, 10], [11, 20]], [[0, 12]]], bands: [{ w: 0, id: 5, pass: 0, y: 0, h: 8, post: 1 }, { w: 0, id: 5, pass: 1, y: 0, h: 32, post: 4 }, { w: 0, id: 5, pass: 1, y: 64, h: 32, post: 9 }, { w: 0, id: 5, pass: 1, y: 128, h: 2, post: 13 }, { w: 1, id: 5, pass: 1, y: 32, h: 32, post: 12 }, { w: 1, id: 4, pass: 1, y: 96, h: 32, post: 2 }] };
+  const bm = SW.bandMs(raw, 5).map((b) => [b.w, b.y, b.ms]);
+  if (JSON.stringify(bm) !== '[[0,0,3],[0,64,5],[0,128,2],[1,32,12]]') S93.push('bandMs ' + JSON.stringify(bm));
+  const sl = [SW.slowOne([40, 41, 52, 40]), SW.slowOne([40, 41, 45, 40]), SW.slowOne([40])];
+  if (!sl[0] || sl[0].k !== 2 || Math.abs(sl[0].over - 1.3) > 1e-9 || sl[1] !== null || sl[2] !== null) S93.push('slowOne ' + JSON.stringify(sl));
+  const click = (busy, ms1) => ({ fs: { id: 1, busyAll: busy, finalMs: 50 }, raw: { slices: [[[0, 50]], [[0, 50]]], bands: [{ w: 0, id: 1, pass: 1, y: 0, h: 32, post: 10 }, { w: 0, id: 1, pass: 1, y: 64, h: 32, post: 20 }, { w: 1, id: 1, pass: 1, y: 32, h: 32, post: ms1[0] }, { w: 1, id: 1, pass: 1, y: 96, h: 32, post: ms1[0] + ms1[1] }] } });
+  const runs = [{ file: 'a', rungs: [{ md: 22, clicks: [click([20, 20], [10, 10])] }] }, { file: 'b', rungs: [{ md: 22, clicks: [click([20, 20], [10, 10])] }] }, { file: 'c', rungs: [{ md: 22, clicks: [click([20, 26], [13, 13])] }] }, { file: 'd', rungs: [{ md: 22, clicks: [click([20, 26], [10, 16])] }] }];
+  const an = SW.analyse(runs), sc = an.filter((c) => c.slow).map((c) => [c.file, c.slow.k, c.slow.uniform, +c.slow.ratioMin.toFixed(2)]);
+  if (JSON.stringify(sc) !== '[["c",1,true,1.13],["d",1,false,1]]') S93.push('analyse ' + JSON.stringify(sc));
+  const fsrc = fs.readFileSync(path.join(__dirname, 'scripts', 'final-split.mjs'), 'utf8'), swp = path.join(__dirname, 'scripts', 'slow-worker.mjs');
+  if (!/RAW = argv\.includes\('--raw'\)/.test(fsrc) || !/const raw = RAW \? \{ bands: page\.bands\.map/.test(fsrc)) S93.push('final-split --raw');
+  if (require('child_process').spawnSync(process.execPath, [swp], { encoding: 'utf8' }).status !== 2) S93.push('slow-worker usage exit');
+  ok(S93.length === 0, 'step 93: drawSlices with take draws step 84\'s coarse bands then the sharp bands handed, in order (adjacent ones in one post, done per post, false with none in hand), the same bytes as drawBand; scripts/slow-worker.mjs reads band ms in a slice, marks a slow worker at 1.15x the others, a uniformly slow one against the same rows in other runs; final-split --raw' + (S93.length ? ': ' + S93 : ''));
+})().catch((e) => ok(false, 'step 93: drawSlices with take / slow-worker.mjs threw ' + e.message)));
 
 Promise.all(asyncChecks).then(() => {
   console.log(`${passed} passed, ${failed} failed`);

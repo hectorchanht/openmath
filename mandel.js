@@ -4545,12 +4545,16 @@
   // rows in the coarse pass, one block row, and 32 in the sharp one), so the set's costly interior rows fall to every worker
   // alike. A slice posts one band per run of contiguous rows it drew (a run ends where the next own band is not adjacent), so
   // with n = 1 every band is contiguous and the posts are step 83's.
+  // Step 93: with take (a function giving the next sharp band index the page handed this worker, or −1 for none yet), the
+  // sharp pass draws the bands handed, in the order handed, instead of b mod n = k; the coarse pass stays interleaved. Each
+  // post says how many handed bands it finishes (done), so the page hands that worker as many more; a call with no band in
+  // hand answers false and the worker waits for the next hand-out.
   var BANDS = [8, 32];
-  function drawSlices(p, post, now, slice, k, n) {
+  function drawSlices(p, post, now, slice, k, n, take) {
     k = k || 0; n = n || 1;
-    var passes = [8, 1], pass = 0, row = 0;
+    var passes = [8, 1], pass = 0, row = 0, hb = -1, hEnd = 0;
     function skip(ps) {  // start pass ps at this worker's first band, past any pass it has no band in
-      for (pass = ps; pass < passes.length; pass++) if ((row = k * BANDS[pass]) < p.ch) return;
+      for (pass = ps; pass < passes.length; pass++) if ((row = k * BANDS[pass]) < p.ch || (take && pass === 1)) return;  // handed: the sharp pass waits for bands
     }
     skip(0);
     function after(ps, r) {  // the next row this worker draws after row r − 1 in pass ps (p.ch: none)
@@ -4560,7 +4564,36 @@
       while (b % n !== k) b++;
       return Math.min(p.ch, b * bh);
     }
+    function handed(t0) {  // step 93: the sharp pass, band by band as the page hands them out
+      var y = row, parts = [], done = 0, idle = false;
+      function flush() {
+        if (!parts.length) return;
+        var buf = parts[0];
+        if (parts.length > 1) {
+          var len = 0, i, o = 0;
+          for (i = 0; i < parts.length; i++) len += parts[i].length;
+          buf = new Uint8ClampedArray(len);
+          for (i = 0; i < parts.length; i++) { buf.set(parts[i], o); o += parts[i].length; }
+        }
+        post({ pass: 1, y: y, h: row - y, buf: buf, done: done }); parts = []; done = 0;
+      }
+      do {
+        if (hb < 0) {
+          var b = take();
+          if (b < 0 || b * BANDS[1] >= p.ch) { idle = true; break; }
+          hb = b;
+          if (parts.length && row !== b * BANDS[1]) flush();  // the next band is not adjacent: this run is one band
+          row = b * BANDS[1]; hEnd = Math.min(p.ch, row + BANDS[1]);
+          if (!parts.length) y = row;
+        }
+        parts.push(drawBand(p, 1, row, 1)); row++;
+        if (row >= hEnd) { hb = -1; done++; }
+      } while (now() - t0 < slice);
+      flush();
+      return !idle;
+    }
     return function () {
+      if (take && pass === 1) return handed(now());
       if (pass >= passes.length) return false;
       var t0 = now(), y = row, parts = [];
       function flush() {
@@ -5964,8 +5997,14 @@
       if (ws.length) {  // step 83: the worker draws; this thread only puts its bands (step 84: the ready workers share it)
         drawQ = []; drawPut = false;
         var dp = { v: { j: !!v.j, cx: v.cx, cy: v.cy }, cw: cw, ch: ch, u: u, re0: re0, im0: im0, maxIter: maxIter, flat: flat, lit: lit, tl: tl || null, tP: tP || null };
-        for (var wi = 0; wi < ws.length; wi++) ws[wi].w.postMessage({ id: id, p: dp, k: wi, n: ws.length });
-        drawAt = { id: id, cw: cw, ch: ch, re0: re0, im0: im0, u: u, lv: new Uint8Array(ch), coarse: 0, sharp: 0, ready: false };
+        var hd = ws.length > 1 ? handDepth() : 0, nb = Math.ceil(ch / BANDS[1]), hb = 0;
+        drawAt = { id: id, cw: cw, ch: ch, re0: re0, im0: im0, u: u, lv: new Uint8Array(ch), coarse: 0, sharp: 0, ready: false, nb: nb, next: 0, hand: hd > 0 };
+        for (var wi = 0; wi < ws.length; wi++) {
+          var msg = { id: id, p: dp, k: wi, n: ws.length };
+          if (hd) { msg.b = []; for (var j = 0; j < hd; j++) { hb = j * ws.length + wi; if (hb < nb) msg.b.push(hb); } }  // step 93: the first hd bands each, dealt in turn
+          ws[wi].w.postMessage(msg);
+        }
+        if (hd) drawAt.next = Math.min(nb, hd * ws.length);
         return;
       }
       var passes = [8, 1], pass = 0, row = 0;
@@ -6055,6 +6094,7 @@
         var d = e.data;
         if (d.ready) { dr.ready = true; return; }
         if (!drawAt || d.id !== drawAt.id || d.id !== job) return;
+        if (d.done && drawAt.hand) drawHand(dr, d.done);  // step 93: as many bands more as it says it finished
         drawQ.push(d);
         drawFrame();
       };
@@ -6065,6 +6105,21 @@
         if (typeof console !== 'undefined') console.warn('explorer: the drawing worker failed (' + (e && e.message) + '); ' + (left ? 'drawing with the other worker' : 'drawing on the main thread'));
         if (was) { drawQ = []; drawAt = null; render(); }
       };
+    }
+    // Step 93: the sharp pass is handed out band by band (bands of BANDS[1] rows, top down) to whichever worker says it finished
+    // one, so a worker on a slower core draws fewer bands instead of holding the picture back; each worker holds HAND_DEPTH
+    // bands (the one it draws and the next), so the round trip through the page never leaves it idle. ?dh=0…4 sets the depth
+    // (0: step 84's fixed bands b mod n = k), for scripts/final-split.mjs; opts.drawHand over it.
+    var HAND_DEPTH = 2;
+    function handDepth() {
+      if (opts.drawHand != null) return Math.max(0, Math.floor(opts.drawHand));
+      var dh = parseQuery(location.search).dh;
+      return /^[0-4]$/.test(dh || '') ? +dh : HAND_DEPTH;
+    }
+    function drawHand(dr, m) {
+      var a = drawAt, b = [];
+      while (m-- > 0 && a.next < a.nb) b.push(a.next++);
+      if (b.length) dr.w.postMessage({ id: a.id, b: b });
     }
     function drawFrame() { if (!drawPut) { drawPut = true; raf = requestAnimationFrame(function step() { drawPut = false; drawBands(); }); } }
     // Step 84: a frame puts bands for PUT_BUDGET ms at most and leaves the rest, in order, to the next one. Two workers deliver
