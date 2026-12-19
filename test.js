@@ -8889,6 +8889,40 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     'step 91: scripts/row-split.cjs owner(r, n, bh) is drawSlices\' own hand-out (four workers, the page\'s picture), share and spread read a made-up uneven picture right (bands of 32 [64,32,32,32], of 8 even), the command prints each height; band-bench.cjs exports picture and still runs' + (s91.length ? ': ' + s91 : ''));
 }
 
+// Step 92: scripts/hop-split.cjs reads where a view's escape loop spends its hops: ends() is escape() / escapeJulia()'s own
+// loop with the way it ended (bulb, repeat, max, escape), so its smooth count is the page's exactly on every pixel checked;
+// the four ways each land where they must (a Brent-less copy puts the period-3 nucleus at max and fails); tally sums a
+// picture's pixels; saReach's A is dZ/dc (against a central difference); the command prints a view.
+{
+  const cp = require('child_process'), hsp = path.join(__dirname, 'scripts', 'hop-split.cjs'), HS = require(hsp), s92 = [];
+  let diff = 0, n = 0;
+  for (const [x0, y0, w, mi] of [[-2.2, -1.3, 2.6, 120], [0.3, 0.6, 0.12, 1068], [-0.8, 0.05, 0.1, 400]]) {
+    for (let a = 0; a < 40; a++) for (let b = 0; b < 40; b++) {
+      const cx = x0 + (a + 0.5) * w / 40, cy = y0 + (b + 0.5) * w / 40;
+      n++; if (HS.smooth(HS.ends(0, 0, cx, cy, mi, false)) !== M.escape(cx, cy, mi)) diff++;
+      n++; if (HS.smooth(HS.ends(cx * 0.6, cy * 0.6, -0.12, 0.75, mi, true)) !== M.escapeJulia(cx * 0.6, cy * 0.6, -0.12, 0.75, mi)) diff++;
+    }
+  }
+  if (diff) s92.push(`ends vs escape/escapeJulia: ${diff} of ${n} differ`);
+  const way = (cx, cy, mi) => HS.ends(0, 0, cx, cy, mi, false).how;
+  const ways = [way(0, 0, 1000), way(-0.1225611668766536, 0.7448617666197442, 1000), way(-0.75, 1e-4, 1000), way(1, 0, 1000)].join(',');
+  if (ways !== 'bulb,repeat,max,escape') s92.push('ways ' + ways);
+  const { picture } = require(path.join(__dirname, 'scripts', 'band-bench.cjs')), { p } = picture(path.join(__dirname, 'mandel.js'), ''), t = HS.tally(p);
+  const sumPx = t.bulb.pixels + t.repeat.pixels + t.max.pixels + t.escape.pixels, sumH = t.bulb.hops + t.repeat.hops + t.max.hops + t.escape.hops;
+  if (sumPx !== p.cw * p.ch || t.pixels !== sumPx || sumH !== t.hops || !(t.bulb.pixels > 0) || !(t.escape.pixels > 0) || t.bulb.hops !== 0 || !(t.escapeHops.min <= t.escapeHops.median && t.escapeHops.median <= t.escapeHops.max)) s92.push('tally ' + JSON.stringify(t));
+  // saReach's A after 12 hops at c = 0.3 + 0.5i against (Z12(c + h) − Z12(c − h)) / 2h
+  const Zn = (cx, cy, k) => { let x = 0, y = 0; for (let i = 0; i < k; i++) { const u = x * x - y * y + cx; y = 2 * x * y + cy; x = u; } return [x, y]; };
+  const h = 1e-7, zp = Zn(0.3 + h, 0.5, 12), zm = Zn(0.3 - h, 0.5, 12), fd = [(zp[0] - zm[0]) / (2 * h), (zp[1] - zm[1]) / (2 * h)];
+  const sa = HS.saReach(0.3, 0.5, 1e-9, 12, [1e-3, 1e-6, 1e-9]);
+  if (Math.hypot(sa.A[0] - fd[0], sa.A[1] - fd[1]) > 1e-4 * Math.hypot(fd[0], fd[1]) || sa.refEscape !== 12 || !(sa.reach[1e-3] >= sa.reach[1e-6] && sa.reach[1e-6] >= sa.reach[1e-9])) s92.push('saReach ' + JSON.stringify([sa, fd]));
+  const cli = cp.spawnSync(process.execPath, [hsp, path.join(__dirname, 'mandel.js'), ''], { encoding: 'utf8' });
+  let o = null; try { o = JSON.parse(cli.stdout.trim()); } catch (e) {}
+  if (!o || o.pixels !== p.cw * p.ch || o.maxIter !== p.maxIter || o.hops !== t.hops || !o.sa || o.sa.reach['0.001'] == null) s92.push('hop-split cli ' + (cli.stdout || cli.stderr).slice(0, 200));
+  if (cp.spawnSync(process.execPath, [hsp], { encoding: 'utf8' }).status !== 2) s92.push('usage exit');
+  ok(s92.length === 0,
+    `step 92: scripts/hop-split.cjs ends() gives escape()'s and escapeJulia()'s own smooth count on ${n} points, the four ways land right (bulb, repeat at the period-3 nucleus, max, escape), tally sums the plain picture's ${p.cw * p.ch} pixels, saReach's A is dZ/dc, the command prints a view` + (s92.length ? ': ' + s92 : ''));
+}
+
 Promise.all(asyncChecks).then(() => {
   console.log(`${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
