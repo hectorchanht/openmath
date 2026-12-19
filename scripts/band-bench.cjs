@@ -8,7 +8,7 @@
 //   node scripts/band-bench.cjs <mandel.js> [search] [reps = 7] [--js] [--js-colour]
 const fs = require('fs'), vm = require('vm');
 const JS = process.argv.includes('--js'), JSC = process.argv.includes('--js-colour'), args = process.argv.slice(2).filter((a) => a !== '--js' && a !== '--js-colour');
-if (!args[0]) { console.error('usage: node scripts/band-bench.cjs <mandel.js> [search] [reps] [--js] [--js-colour]'); process.exit(2); }
+if (!args[0] && require.main === module) { console.error('usage: node scripts/band-bench.cjs <mandel.js> [search] [reps] [--js] [--js-colour]'); process.exit(2); }
 const [file, search, reps] = [args[0], args[1] || '', +(args[2] || 7)];
 const ctx2d = () => new Proxy({}, { get: (t, k) => { if (k in t) return t[k];
   if (k === 'createImageData') return (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
@@ -18,6 +18,9 @@ const ctx2d = () => new Proxy({}, { get: (t, k) => { if (k in t) return t[k];
   return () => {}; }, set: (t, k, v) => { t[k] = v; return true; } });
 const el = () => ({ width: 300, height: 150, style: {}, dataset: {}, getContext: () => ctx2d(), getBoundingClientRect: () => ({ width: 390, height: 406, left: 0, top: 0 }),
   setAttribute() {}, removeAttribute() {}, addEventListener() {}, removeEventListener() {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+// Step 91: picture(file, search) — the page mounted on the stub, the picture it posts to its drawing worker, and mandel.js
+// required in Node's own context (R) to draw it; scripts/row-split.cjs reads rows with it.
+function picture(file, search) {
 let P = null;
 const c = { setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: () => 0, cancelAnimationFrame() {},
   location: { search, pathname: '/' }, history: { replaceState() {}, pushState() {} }, document: { createElement: () => el(), hidden: false, addEventListener() {} },
@@ -32,12 +35,17 @@ c.Worker = function (url) {
 c.window = c; c.self = c; vm.createContext(c); vm.runInContext(fs.readFileSync(file, 'utf8'), c);
 const M = c.OpenMathMandel;
 M.mount({ canvas: el(), over: el(), stage: el(), onLadder() {}, onView() {}, drawWorkers: 1 });
-if (!P) { console.error('no picture posted to the draw worker'); process.exit(1); }
+if (!P) throw new Error('no picture posted to the draw worker');
 // Timed on mandel.js required in Node's own context: a vm context reads globals (Math) through its sandbox, ~10x slower.
-const R = require(require('path').resolve(file)), p = JSON.parse(JSON.stringify(P));
+return { R: require(require('path').resolve(file)), p: JSON.parse(JSON.stringify(P)) };
+}
+module.exports = { picture };
+if (require.main === module) {
+const { R, p } = picture(file, search);
 if (JS && R.wasmEscape) R.wasmEscape(false);
 if (JSC && R.wasmPaint) R.wasmPaint(false);
 const { performance: perf } = require('perf_hooks'), ms = [];
 for (let r = 0; r < reps; r++) { const t = perf.now(); R.drawBand(p, 1, 0, p.ch); ms.push(perf.now() - t); }
 ms.sort((a, b) => a - b);
 console.log(JSON.stringify({ search, cw: p.cw, ch: p.ch, maxIter: p.maxIter, wasm: !!(R.wasmEscape && R.wasmEscape()), paint: !!(R.wasmEscape && R.wasmEscape() && R.wasmPaint && R.wasmPaint()), median: +ms[ms.length >> 1].toFixed(1), min: +ms[0].toFixed(1) }));
+}
