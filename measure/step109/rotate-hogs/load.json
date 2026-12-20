@@ -1,0 +1,122 @@
+[
+ {
+  "label": "main",
+  "round": 1,
+  "load": 3.95
+ },
+ {
+  "label": "sa",
+  "round": 1,
+  "load": 7.53
+ },
+ {
+  "label": "sa",
+  "round": 2,
+  "load": 11.19
+ },
+ {
+  "label": "main",
+  "round": 2,
+  "load": 11.45
+ },
+ {
+  "label": "main",
+  "round": 3,
+  "load": 10.54
+ },
+ {
+  "label": "sa",
+  "round": 3,
+  "load": 9.52
+ },
+ {
+  "label": "sa",
+  "round": 4,
+  "load": 9.87
+ },
+ {
+  "label": "main",
+  "round": 4,
+  "load": 10.03
+ },
+ {
+  "label": "main",
+  "round": 5,
+  "load": 10.15
+ },
+ {
+  "label": "sa",
+  "round": 5,
+  "load": 10.13
+ },
+ {
+  "label": "sa",
+  "round": 6,
+  "load": 9.89
+ },
+ {
+  "label": "main",
+  "round": 6,
+  "load": 9.19
+ },
+ {
+  "label": "main",
+  "round": 7,
+  "load": 8.13
+ },
+ {
+  "label": "sa",
+  "round": 7,
+  "load": 8.74
+ },
+ {
+  "label": "sa",
+  "round": 8,
+  "load": 10.58
+ },
+ {
+  "label": "main",
+  "round": 8,
+  "load": 8.62
+ },
+ {
+  "label": "main",
+  "round": 9,
+  "load": 9.48
+ },
+ {
+  "label": "sa",
+  "round": 9,
+  "load": 8.15
+ },
+ {
+  "label": "sa",
+  "round": 10,
+  "load": 7.64
+ },
+ {
+  "label": "main",
+  "round": 10,
+  "load": 8.44
+ },
+ {
+  "label": "main",
+  "round": 11,
+  "load": 8.09
+ },
+ {
+  "label": "sa",
+  "round": 11,
+  "load": 11.25
+ },
+ {
+  "label": "sa",
+  "round": 12,
+  "load": 10.06
+ },
+ {
+  "label": "main",
+  "round": 12,
+  "load": 11.73
+ }
+]
