@@ -1,0 +1,2 @@
+md ?x=-0.743643887037151&y=0.13182590420533&z=100000000&md=22&mc=1.9&mt=1.4: 6 clicks, final 244.4 ms = page 0.2 + start 0 + draw 241.1 (busy 240.8, idle 0.1) + hand 1 + put 5.4; coarse done 4.7, other worker done 227.2, last 241.3; busy per worker 240.8 / 226.8; band hand-over median 0.8 (max 3.2), arrival→put median 4.2; longest gap 0.3; 213 bands; idle rAF every 9.1 ms
+workers not throttled (CDP throttles pages only): the page ran at 4x, the workers at 1x
