@@ -7,6 +7,8 @@
 // and the stricter one beside it, the same against the smaller floor. A view where the series did not run (sa none) or a floor
 // moved nothing while the series moved something (then one ulp is no yardstick there: rerun with --floor-k) fails the claim
 // and is named; a measure where both floors and the series all move nothing holds (0 ≤ 0) and is listed in zero.
+// Step 105: a line run with --floor-down carries two more floors (xd, yd: the centre moved down); the larger and the smaller
+// floor are then taken over all four, so the floor is not one-sided (a line without them reads as in step 104).
 //   node scripts/floor-claim.cjs <deep-ca.jsonl> [--json]
 const fs = require('fs');
 const KEYS = [['moved2x', (e) => e.x2.moved], ['moved1x', (e) => e.x1.moved], ['flip2x', (e) => e.x2.flip.mean], ['flip1x', (e) => e.x1.flip.mean]];
@@ -17,10 +19,11 @@ function row(o) {
   const r = { search: o.search, z, maxIter: o.maxIter, sa: o.sa, N: o.N, load: o.load };
   if (o.sa !== 'used' || !o.eye || !o.eye.floor || !o.eye.floor.x || !o.eye.floor.y) return { ...r, ok: false, okMin: false, why: o.sa !== 'used' ? 'no series: ' + (o.why || o.sa) : 'no floor (run with --1x)' };
   const s = o.eye.series, fx = o.eye.floor.x, fy = o.eye.floor.y, why = [], whyMin = [], zero = [];
-  r.saving = o.saving; r.ms = o.ms; r.floorK = o.floorK || 1;
+  const fd = o.eye.floor.xd && o.eye.floor.yd ? [o.eye.floor.xd, o.eye.floor.yd] : [];
+  r.saving = o.saving; r.ms = o.ms; r.floorK = o.floorK || 1; r.floors = 2 + fd.length;
   for (const [k, f] of KEYS) {
-    const a = f(s), bx = f(fx), by = f(fy), hi = Math.max(bx, by), lo = Math.min(bx, by);
-    r[k] = { series: a, floorX: bx, floorY: by };
+    const a = f(s), bx = f(fx), by = f(fy), all = [bx, by, ...fd.map(f)], hi = Math.max(...all), lo = Math.min(...all);
+    r[k] = { series: a, floorX: bx, floorY: by, ...(fd.length ? { floorXd: f(fd[0]), floorYd: f(fd[1]) } : {}), hi, lo };
     if (!(hi > 0)) { if (a > 0) why.push(k + ': the floor moves nothing'); else zero.push(k); }
     else if (!(a <= hi)) why.push(`${k}: ${a} > ${hi}`);
     if (!(a <= lo)) whyMin.push(`${k}: ${a} > ${lo}`);
@@ -29,7 +32,7 @@ function row(o) {
   r.over05 = { series: [s.x2.flip.over['0.5'], s.x1.flip.over['0.5']], floorX: [fx.x2.flip.over['0.5'], fx.x1.flip.over['0.5']], floorY: [fy.x2.flip.over['0.5'], fy.x1.flip.over['0.5']] };
   r.ssimWorst = { series: [s.x2.ssim.worst, s.x1.ssim.worst], floorX: [fx.x2.ssim.worst, fx.x1.ssim.worst], floorY: [fy.x2.ssim.worst, fy.x1.ssim.worst] };
   // how far under (< 1) or over (> 1) the larger floor the series sits, by 1x moved count
-  r.ratio1x = +(s.x1.moved / Math.max(fx.x1.moved, fy.x1.moved)).toFixed(3);
+  r.ratio1x = +(s.x1.moved / r.moved1x.hi).toFixed(3); r.ratio2x = +(s.x2.moved / r.moved2x.hi).toFixed(3);
   return { ...r, ok: why.length === 0, okMin: whyMin.length === 0, why: why.join('; '), whyMin: whyMin.join('; '), zero };
 }
 function claim(lines) {
