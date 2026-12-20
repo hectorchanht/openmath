@@ -9704,6 +9704,39 @@ asyncChecks.push((async () => {
   ok(S109.length === 0, 'step 109: view-ab.mjs per view, twelve loaded rounds a side kept (faster in 11 / 10 / 5 of 12, none beyond the loaded spread), series-cost on the seahorse (0 rows again, under 1 ms to set up), branch pictures unchanged' + (S109.length ? ': ' + S109 : ''));
 })().catch((e) => ok(false, 'step 109 threw ' + e.message)));
 
+// Step 110: count-gate's opt-in paired rule (--paired): the loaded half passes on the rounds paired, the sign test's two-sided
+// p under 0.05 and the label's loaded median lower (Georges, Buytaert & Eeckhout 2007: a min/max spread is no test). Checked on
+// the kept folders (step 108 quiet and hogs, step 109 hogs: the two edge views pass, the seahorse fails) and on steps 99 / 100's
+// recorded rounds (w6 8 of 12 and slower at the median, w5 7 of 12: both still fail loaded). Fails if the rule loosens (p ≤ 0.05,
+// a slower median passing), turns on without the flag, or a kept verdict moves.
+asyncChecks.push((async () => {
+  const S110 = [], CG = await import(path.join(__dirname, 'scripts', 'count-gate.mjs')), VA = await import(path.join(__dirname, 'scripts', 'view-ab.mjs'));
+  const mk = (final, runs) => ({ final, runs }), rr = (k, n) => [Array(n).fill(100), Array.from({ length: n }, (_, i) => (i < k ? 90 : 110))];
+  let [a, b] = rr(8, 12); const w6 = CG.pairedGate(mk(77.7, a), mk(78.6, b));
+  [a, b] = rr(7, 12); const w5 = CG.pairedGate(mk(78.6, a), mk(75.8, b));
+  if (w6.pass || w6.p !== 0.388 || w6.lower || w5.pass || w5.p !== 0.774 || !w5.lower) S110.push('steps 99 / 100 must still fail loaded ' + JSON.stringify([w6, w5]));
+  [a, b] = rr(6, 6); const six = CG.pairedGate(mk(50, a), mk(49, b)), slower = CG.pairedGate(mk(50, a), mk(51, b));
+  if (!six.pass || six.p !== 0.031 || slower.pass) S110.push('6 of 6 lower passes, 6 of 6 with a higher median fails');
+  [a, b] = rr(9, 12); if (CG.pairedGate(mk(50, a), mk(40, b)).pass) S110.push('9 of 12 (p 0.146) must fail');
+  if (CG.PAIRED_P !== 0.05) S110.push('PAIRED_P');
+  const side = (f, r) => ({ final: f, finalP90: f, runs: r, clicks: r.length });
+  // base's loaded runs spread 50 ms, the label 1 ms lower every round: beyond-the-spread fails, the paired rule passes (6 of 6)
+  const lr = [100, 110, 120, 130, 140, 150], base = { quiet: side(50, Array(6).fill(50)), loaded: side(125, lr) }, lab = { quiet: side(50, Array(6).fill(50)), loaded: side(124, lr.map((x) => x - 1)) };
+  const g0 = CG.gate(base, lab), g1 = CG.gate(base, lab, { paired: true });
+  if (g0.pass || g0.paired !== null || !g1.pass || !g1.paired.pass) S110.push('gate: off without the flag, on with it ' + JSON.stringify([g0.pass, g1.pass]));
+  const want = { 'step108/rotate-quiet': [false, true, true], 'step108/rotate-hogs': [false, true, true], 'step109/rotate-hogs': [false, true, true] };
+  for (const [d, w] of Object.entries(want)) {
+    const dir = path.join(__dirname, 'measure', d), K = VA.perView(CG.readLabel(dir, 'main'), CG.readLabel(dir, 'sa'));
+    if (K.map((k) => k.pairedGate.pass).join() !== w.join()) S110.push(d + ' ' + K.map((k) => k.pairedGate.pass));
+  }
+  const cp = require('child_process'), m = path.join(__dirname, 'measure');
+  const cli = cp.spawnSync(process.execPath, [path.join(__dirname, 'scripts', 'count-gate.mjs'), path.join(m, 'step108', 'rotate-quiet'), path.join(m, 'step109', 'rotate-hogs'), 'main', 'sa', '--paired'], { encoding: 'utf8' });
+  if (cli.status !== 0 || !/paired rule: p 0\.388 ≥ 0\.05, median lower → fail/.test(cli.stdout)) S110.push('count-gate --paired CLI ' + cli.stdout.slice(-200));
+  const va = cp.spawnSync(process.execPath, [path.join(__dirname, 'scripts', 'view-ab.mjs'), path.join(m, 'step109', 'rotate-hogs'), 'main', 'sa', '--paired'], { encoding: 'utf8' });
+  if (va.status !== 0 || (va.stdout.match(/paired rule \(p < 0\.05 and median lower\): PASS/g) || []).length !== 2) S110.push('view-ab --paired CLI');
+  ok(S110.length === 0, 'step 110: the paired rule (sign test p < 0.05 and the median lower) is opt-in, passes the two edge views on the kept folders and still fails w5 / w6 loaded and the seahorse' + (S110.length ? ': ' + S110 : ''));
+})().catch((e) => ok(false, 'step 110 threw ' + e.message)));
+
 Promise.all(asyncChecks).then(() => {
   console.log(`${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

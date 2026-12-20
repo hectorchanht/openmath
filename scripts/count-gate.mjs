@@ -9,7 +9,14 @@
 // Also, for information only (not the gate): the rounds paired, each label's run against the base's run of the same round (taken
 // next to each other by final-rotate.mjs, so a load that drifts falls on both), how many rounds it was faster in, and the sign
 // test's two-sided p (all rounds faster in 6 of 6: p 0.031; step 99: in 12 of 12 p 0.00049, two significant figures under 0.001).
-//   node scripts/count-gate.mjs <quiet dir> <loaded dir> <base label> <label> [<label> …]
+// Step 110: --paired (opt-in) swaps the loaded half of the gate for the rounds paired: a label passes loaded when the sign test
+// over its rounds against the base's (each round's run medians, taken next to each other) gives p < 0.05 AND its loaded final
+// median is lower than the base's. Why: Georges, Buytaert & Eeckhout 2007 ("Statistically rigorous Java performance
+// evaluation") reject the min/max spread as a test, since one outlier run widens it without bound; a busy host's run-to-run
+// spread (steps 99, 100, 108, 109: 9 … 350 ms) swamps any drop, while the paired rounds cancel a load that drifts over both
+// sides of a round. The sign test assumes nothing about the noise's shape (heavy-tailed under load), only that the rounds are
+// paired. The quiet half (not slower beyond the base's quiet spread) stays as it is.
+//   node scripts/count-gate.mjs <quiet dir> <loaded dir> <base label> <label> [<label> …] [--paired]
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,10 +36,19 @@ export function readLabel(dir, label) {
 export function slowdown(quiet, loaded) { return r2(loaded.final / quiet.final); }
 
 // base, b: { quiet, loaded } side() results → { pass, loaded: verdict, quietRise, quietSpread, quietOk }
-export function gate(base, b) {
-  const lv = verdict(base.loaded, b.loaded), quietSpread = r1(Math.max(...base.quiet.runs) - Math.min(...base.quiet.runs));
+// opts.paired (step 110): the loaded half passes on pairedGate() instead of beyond the spread
+export function gate(base, b, opts = {}) {
+  const lv = verdict(base.loaded, b.loaded), pg = opts.paired ? pairedGate(base.loaded, b.loaded) : null, quietSpread = r1(Math.max(...base.quiet.runs) - Math.min(...base.quiet.runs));
   const quietRise = r1(b.quiet.final - base.quiet.final), quietOk = quietRise <= quietSpread;
-  return { pass: lv.beyond && quietOk, loaded: lv, quietRise, quietSpread, quietOk };
+  return { pass: (pg ? pg.pass : lv.beyond) && quietOk, loaded: lv, paired: pg, quietRise, quietSpread, quietOk };
+}
+
+// base, b: side() results of one condition → { pass, p, faster, rounds, lower } — the step 110 paired rule: the sign test's
+// two-sided p under 0.05 and b's final median lower than the base's (faster in most rounds but slower at the median fails)
+export const PAIRED_P = 0.05;
+export function pairedGate(base, b) {
+  const pr = paired(base.runs, b.runs), lower = b.final < base.final;
+  return { ...pr, lower, pass: pr.p != null && pr.p < PAIRED_P && lower };
 }
 
 // base, b: per-round run medians (side().runs, rounds in order) → { faster, rounds, p } (two-sided sign test, ties left out)
@@ -47,8 +63,9 @@ export function paired(base, b) {
 
 const isMain = process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1]);
 if (isMain) {
-  const [qd, ld, base, ...labels] = process.argv.slice(2);
-  if (!qd || !ld || !base || !labels.length) { console.error('usage: node scripts/count-gate.mjs <quiet dir> <loaded dir> <base label> <label> [<label> …]'); process.exit(2); }
+  const usePaired = process.argv.includes('--paired');
+  const [qd, ld, base, ...labels] = process.argv.slice(2).filter((x) => x !== '--paired');
+  if (!qd || !ld || !base || !labels.length) { console.error('usage: node scripts/count-gate.mjs <quiet dir> <loaded dir> <base label> <label> [<label> …] [--paired]'); process.exit(2); }
   const S = {};
   for (const l of [base, ...labels]) {
     const q = readLabel(qd, l), d = readLabel(ld, l);
@@ -58,9 +75,9 @@ if (isMain) {
     console.log(`${l}: quiet ${s.quiet.clicks} clicks median ${s.quiet.final} ms p90 ${s.quiet.finalP90} (runs ${s.quiet.runs.join(' / ')}); loaded ${s.loaded.clicks} clicks median ${s.loaded.final} p90 ${s.loaded.finalP90} (runs ${s.loaded.runs.join(' / ')}); slowdown ${slowdown(s.quiet, s.loaded)}x`);
   }
   for (const l of labels) {
-    const g = gate(S[base], S[l]);
+    const g = gate(S[base], S[l], { paired: usePaired });
     const pq = paired(S[base].quiet.runs, S[l].quiet.runs), pl = paired(S[base].loaded.runs, S[l].loaded.runs);
     console.log(`${l} vs ${base} round by round: faster in ${pq.faster} of ${pq.rounds} quiet (sign test p ${pq.p}), ${pl.faster} of ${pl.rounds} loaded (p ${pl.p})`);
-    console.log(`${l} vs ${base}: loaded ${g.loaded.drop} ms lower at the median, ${g.loaded.dropP90} at p90 (${base}'s loaded spread ${g.loaded.runSpread}: ${g.loaded.beyond ? 'beyond' : 'not beyond'}); quiet ${g.quietRise} ms higher (${base}'s quiet spread ${g.quietSpread}: ${g.quietOk ? 'not slower' : 'slower'}) → ${g.pass ? 'PASS' : 'fail'}`);
+    console.log(`${l} vs ${base}: loaded ${g.loaded.drop} ms lower at the median, ${g.loaded.dropP90} at p90 (${base}'s loaded spread ${g.loaded.runSpread}: ${g.loaded.beyond ? 'beyond' : 'not beyond'}); quiet ${g.quietRise} ms higher (${base}'s quiet spread ${g.quietSpread}: ${g.quietOk ? 'not slower' : 'slower'})${g.paired ? `; paired rule: p ${g.paired.p} ${g.paired.p < PAIRED_P ? '<' : '≥'} ${PAIRED_P}, median ${g.paired.lower ? 'lower' : 'not lower'}` : ''} → ${g.pass ? 'PASS' : 'fail'}`);
   }
 }
