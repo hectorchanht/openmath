@@ -7,7 +7,9 @@
 //                    or past it holding); with no view failing, the smallest N seen
 // Each gate is printed with the views it lets through, the ones it keeps out, and whether every view it lets through holds.
 // A view the same search measured twice (several files) counts once, the later file's line kept.
-//   node scripts/series-gate.cjs <a.jsonl> [b.jsonl …] [--z=1e7] [--json]
+// Step 106, --k=<n>: test a given skip line N ≥ n instead of fitting one (a holdout: the line set on step 105's views, tested on
+// views it never saw); the fitted k is still printed beside it, as what these views alone would have set.
+//   node scripts/series-gate.cjs <a.jsonl> [b.jsonl …] [--z=1e7] [--k=<n>] [--json]
 const FC = require('./floor-claim.cjs');
 
 function rows(lines) {
@@ -28,16 +30,20 @@ function smallestK(rs) {
   const used = rs.filter((r) => typeof r.N === 'number' && r.N > 0), bad = used.filter((r) => !r.ok);
   return bad.length ? Math.max(...bad.map((r) => r.N)) + 1 : Math.min(...used.map((r) => r.N));
 }
-function gates(lines, z = 1e7) {
-  const rs = rows(lines), k = smallestK(rs);
+// gates(lines, z, fixedK): fixedK (a whole number) tests the line N ≥ fixedK as given (skip.fixed true, skip.fitted the k these
+// views alone would set); without it the line is fitted as in step 105.
+function gates(lines, z = 1e7, fixedK = null) {
+  const rs = rows(lines), fitted = smallestK(rs), k = fixedK == null ? fitted : fixedK;
   return { views: rs.length, failed: rs.filter((r) => !r.ok).map((r) => ({ search: r.search, z: r.z, N: r.N, why: r.why })),
-    zoom: { z, ...gate(rs, (r) => r.z >= z) }, skip: { k, ...gate(rs, (r) => r.N >= k) }, rows: rs };
+    zoom: { z, ...gate(rs, (r) => r.z >= z) }, skip: { k, fixed: fixedK != null, fitted, ...gate(rs, (r) => r.N >= k) }, rows: rs };
 }
 module.exports = { rows, gate, smallestK, gates };
 if (require.main === module) {
-  const files = process.argv.slice(2).filter((a) => !a.startsWith('--')), zf = process.argv.find((a) => a.startsWith('--z='));
-  if (!files.length) { console.error('usage: node scripts/series-gate.cjs <a.jsonl> [b.jsonl …] [--z=1e7] [--json]'); process.exit(2); }
-  const g = gates(files.flatMap(FC.read), zf ? +zf.slice(4) : 1e7);
+  const files = process.argv.slice(2).filter((a) => !a.startsWith('--')), zf = process.argv.find((a) => a.startsWith('--z=')), kf = process.argv.find((a) => a.startsWith('--k='));
+  const usage = 'usage: node scripts/series-gate.cjs <a.jsonl> [b.jsonl …] [--z=1e7] [--k=<n>] [--json]';
+  if (!files.length) { console.error(usage); process.exit(2); }
+  if (kf && !(Number.isInteger(+kf.slice(4)) && +kf.slice(4) >= 1)) { console.error('--k takes a whole number ≥ 1\n' + usage); process.exit(2); }
+  const g = gates(files.flatMap(FC.read), zf ? +zf.slice(4) : 1e7, kf ? +kf.slice(4) : null);
   if (process.argv.includes('--json')) { console.log(JSON.stringify(g)); process.exit(0); }
   const n = (v) => v.toLocaleString('en-US');
   for (const r of [...g.rows].sort((a, b) => (a.N || 0) - (b.N || 0))) {
@@ -47,5 +53,5 @@ if (require.main === module) {
   const say = (name, x) => `${name}: lets ${x.through} through, keeps ${x.out} out (${x.outFailed} of them over); ` + (x.holds ? `every view through holds (median saved ${Math.round(x.savedMed * 100)}%)` : `fails on ${x.failed.length}: ${x.failed.join(' ')}`);
   console.log(`${g.views} views, ${g.failed.length} over the larger floor`);
   console.log(say(`gate z ≥ ${g.zoom.z.toExponential(0)}`, g.zoom));
-  console.log(say(`gate N ≥ ${g.skip.k}`, g.skip));
+  console.log(say(`gate N ≥ ${g.skip.k}` + (g.skip.fixed ? ` (given; these views alone would set N ≥ ${g.skip.fitted})` : ''), g.skip));
 }
