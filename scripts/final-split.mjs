@@ -21,6 +21,8 @@
 //     --headful: a real Chrome window (420 × 900) instead of headless, whose frame clock is the display's
 //     --raw: keep each click's bands (worker, pass, y, h, post) and each worker's slices in the out file, on the click's clock
 //       (step 93: scripts/slow-worker.mjs reads them, per row and per worker)
+//   Step 108: an item that starts with ? is a whole search (a deep view: ?x=…&y=…&z=1e8&md=22&mc=1.9&mt=1.4), opened as it is and
+//     panned with the arrow keys as md 0 (each pan a new picture at the same zoom); no item may hold a comma.
 //   node scripts/final-split.mjs --summarize <out.json> …
 import fs from 'node:fs';
 import os from 'node:os';
@@ -109,7 +111,7 @@ if (isMain && process.argv[2] === '--summarize') {
   if (!base || !out || !mdList || !(CPU >= 1)) { console.error('usage: node scripts/final-split.mjs <base> <out.json> <md,md,…> [port] [--cpu=4] [--headful] [--workers=N] [--hand=N] [--raw]  |  --summarize <out.json> …'); process.exit(2); }
   const lsrc = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'ladder-longtasks.mjs'), 'utf8');
   const PICKS = vm.runInNewContext(lsrc.slice(lsrc.indexOf('const PICKS = {'), lsrc.indexOf('const results = {};')) + '; PICKS', {});
-  const mds = mdList.split(',').map(Number), port = +(portArg || 9437), B = base.replace(/\/+$/, '');
+  const mds = mdList.split(',').map((m) => (m[0] === '?' ? m : Number(m))), port = +(portArg || 9437), B = base.replace(/\/+$/, '');
   const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
   const udd = fs.mkdtempSync(path.join(os.tmpdir(), 'om-final-'));
   const HEAD = argv.includes('--headful') ? ['--window-size=420,900'] : ['--headless=new'];
@@ -140,7 +142,7 @@ if (isMain && process.argv[2] === '--summarize') {
       if (CPU > 1) await send('Emulation.setCPUThrottlingRate', { rate: CPU }, S);
       await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, S);
       await send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_PROBE }, S);
-      const q0 = (!md ? '' : md >= 13 ? `?md=${md}&mc=1.9&mt=1.4` : `?md=${md}`), q = WN ? `${q0 ? q0 + '&' : '?'}dw=${WN}` : q0, url = `${B}/${q}`;
+      const q0 = (typeof md === 'string' ? md : !md ? '' : md >= 13 ? `?md=${md}&mc=1.9&mt=1.4` : `?md=${md}`), q = WN ? `${q0 ? q0 + '&' : '?'}dw=${WN}` : q0, url = `${B}/${q}`;
       const go = HN == null ? url : url + (url.includes('?') ? '&' : '?') + 'dh=' + HN;
       await send('Page.navigate', { url: go }, S);
       const idle = `(function(){var s=document.getElementById('stage');return document.readyState==='complete'&&s&&s.getAttribute('aria-busy')==='false';})()`;
@@ -150,7 +152,7 @@ if (isMain && process.argv[2] === '--summarize') {
       // canvas (headful: 8–17), and the final picture then waits for that frame, not for the page
       const rafMs = await send('Runtime.evaluate', { expression: RAF, awaitPromise: true, returnByValue: true }, S).then((r) => r.result.value);
       const clicks = [], mine = workers.splice(0);
-      const sels = md ? PICKS[md] || [] : ['key:ArrowLeft', 'key:ArrowRight', 'key:ArrowLeft', 'key:ArrowRight', 'key:ArrowLeft', 'key:ArrowRight'];
+      const sels = md && typeof md !== 'string' ? PICKS[md] || [] : ['key:ArrowLeft', 'key:ArrowRight', 'key:ArrowLeft', 'key:ArrowRight', 'key:ArrowLeft', 'key:ArrowRight'];
       for (const sel of sels) {
         const one = /^(open|key):/.test(sel), qs = one ? sel.replace(/^\w+:/, '') : sel;
         const n = one ? 1 : await ev(`document.querySelectorAll(${JSON.stringify(qs)}).length`);

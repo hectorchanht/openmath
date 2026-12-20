@@ -1,0 +1,62 @@
+[
+ {
+  "label": "main",
+  "round": 1,
+  "load": 3.71
+ },
+ {
+  "label": "sa",
+  "round": 1,
+  "load": 3.91
+ },
+ {
+  "label": "sa",
+  "round": 2,
+  "load": 3.87
+ },
+ {
+  "label": "main",
+  "round": 2,
+  "load": 3.29
+ },
+ {
+  "label": "main",
+  "round": 3,
+  "load": 3.56
+ },
+ {
+  "label": "sa",
+  "round": 3,
+  "load": 3.56
+ },
+ {
+  "label": "sa",
+  "round": 4,
+  "load": 3.45
+ },
+ {
+  "label": "main",
+  "round": 4,
+  "load": 4.54
+ },
+ {
+  "label": "main",
+  "round": 5,
+  "load": 4.27
+ },
+ {
+  "label": "sa",
+  "round": 5,
+  "load": 4.03
+ },
+ {
+  "label": "sa",
+  "round": 6,
+  "load": 4.45
+ },
+ {
+  "label": "main",
+  "round": 6,
+  "load": 3.66
+ }
+]
