@@ -4518,7 +4518,7 @@
     var kx = p.re0 + (p.cw / 2) * p.u, ky = p.im0 - (p.ch / 2) * p.u, r = Math.hypot(p.cw, p.ch) / 2 * p.u;
     var s = seriesCoeffs(kx, ky, r, p.maxIter, SA_TOL);
     if (s.n < SA_N) return null;
-    s.kx = kx; s.ky = ky; s.lim = PERIOD_FIRST; while (s.lim <= s.n) s.lim += s.lim;
+    s.kx = kx; s.ky = ky; s.lim = PERIOD_FIRST; while (s.lim <= s.n) s.lim += s.lim; s.rows = 0; s.back = 0;  // step 109: rows drawn, rows drawn again
     return (p.sa = s);
   }
   function wasmSeries() {
@@ -4555,8 +4555,8 @@
       w.zy[m] = s.zy + (s.ax * dy + s.ay * dx) + (s.bx * d2y + s.by * d2x) + (s.Cx * d3y + s.Cy * d3x);
       w.i0[m] = s.n; w.lim[m] = s.lim; w.cx[m] = x; w.cy[m] = cy; w.idx[m++] = col;
     }
-    wasmSa.run(m, w.s, mi);
-    for (k = 0; k < m; k++) if (w.oi[k] >= 0 && w.oi[k] <= s.n) return wasmRow(p, cy, 1, ns);  // escaped before N: from hop 0
+    wasmSa.run(m, w.s, mi); s.rows++;
+    for (k = 0; k < m; k++) if (w.oi[k] >= 0 && w.oi[k] <= s.n) { s.back++; return wasmRow(p, cy, 1, ns); }  // escaped before N: from hop 0
     for (k = 0; k < m; k++) {
       var i = w.oi[k];
       ns[w.idx[k]] = i < 0 || i >= mi ? -1 : i + 1 - Math.log(Math.log(Math.sqrt(w.or[k]))) / Math.LN2;

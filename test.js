@@ -9695,8 +9695,11 @@ asyncChecks.push((async () => {
   if (!b.sa || b.sa.n !== 41 || b.p.z !== 1e8 || !kept || b.off !== kept.pageSha || b.on !== kept.saSha || b.on === b.off) s108.push('past the line ' + JSON.stringify({ n: b.sa && b.sa.n, on: b.on, off: b.off }));
   const kx = b.p.re0 + (b.p.cw / 2) * b.p.u, ky = b.p.im0 - (b.p.ch / 2) * b.p.u, rr = Math.hypot(b.p.cw, b.p.ch) / 2 * b.p.u, c = SB.coeffs(false, 0, 0, kx, ky, rr, b.p.maxIter, 1e-6, 'ca'), m = R.seriesCoeffs(kx, ky, rr, b.p.maxIter, 1e-6);
   if (['n', 'zx', 'zy', 'ax', 'ay', 'bx', 'by', 'Cx', 'Cy'].some((k) => !Object.is(c[k], m[k]))) s108.push('seriesCoeffs is not sa-bench\'s coeffs');
-  const g = Object.assign({}, b.p, { sa: Object.assign({}, b.sa, { zx: 1e3 }) });  // every pixel starts past the escape radius: every row from hop 0
+  const g = Object.assign({}, b.p, { sa: Object.assign({}, b.sa, { zx: 1e3, rows: 0, back: 0 }) });  // every pixel starts past the escape radius: every row from hop 0
   R.seriesStart(true); if (h(R.drawBand(g, 1, 0, b.p.ch)) !== b.off) s108.push('a row ending at its start hop is not drawn again from hop 0');
+  // step 109: the series counts its rows and the rows drawn again (scripts/series-cost.cjs reads them): every row from hop 0
+  // here, none on the view past the line (step 109 measured 0 of 812 on all three views timed in Chrome)
+  if (g.sa.rows !== b.p.ch || g.sa.back !== b.p.ch || b.sa.rows !== b.p.ch || b.sa.back !== 0) s108.push('row counts ' + JSON.stringify([g.sa.rows, g.sa.back, b.sa.rows, b.sa.back]));
   R.seriesStart(false); if (R.seriesFor(Object.assign({}, b.p)) !== null) s108.push('seriesStart(false) still takes the series');
   R.seriesStart(true);
   if (!/if \(R\.seriesStart\) R\.seriesStart\(false\);/.test(fs.readFileSync(path.join(__dirname, 'scripts', 'sa-wasm.cjs'), 'utf8'))) s108.push('sa-wasm page not exact');
