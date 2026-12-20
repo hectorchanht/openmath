@@ -9461,6 +9461,20 @@ asyncChecks.push((async () => {
   ok(s104.length === 0, 'step 104: nudge by k ulps and --floor-k, floor-claim\'s rows (under, over, 0 ≤ 0, a blind floor, no series), and the kept eight deep views (the series over the larger floor only at the seahorse z 1e6, at one ulp and at two) check out' + (s104.length ? ': ' + s104 : ''));
 }
 
+// Step 104: scripts/nucleus-scan.cjs, the minibrot nuclei that picked step 104's needle view. Newton on z_p(c) = 0 lands on the
+// period-3 nucleus -1.7548776662… from -1.75 and the period-2 one at -1; a period-4 start beside -1 is refused (its true period
+// is 2); the seeded scan from -1.99 ± 0.009, periods 14–30, puts the needle's period-22 nucleus -1.98180890092879 first.
+// Fails if the divisor check, the Newton step or the seed changes.
+{
+  const cp = require('child_process'), NS = require(path.join(__dirname, 'scripts', 'nucleus-scan.cjs')), sn = [];
+  const n3 = NS.nucleus(-1.75, 0, 3), n2 = NS.nucleus(-0.9, 0, 2);
+  if (!n3 || Math.abs(n3.cx + 1.7548776662466927) > 1e-14 || !n2 || n2.cx !== -1 || NS.nucleus(-1.02, 0, 4) !== null) sn.push('nucleus');
+  const top = NS.scan(-1.99, 0, 0.009, 14, 30, 40)[0];
+  if (!top || top.p !== 22 || top.cx !== -1.98180890092879 || top.cy !== 0) sn.push('scan ' + JSON.stringify(top));
+  if (cp.spawnSync(process.execPath, [path.join(__dirname, 'scripts', 'nucleus-scan.cjs'), 'x'], { encoding: 'utf8' }).status !== 2) sn.push('usage');
+  ok(sn.length === 0, 'step 104: nucleus-scan finds the period-3 and period-2 nuclei, refuses a period that is not the true one, and its seeded scan names the needle view\'s period-22 nucleus' + (sn.length ? ': ' + sn : ''));
+}
+
 Promise.all(asyncChecks).then(() => {
   console.log(`${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
