@@ -9526,6 +9526,16 @@ asyncChecks.push((async () => {
   ok(sn.length === 0, 'step 104: nucleus-scan finds the period-3 and period-2 nuclei, refuses a period that is not the true one, and its seeded scan names the needle view\'s period-22 nucleus' + (sn.length ? ': ' + sn : ''));
 }
 
+// Step 105: scripts/view-screen.cjs, the screen that picked step 105's new views. The dendrite at 1e7 is usable with N 40 (as
+// its kept measure); the all-inside view at 0.375… z 1e6 is not. Fails if the screen's N leaves sa-wasm's or the inside count breaks.
+{
+  const VS = require(path.join(__dirname, 'scripts', 'view-screen.cjs')), vs = [], mj = path.join(__dirname, 'mandel.js');
+  const d7 = VS.screen(mj, '?x=0.001643721971153&y=-0.822467633298876&z=10000000&md=22&mc=1.9&mt=1.4'), inn = VS.screen(mj, '?x=0.3750001200618655&y=-0.2166393884377127&z=1000000&md=22&mc=1.9&mt=1.4');
+  if (!d7.usable || d7.N !== 40 || d7.inside !== 0 || !(d7.edge > 0.1)) vs.push('dendrite ' + JSON.stringify(d7));
+  if (inn.usable || inn.inside !== 1 || inn.edge !== 0) vs.push('all inside ' + JSON.stringify(inn));
+  ok(vs.length === 0, 'step 105: view-screen marks the dendrite at 1e7 usable (N 40, as its kept measure) and an all-inside view not' + (vs.length ? ': ' + vs : ''));
+}
+
 Promise.all(asyncChecks).then(() => {
   console.log(`${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
