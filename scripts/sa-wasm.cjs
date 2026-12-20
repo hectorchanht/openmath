@@ -20,7 +20,9 @@
 // nudge()), so "moved" reads against what a pan of one ulp already moves; and FLIP (scripts/flip.cjs, Andersson et al. 2020)
 // on each pair, the 2x picture at 67.02 pixels per degree (FLIP's default viewing) and the 1x one at half that, the same view
 // seen at the same size. With --map the 1x maps are kept too (view<i>-<test>-1x.png, -floor-x.png, -floor-x-1x.png).
-//   node scripts/sa-wasm.cjs <mandel.js> <search[;search…]> [tol = 1e-6] [reps = 5] [--test=cb|ca|fixed] [--map=<dir>] [--1x]
+// Step 104, --floor-k=<n>: the floor's centre moved n ulps instead of one (each line then carries floorK: n). At a centre
+// coordinate of 0 one ulp is the smallest double (5e-324) and moves nothing: there the other coordinate's floor is the yardstick.
+//   node scripts/sa-wasm.cjs <mandel.js> <search[;search…]> [tol = 1e-6] [reps = 5] [--test=cb|ca|fixed] [--map=<dir>] [--1x] [--floor-k=<n>]
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 const SB = require('./sa-bench.cjs'), FL = require('./flip.cjs');
 const PERIOD_FIRST = 8, WASM_VECTORS = 2;
@@ -196,9 +198,11 @@ function nextUp(v) {
   const f = new Float64Array([v]), u = new BigInt64Array(f.buffer);
   u[0] += v > 0 ? 1n : -1n; return f[0];
 }
-function nudge(search, key, base) {
-  const q = new URLSearchParams(search.replace(/^\?/, '')), v = q.has(key) ? +q.get(key) : base;
-  q.set(key, String(nextUp(v))); return '?' + q.toString();
+// Step 104: k ulps (nextUp k times; default 1), for a view where one ulp moves nothing (--floor-k).
+function nudge(search, key, base, k = 1) {
+  const q = new URLSearchParams(search.replace(/^\?/, '')); let v = q.has(key) ? +q.get(key) : base;
+  for (let i = 0; i < k; i++) v = nextUp(v);
+  q.set(key, String(v)); return '?' + q.toString();
 }
 // eye(page, other, cw, ch): one pair's map and FLIP at 2x and at 1x (mv / step / err dropped, the PNG made from the 1x map).
 function eye(page, other, cw, ch, ppd = FL.PPD) {
@@ -245,18 +249,19 @@ function measure(R, p, tol, reps, test, mapFile, opt = {}) {
 module.exports = { half, nextUp, nudge, eye, seriesBytes, modules, draw, nextSave, views, movedMap, ssim, png, crc32, measure, SWAPS };
 if (require.main === module) {
   const flag = (k, d) => { const a = process.argv.find((x) => x.startsWith('--' + k + '=')); return a ? a.slice(k.length + 3) : d; };
-  const test = flag('test', 'cb'), mapDir = flag('map', null), oneX = process.argv.includes('--1x');
+  const test = flag('test', 'cb'), mapDir = flag('map', null), oneX = process.argv.includes('--1x'), floorK = +flag('floor-k', 1);
+  if (!(Number.isInteger(floorK) && floorK >= 1)) { console.error('--floor-k takes a whole number ≥ 1'); process.exit(2); }
   const [file, searches, tolArg, repArg] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-  if (!file || searches == null) { console.error('usage: node scripts/sa-wasm.cjs <mandel.js> <search[;search…]> [tol = 1e-6] [reps = 5] [--test=cb|ca|fixed] [--map=<dir>] [--1x]'); process.exit(2); }
+  if (!file || searches == null) { console.error('usage: node scripts/sa-wasm.cjs <mandel.js> <search[;search…]> [tol = 1e-6] [reps = 5] [--test=cb|ca|fixed] [--map=<dir>] [--1x] [--floor-k=<n>]'); process.exit(2); }
   const { picture } = require('./band-bench.cjs'), tol = +(tolArg || 1e-6), reps = +(repArg || 5), os = require('os');
   searches.split(';').forEach((search, i) => {
     const { R, p } = picture(file, search), load = +os.loadavg()[0].toFixed(2);
     const mapFile = mapDir ? path.join(mapDir, `view${i}-${test}.png`) : null;
     // the noise floor: the page's own picture with the centre one ulp along x, then y (the page's centre when the search has none)
     const floors = oneX ? [['x', p.re0 + (p.cw / 2) * p.u], ['y', p.im0 - (p.ch / 2) * p.u]].map(([k, c]) => {
-      const q = new URLSearchParams(search.replace(/^\?/, '')), s2 = nudge(search, k, q.has(k) ? +q.get(k) : c), f = picture(file, s2);
+      const q = new URLSearchParams(search.replace(/^\?/, '')), s2 = nudge(search, k, q.has(k) ? +q.get(k) : c, floorK), f = picture(file, s2);
       return { name: k, search: s2, page: Uint8Array.from(f.R.drawBand(f.p, 1, 0, f.p.ch)) };
     }) : undefined;
-    console.log(JSON.stringify({ search, test, tol, load, ...measure(R, p, tol, reps, test, mapFile, { floors }), loadAfter: +os.loadavg()[0].toFixed(2) }));
+    console.log(JSON.stringify({ search, test, tol, load, ...(oneX && floorK !== 1 ? { floorK } : {}), ...measure(R, p, tol, reps, test, mapFile, { floors }), loadAfter: +os.loadavg()[0].toFixed(2) }));
   });
 }
