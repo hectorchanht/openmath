@@ -4300,11 +4300,11 @@
   // block reads its colour from those bytes. The night colour (p.lit, sampleLoop) stays JS. No palette module: colour() per pixel.
   function drawBand(p, block, y, h) {
     var cw = p.cw, out = new Uint8ClampedArray(cw * h * 4), v = p.v, tl = p.tl, tP = p.tP, ns = !p.flat && wasmEscape() && new Float64Array(Math.ceil(cw / block));
-    var pm = ns && wasmPaint() && paintViews(ns.length), px = pm && pm.px;
+    var pm = ns && wasmPaint() && paintViews(ns.length), px = pm && pm.px, sa = ns && block === 1 && seriesFor(p);
     if (pm) ns = pm.ns;
     for (var r = 0; r < h; r += block) {
       var row = y + r, cy = p.im0 - (row + block / 2) * p.u, bh = Math.min(block, h - r), nc = 0;
-      if (ns) nc = wasmRow(p, cy, block, ns);
+      if (ns) nc = block === 1 && sa ? seriesRow(p, sa, cy, ns) : wasmRow(p, cy, block, ns);
       if (pm) { wasmPt.paint(nc, pm.off); if (block === 1) out.set(px.subarray(0, nc * 4), r * cw * 4); }
       for (var col = 0, ci = 0; col < cw; col += block, ci++) {
         var c, bw = Math.min(block, cw - col);
@@ -4340,7 +4340,10 @@
   // since 2021), no toolchain. One function, run(n, s, maxIter), on the module's own memory: six f64 arrays s bytes apart
   // (zx, zy, cx, cy of the n pixels in; their hop count i and x² + y² out). Out i = −1: back on its saved point (inside).
   var WASM_VECTORS = 2;
-  function wasmBytes() {  // assembled when a drawing worker first draws (the page itself never runs it: no cost at load)
+  // Step 108 (branch only, waiting on Hector's yes): wasmBytes(true) is the same loop with a lane's start hop and next save read
+  // per pixel (arrays 6 and 7) and its saved point z0 at hop 0 but NaN past it, as scripts/sa-wasm.cjs measured (its SWAPS):
+  // the series start's module (seriesRow below). wasmBytes() is the page's module byte for byte.
+  function wasmBytes(series) {  // assembled when a drawing worker first draws (the page itself never runs it: no cost at load)
     function uleb(v) { var b = []; do { var x = v & 127; v >>>= 7; b.push(v ? x | 128 : x); } while (v); return b; }
     function sleb(v) { var b = []; for (;;) { var x = v & 127; v >>= 7; if ((v === 0 && !(x & 64)) || (v === -1 && (x & 64))) { b.push(x); return b; } b.push(x | 128); } }
     function f64(v) { return Array.prototype.slice.call(new Uint8Array(new Float64Array([v]).buffer)); }
@@ -4366,9 +4369,17 @@
     function load(g, ln, kl) {  // lane ln of vector g takes pixel k: its z0, c, hop 0, saved point z0, next save at hop PERIOD_FIRST
       return cat(get(K), set(kl), get(K), i32(1), [ADD], set(NX), at(0, K), LOAD, set(ZX), at(1, K), LOAD, set(ZY),
         lane(vg(g, 'X'), ln, get(ZX)), lane(vg(g, 'Y'), ln, get(ZY)), lane(vg(g, 'X2'), ln, cat(get(ZX), get(ZX), [F_MUL])),
-        lane(vg(g, 'Y2'), ln, cat(get(ZY), get(ZY), [F_MUL])), lane(vg(g, 'SX'), ln, get(ZX)), lane(vg(g, 'SY'), ln, get(ZY)),
+        lane(vg(g, 'Y2'), ln, cat(get(ZY), get(ZY), [F_MUL])), saved(g, ln),
         lane(vg(g, 'CX'), ln, cat(at(2, K), LOAD)), lane(vg(g, 'CY'), ln, cat(at(3, K), LOAD)),
-        lane(vg(g, 'I'), ln, f(0)), lane(vg(g, 'LIM'), ln, f(PERIOD_FIRST)));
+        start(g, ln));
+    }
+    function saved(g, ln) {  // the saved point: z0 (series: z0 at hop 0, else NaN, Brent's first save past the start)
+      if (series) return cat(lane(vg(g, 'SX'), ln, cat(get(ZX), f(NaN), at(6, K), LOAD, f(0), [0x61], [0x1b])), lane(vg(g, 'SY'), ln, cat(get(ZY), f(NaN), at(6, K), LOAD, f(0), [0x61], [0x1b])));
+      return cat(lane(vg(g, 'SX'), ln, get(ZX)), lane(vg(g, 'SY'), ln, get(ZY)));
+    }
+    function start(g, ln) {  // the start hop and next save: 0 and PERIOD_FIRST (series: read per pixel)
+      if (series) return cat(lane(vg(g, 'I'), ln, cat(at(6, K), LOAD)), lane(vg(g, 'LIM'), ln, cat(at(7, K), LOAD)));
+      return cat(lane(vg(g, 'I'), ln, f(0)), lane(vg(g, 'LIM'), ln, f(PERIOD_FIRST)));
     }
     function idle(g, ln, kl) {  // no pixel left: the lane hops z = 0 forever, never escapes (i = −∞ < maxIter), never matches (NaN)
       return cat(i32(-1), set(kl), lane(vg(g, 'X'), ln, f(0)), lane(vg(g, 'Y'), ln, f(0)), lane(vg(g, 'X2'), ln, f(0)), lane(vg(g, 'Y2'), ln, f(0)),
@@ -4472,6 +4483,85 @@
       ns[c] = i < 0 || i >= mi ? -1 : i + 1 - Math.log(Math.log(Math.sqrt(w.or[k]))) / Math.LN2;
     }
     return ci;
+  }
+  // Step 108 (branch only: nothing past the line reaches main without Hector's yes): the series start. Past the joint line
+  // z ≥ 1e7 AND N ≥ 41 (steps 105–107: tested out of sample on 55 views + step 108's holdout, every view let through within
+  // the larger one-ulp floor by moved count and FLIP at 2x and 1x), a Mandelbrot view's sharp pass starts every pixel at hop N
+  // from the cubic series z = Z + Aδ + Bδ² + Cδ³ about the view's centre (Kalles Fraktaler / FractalShark's series
+  // approximation; scripts/sa-bench.cjs coeffs, test ca: |C|r² ≤ tol·|A|, tol 1e-6, r the centre to the farthest corner)
+  // through wasmBytes(true). Same to the eye, not byte for byte: that is what Hector's yes gives up, and only past the line.
+  // Under the line (z < 1e7, or N < 41, or a Julia set, banded or turned view, the coarse pass, no wasm) nothing changes:
+  // drawBand is the page's bytes. A row where a pixel ends at or before its start hop (the series' blind spot: it escaped
+  // before N) is drawn again from hop 0.
+  var SA_Z = 1e7, SA_N = 41, SA_TOL = 1e-6, saOn = true, wasmSa, sv = null;
+  function seriesStart(on) { if (arguments.length) saOn = !!on; return saOn; }
+  // seriesCoeffs: the reference orbit from the centre and the series up to its last valid hop (sa-bench's coeffs, ca test).
+  function seriesCoeffs(kx, ky, r, maxIter, tol) {
+    var zx = 0, zy = 0, ax = 0, ay = 0, bx = 0, by = 0, Cx = 0, Cy = 0, n = 0, best = { n: 0, zx: 0, zy: 0, ax: 0, ay: 0, bx: 0, by: 0, Cx: 0, Cy: 0 };
+    while (n < maxIter) {
+      var nCx = 2 * (zx * Cx - zy * Cy) + 2 * (ax * bx - ay * by), nCy = 2 * (zx * Cy + zy * Cx) + 2 * (ax * by + ay * bx);
+      var nBx = 2 * (zx * bx - zy * by) + ax * ax - ay * ay, nBy = 2 * (zx * by + zy * bx) + 2 * ax * ay;
+      var nAx = 2 * (zx * ax - zy * ay) + 1, nAy = 2 * (zx * ay + zy * ax);
+      var t = zx * zx - zy * zy + kx; zy = 2 * zx * zy + ky; zx = t;
+      ax = nAx; ay = nAy; bx = nBx; by = nBy; Cx = nCx; Cy = nCy; n++;
+      if (zx * zx + zy * zy > 256) break;
+      if (Math.hypot(Cx, Cy) * r * r > tol * Math.hypot(ax, ay)) break;
+      best = { n: n, zx: zx, zy: zy, ax: ax, ay: ay, bx: bx, by: by, Cx: Cx, Cy: Cy };
+    }
+    return best;
+  }
+  // seriesFor(p): the view's series when it is past the joint line, else null (kept on p: one reference orbit a picture).
+  function seriesFor(p) {
+    if (p.sa !== undefined) return p.sa;
+    p.sa = null;
+    if (!saOn || !(p.z >= SA_Z) || p.v.j || p.flat || p.tl || !wasmSeries()) return null;
+    var kx = p.re0 + (p.cw / 2) * p.u, ky = p.im0 - (p.ch / 2) * p.u, r = Math.hypot(p.cw, p.ch) / 2 * p.u;
+    var s = seriesCoeffs(kx, ky, r, p.maxIter, SA_TOL);
+    if (s.n < SA_N) return null;
+    s.kx = kx; s.ky = ky; s.lim = PERIOD_FIRST; while (s.lim <= s.n) s.lim += s.lim;
+    return (p.sa = s);
+  }
+  function wasmSeries() {
+    if (wasmSa === undefined) {
+      wasmSa = null;
+      try {
+        var bytes = wasmBytes(true);
+        if (typeof WebAssembly === 'object' && WebAssembly.validate(bytes)) {
+          var sInst = new WebAssembly.Instance(new WebAssembly.Module(bytes), {});
+          wasmSa = { run: sInst.exports.run, mem: sInst.exports.mem };
+        }
+      } catch (e) { wasmSa = null; }
+    }
+    return !!wasmSa;
+  }
+  function seriesViews(n) {  // the series module's memory as eight f64 arrays: wasmViews' six, the start hop and next save
+    if (sv && sv.n >= n && sv.buf === wasmSa.mem.buffer) return sv;
+    var need = Math.ceil(n * 64 / 65536) - wasmSa.mem.buffer.byteLength / 65536;
+    if (need > 0) wasmSa.mem.grow(need);
+    var b = wasmSa.mem.buffer, a = function (k) { return new Float64Array(b, k * n * 8, n); };
+    sv = { n: n, buf: b, s: n * 8, zx: a(0), zy: a(1), cx: a(2), cy: a(3), oi: a(4), or: a(5), i0: a(6), lim: a(7), idx: new Int32Array(n) };
+    return sv;
+  }
+  // One sharp row from the series (sa-wasm's draw sums, in its order); wasmRow's ns, and its re / im for the night colour.
+  function seriesRow(p, s, cy, ns) {
+    var cw = p.cw, mi = p.maxIter, w = seriesViews(cw), w0 = wasmViews(cw), m = 0, col, k;
+    var dy = cy - s.ky;
+    for (col = 0; col < cw; col++) {
+      var x = p.re0 + (col + 0.5) * p.u;
+      w0.re[col] = x; w0.im[col] = cy;
+      if (bigBulbs(x, cy)) { ns[col] = -1; continue; }
+      var dx = x - s.kx, d2x = dx * dx - dy * dy, d2y = 2 * dx * dy, d3x = d2x * dx - d2y * dy, d3y = d2x * dy + d2y * dx;
+      w.zx[m] = s.zx + (s.ax * dx - s.ay * dy) + (s.bx * d2x - s.by * d2y) + (s.Cx * d3x - s.Cy * d3y);
+      w.zy[m] = s.zy + (s.ax * dy + s.ay * dx) + (s.bx * d2y + s.by * d2x) + (s.Cx * d3y + s.Cy * d3x);
+      w.i0[m] = s.n; w.lim[m] = s.lim; w.cx[m] = x; w.cy[m] = cy; w.idx[m++] = col;
+    }
+    wasmSa.run(m, w.s, mi);
+    for (k = 0; k < m; k++) if (w.oi[k] >= 0 && w.oi[k] <= s.n) return wasmRow(p, cy, 1, ns);  // escaped before N: from hop 0
+    for (k = 0; k < m; k++) {
+      var i = w.oi[k];
+      ns[w.idx[k]] = i < 0 || i >= mi ? -1 : i + 1 - Math.log(Math.log(Math.sqrt(w.or[k]))) / Math.LN2;
+    }
+    return cw;
   }
   // Step 88: the palette as WebAssembly too (scalar, no SIMD), so the sharp pass's colours are no longer worked out in JS per
   // pixel. One function, paint(n, out), on the module's own memory: the smooth counts of a row's n columns as f64 at 0 in, their
@@ -4708,7 +4798,7 @@
     viewMaths: viewMaths, clamp: clamp, num: num, parseQuery: parseQuery, mergeSearch: mergeSearch, KEYS: KEYS,
     bindGestures: bindGestures,
     orbit: orbit, orbitLoop: orbitLoop, spin: spin, parseLadder: parseLadder, ownQuery: ownQuery,
-    escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, drawBand: drawBand, drawSlices: drawSlices, wasmEscape: wasmEscape, wasmBytes: wasmBytes, wasmPaint: wasmPaint, paintBytes: paintBytes, wasmRow: wasmRow, legend: legend,
+    escapeHops: escapeHops, escapeHopsJulia: escapeHopsJulia, sampleHops: sampleHops, pixelColour: pixelColour, drawBand: drawBand, drawSlices: drawSlices, wasmEscape: wasmEscape, wasmBytes: wasmBytes, wasmPaint: wasmPaint, paintBytes: paintBytes, wasmRow: wasmRow, seriesStart: seriesStart, seriesFor: seriesFor, seriesCoeffs: seriesCoeffs, SERIES_LINE: { z: SA_Z, n: SA_N, tol: SA_TOL }, legend: legend,
     loopLength: loopLength, sampleLoop: sampleLoop, loopIterFor: loopIterFor, nightColour: nightColour, NIGHT: NIGHT, TOP_BULB: TOP_BULB,
     cardioidPoint: cardioidPoint, bulbNucleus: bulbNucleus, antennaJunction: antennaJunction, countArms: countArms,
     distanceTo: distanceTo, bulb: bulb, bulbAt: bulbAt, SPOKES: SPOKES, spokeView: spokeView, RUNGS: RUNGS,
@@ -5963,7 +6053,7 @@
       var ws = drawReady();
       if (ws.length) {  // step 83: the worker draws; this thread only puts its bands (step 84: the ready workers share it)
         drawQ = []; drawPut = false;
-        var dp = { v: { j: !!v.j, cx: v.cx, cy: v.cy }, cw: cw, ch: ch, u: u, re0: re0, im0: im0, maxIter: maxIter, flat: flat, lit: lit, tl: tl || null, tP: tP || null };
+        var dp = { v: { j: !!v.j, cx: v.cx, cy: v.cy }, cw: cw, ch: ch, u: u, re0: re0, im0: im0, maxIter: maxIter, flat: flat, lit: lit, tl: tl || null, tP: tP || null, z: view.z };
         for (var wi = 0; wi < ws.length; wi++) ws[wi].w.postMessage({ id: id, p: dp, k: wi, n: ws.length });
         drawAt = { id: id, cw: cw, ch: ch, re0: re0, im0: im0, u: u, lv: new Uint8Array(ch), coarse: 0, sharp: 0, ready: false };
         return;

@@ -9399,6 +9399,7 @@ asyncChecks.push((async () => {
   const { picture } = require(path.join(__dirname, 'scripts', 'band-bench.cjs'));
   const { R, p: pd } = picture(path.join(__dirname, 'mandel.js'), '?x=0.360092101593825&y=0.685078771804826&z=570000000&md=22&mc=1.9&mt=1.4');
   if (!WebAssembly.validate(SW.seriesBytes(R))) s102.push('series module does not validate');
+  if (R.seriesStart) R.seriesStart(false);  // step 108 (branch): the page's exact bytes
   const sm = { ...pd, cw: 48, ch: 48 }, M = SW.modules(R), page = Uint8Array.from(R.drawBand(sm, 1, 0, sm.ch));
   if (SB.diff(page, SW.draw(R, M, sm, null).rgba).bytes !== 0) s102.push('control is not the page');
   const kx = sm.re0 + 24 * sm.u, ky = sm.im0 - 24 * sm.u, rr = Math.hypot(48, 48) / 2 * sm.u;
@@ -9665,6 +9666,41 @@ asyncChecks.push((async () => {
   const st108 = /<span id="statusNew" data-en="([^"]*)" data-zh="([^"]*)"/.exec(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')), rm108 = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
   if (!st108 || !/\(step 108\)/.test(st108[1]) && !/step 108\)/.test(st108[1]) || !/Twelve fresh views/.test(st108[1]) || !/Next: step 109, /.test(st108[1]) || !/第 108 步/.test(st108[2]) || /[ℓ∈∝⌈⌉]/.test(st108[1] + st108[2]) || !/- Step 108 \(the joint line checked at its edge/.test(rm108) || !/experiment-step108-series-ship/.test(rm108)) s108m.push('STATUS / README');
   ok(s108m.length === 0, 'step 108: the joint line z ≥ 1e7 and N ≥ 41 at its edge, 12 fresh views with N 41–45 (all through, all hold, median 32%; all 67: 36 through, all hold, median 30%)' + (s108m.length ? ': ' + s108m : ''));
+}
+
+// Step 108 (branch only: waits on Hector's yes): the series start in drawBand past the joint line z ≥ 1e7 AND N ≥ 41 (tol 1e-6,
+// test ca). The series module is wasmBytes(true), byte for byte scripts/sa-wasm.cjs's SWAPS module (what steps 102–107
+// measured); a view past the line draws sa-wasm's series bytes (step 107's -0.7436 + 0.1318i at 1e8: N 41, its kept saSha);
+// every view under the line (md 0, 8, 22, 34, 39, two Julia sets, z < 1e7 with N ≥ 41, z ≥ 1e7 with N < 41) never takes the
+// series and draws the same bytes with it on or off; a row whose pixel ends at its start hop is drawn again from hop 0; the
+// posted picture carries the view's z; sa-wasm's "page" stays the exact picture. Fails if the gate, the module or the guard moves.
+{
+  const SW = require(path.join(__dirname, 'scripts', 'sa-wasm.cjs')), SB = require(path.join(__dirname, 'scripts', 'sa-bench.cjs')), FC = require(path.join(__dirname, 'scripts', 'floor-claim.cjs'));
+  const { picture } = require(path.join(__dirname, 'scripts', 'band-bench.cjs')), mj = path.join(__dirname, 'mandel.js'), R = require(mj), s108 = [];
+  const h = (b) => require('crypto').createHash('sha1').update(Buffer.from(b.buffer, b.byteOffset, b.byteLength)).digest('hex');
+  if (Buffer.compare(Buffer.from(R.wasmBytes(true)), Buffer.from(SW.seriesBytes(R))) !== 0) s108.push('wasmBytes(true) is not sa-wasm\'s series module');
+  if (Buffer.compare(Buffer.from(R.wasmBytes()), Buffer.from(R.wasmBytes(true))) === 0 || !WebAssembly.validate(R.wasmBytes(true))) s108.push('series module');
+  if (R.SERIES_LINE.z !== 1e7 || R.SERIES_LINE.n !== 41 || R.SERIES_LINE.tol !== 1e-6) s108.push('line ' + JSON.stringify(R.SERIES_LINE));
+  const both = (search) => {
+    const { p } = picture(mj, search), q = Object.assign({}, p), r = Object.assign({}, p);
+    R.seriesStart(false); const off = h(R.drawBand(q, 1, 0, p.ch));
+    R.seriesStart(true); const on = h(R.drawBand(r, 1, 0, p.ch));
+    return { p, sa: r.sa, off, on, coarse: h(R.drawBand(Object.assign({}, p), 8, 0, p.ch)) === off ? 'same' : 'differs' };
+  };
+  const D = '&mc=1.9&mt=1.4', under = ['?md=0', '?md=8', '?md=22', '?md=34', '?md=39', '?j=1&cx=-0.8&cy=0.156', '?j=1&cx=-0.4&cy=0.6&z=30000000',
+    '?x=0.4245127190500396&y=0.2075302281667453&z=2000000&md=22' + D, '?x=-0.8843275847579138&y=0.23789833283928097&z=100000000&md=22' + D];
+  for (const u of under) { const b = both(u); if (b.sa !== null || b.on !== b.off) s108.push('under the line took the series: ' + u); }
+  const PAST = '?x=-0.743643887037151&y=0.13182590420533&z=100000000&md=22' + D, kept = FC.read(path.join(__dirname, 'measure', 'step107', 'deep-ca.jsonl')).find((o) => o.search === PAST);
+  const b = both(PAST);
+  if (!b.sa || b.sa.n !== 41 || b.p.z !== 1e8 || !kept || b.off !== kept.pageSha || b.on !== kept.saSha || b.on === b.off) s108.push('past the line ' + JSON.stringify({ n: b.sa && b.sa.n, on: b.on, off: b.off }));
+  const kx = b.p.re0 + (b.p.cw / 2) * b.p.u, ky = b.p.im0 - (b.p.ch / 2) * b.p.u, rr = Math.hypot(b.p.cw, b.p.ch) / 2 * b.p.u, c = SB.coeffs(false, 0, 0, kx, ky, rr, b.p.maxIter, 1e-6, 'ca'), m = R.seriesCoeffs(kx, ky, rr, b.p.maxIter, 1e-6);
+  if (['n', 'zx', 'zy', 'ax', 'ay', 'bx', 'by', 'Cx', 'Cy'].some((k) => !Object.is(c[k], m[k]))) s108.push('seriesCoeffs is not sa-bench\'s coeffs');
+  const g = Object.assign({}, b.p, { sa: Object.assign({}, b.sa, { zx: 1e3 }) });  // every pixel starts past the escape radius: every row from hop 0
+  R.seriesStart(true); if (h(R.drawBand(g, 1, 0, b.p.ch)) !== b.off) s108.push('a row ending at its start hop is not drawn again from hop 0');
+  R.seriesStart(false); if (R.seriesFor(Object.assign({}, b.p)) !== null) s108.push('seriesStart(false) still takes the series');
+  R.seriesStart(true);
+  if (!/if \(R\.seriesStart\) R\.seriesStart\(false\);/.test(fs.readFileSync(path.join(__dirname, 'scripts', 'sa-wasm.cjs'), 'utf8'))) s108.push('sa-wasm page not exact');
+  ok(s108.length === 0, 'step 108 (branch): the series start runs only past z ≥ 1e7 and N ≥ 41 (sa-wasm\'s module and bytes there), every view under the line draws the same bytes with it on or off, and a row ending at its start hop falls back to hop 0' + (s108.length ? ': ' + s108 : ''));
 }
 
 Promise.all(asyncChecks).then(() => {

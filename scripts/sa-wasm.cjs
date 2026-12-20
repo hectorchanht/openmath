@@ -222,6 +222,7 @@ function eye(page, other, cw, ch, ppd = FL.PPD) {
 // (pictures of the nudged views, step 103) asks for the eye's numbers too.
 function measure(R, p, tol, reps, test, mapFile, opt = {}) {
   const { performance: perf } = require('perf_hooks'), M = modules(R), J = !!(p.v && p.v.j);
+  if (R.seriesStart) R.seriesStart(false);  // step 108: "page" is the byte-exact picture (a mandel.js with the series start: off)
   const page = Uint8Array.from(R.drawBand(p, 1, 0, p.ch)), ctl = draw(R, M, p, null, true);
   const out = { cw: p.cw, ch: p.ch, maxIter: p.maxIter, pageSha: sha1(page), controlSame: sha1(ctl.rgba) === sha1(page) };
   if (p.flat || p.tl) { out.sa = 'none'; out.why = p.flat ? 'banded' : 'turned'; return out; }
@@ -268,6 +269,7 @@ if (require.main === module) {
     const cen = [['x', p.re0 + (p.cw / 2) * p.u], ['y', p.im0 - (p.ch / 2) * p.u]];
     const floors = oneX ? [...cen.map(([k, c]) => [k, k, c, floorK]), ...(down ? cen.map(([k, c]) => [k + 'd', k, c, -floorK]) : [])].map(([name, k, c, by]) => {
       const q = new URLSearchParams(search.replace(/^\?/, '')), s2 = nudge(search, k, q.has(k) ? +q.get(k) : c, by), f = picture(file, s2);
+      if (f.R.seriesStart) f.R.seriesStart(false);
       return { name, search: s2, page: Uint8Array.from(f.R.drawBand(f.p, 1, 0, f.p.ch)) };
     }) : undefined;
     console.log(JSON.stringify({ search, test, tol, load, ...(oneX && floorK !== 1 ? { floorK } : {}), ...(down ? { floorDown: true } : {}), ...measure(R, p, tol, reps, test, mapFile, { floors }), loadAfter: +os.loadavg()[0].toFixed(2) }));

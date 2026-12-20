@@ -104,6 +104,7 @@ function diff(a, b) {
 // measure(R, p, tol, reps): one view's numbers (see the head of this file).
 function measure(R, p, tol, reps, test) {
   const { performance: perf } = require('perf_hooks');
+  if (R.seriesStart) R.seriesStart(false);  // step 108: "page" is the byte-exact picture (a mandel.js with the series start: off)
   const page = Uint8Array.from(R.drawBand(p, 1, 0, p.ch)), plain = draw(R, p, null), J = !!(p.v && p.v.j);
   const out = { cw: p.cw, ch: p.ch, maxIter: p.maxIter, pageSha: sha1(page), plainSame: diff(page, plain).bytes === 0 };
   // Every pixel's hops (bulbs 0), to say what share N is
