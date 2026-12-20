@@ -9,7 +9,10 @@
 // A view the same search measured twice (several files) counts once, the later file's line kept.
 // Step 106, --k=<n>: test a given skip line N ≥ n instead of fitting one (a holdout: the line set on step 105's views, tested on
 // views it never saw); the fitted k is still printed beside it, as what these views alone would have set.
-//   node scripts/series-gate.cjs <a.jsonl> [b.jsonl …] [--z=1e7] [--k=<n>] [--json]
+// Step 107, --joint (with --k): the joint line "z ≥ <z> AND N ≥ <k>", both given, not fitted (step 106 read it off 40 views;
+// here it is tested on views it never saw). Printed with the views it lets through and its verdict, beside the skip line N ≥ k
+// that these views would fit among the ones at or past the zoom (joint.fitted), as what they alone would have set.
+//   node scripts/series-gate.cjs <a.jsonl> [b.jsonl …] [--z=1e7] [--k=<n>] [--joint] [--json]
 const FC = require('./floor-claim.cjs');
 
 function rows(lines) {
@@ -32,18 +35,24 @@ function smallestK(rs) {
 }
 // gates(lines, z, fixedK): fixedK (a whole number) tests the line N ≥ fixedK as given (skip.fixed true, skip.fitted the k these
 // views alone would set); without it the line is fitted as in step 105.
-function gates(lines, z = 1e7, fixedK = null) {
-  const rs = rows(lines), fitted = smallestK(rs), k = fixedK == null ? fitted : fixedK;
-  return { views: rs.length, failed: rs.filter((r) => !r.ok).map((r) => ({ search: r.search, z: r.z, N: r.N, why: r.why })),
+// joint (needs fixedK): also the joint line z ≥ z AND N ≥ fixedK (joint.fitted: smallestK over the views at or past z, null
+// with none there).
+function gates(lines, z = 1e7, fixedK = null, joint = false) {
+  if (joint && fixedK == null) throw new Error('the joint line takes a given k');
+  const rs = rows(lines), fitted = smallestK(rs), k = fixedK == null ? fitted : fixedK, deep = rs.filter((r) => r.z >= z);
+  const g = { views: rs.length, failed: rs.filter((r) => !r.ok).map((r) => ({ search: r.search, z: r.z, N: r.N, why: r.why })),
     zoom: { z, ...gate(rs, (r) => r.z >= z) }, skip: { k, fixed: fixedK != null, fitted, ...gate(rs, (r) => r.N >= k) }, rows: rs };
+  if (joint) g.joint = { z, k, fitted: deep.some((r) => typeof r.N === 'number' && r.N > 0) ? smallestK(deep) : null, ...gate(rs, (r) => r.z >= z && r.N >= k) };
+  return g;
 }
 module.exports = { rows, gate, smallestK, gates };
 if (require.main === module) {
   const files = process.argv.slice(2).filter((a) => !a.startsWith('--')), zf = process.argv.find((a) => a.startsWith('--z=')), kf = process.argv.find((a) => a.startsWith('--k='));
-  const usage = 'usage: node scripts/series-gate.cjs <a.jsonl> [b.jsonl …] [--z=1e7] [--k=<n>] [--json]';
+  const usage = 'usage: node scripts/series-gate.cjs <a.jsonl> [b.jsonl …] [--z=1e7] [--k=<n>] [--joint] [--json]', joint = process.argv.includes('--joint');
   if (!files.length) { console.error(usage); process.exit(2); }
   if (kf && !(Number.isInteger(+kf.slice(4)) && +kf.slice(4) >= 1)) { console.error('--k takes a whole number ≥ 1\n' + usage); process.exit(2); }
-  const g = gates(files.flatMap(FC.read), zf ? +zf.slice(4) : 1e7, kf ? +kf.slice(4) : null);
+  if (joint && !kf) { console.error('--joint takes a given --k=<n> (and --z, default 1e7)\n' + usage); process.exit(2); }
+  const g = gates(files.flatMap(FC.read), zf ? +zf.slice(4) : 1e7, kf ? +kf.slice(4) : null, joint);
   if (process.argv.includes('--json')) { console.log(JSON.stringify(g)); process.exit(0); }
   const n = (v) => v.toLocaleString('en-US');
   for (const r of [...g.rows].sort((a, b) => (a.N || 0) - (b.N || 0))) {
@@ -54,4 +63,5 @@ if (require.main === module) {
   console.log(`${g.views} views, ${g.failed.length} over the larger floor`);
   console.log(say(`gate z ≥ ${g.zoom.z.toExponential(0)}`, g.zoom));
   console.log(say(`gate N ≥ ${g.skip.k}` + (g.skip.fixed ? ` (given; these views alone would set N ≥ ${g.skip.fitted})` : ''), g.skip));
+  if (g.joint) console.log(say(`gate z ≥ ${g.joint.z.toExponential(0)} and N ≥ ${g.joint.k} (given; these views past the zoom alone would set N ≥ ${g.joint.fitted})`, g.joint));
 }
