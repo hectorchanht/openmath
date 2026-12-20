@@ -7158,8 +7158,8 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     {
       // Step 64: the step-63 paragraph lives in the older steps now (its Next sentence dropped); the newest span is step 64 alone.
       const nw = /<span id="statusNew" data-en="([^"]*)" data-zh="([^"]*)">/.exec(html) || [], od = /<span id="statusOlder" data-old-en="([^"]*)" data-old-zh="([^"]*)">/.exec(html) || [];
-      ok((nw[1] || '').startsWith('Also new: the seahorse valley\'s small loss checked again and the busy-machine verdict written down, the series still on its side branch, not on this page (step 111)') && (nw[2] || '').startsWith('仲有新嘅：海馬谷嗰少少輸再驗多次') && !/\(step 110\)/.test(nw[1] || '') && !/\(step 109\)/.test(nw[1] || '') && !/\(step 108\)/.test(nw[1] || '') && !/\(step 107\)/.test(nw[1] || '') && !/\(step 106\)/.test(nw[1] || '') && !/\(step 105\)/.test(nw[1] || '') && !/\(step 104\)/.test(nw[1] || '') && !/\(step 103\)/.test(nw[1] || '') && !/\(step 102\)/.test(nw[1] || '') && !/\(step 101\)/.test(nw[1] || '')
-        && /a twentieth, not a quarter; in the same rounds 0\.3664 \+ 0\.5915i went 33 to 26 ms and the seahorse valley 246 to 254 ms, a small loss this time\. This page is unchanged, byte for byte\.$/.test(od[1] || '') && /今次輸少少。呢版冇變，每個 byte 都一樣。$/.test(od[2] || '') && !/Next: step 111, /.test(od[1] || '') && !/下一步：第 111 步/.test(od[2] || '') && /its pictures are the same as before, byte for byte\. This page is unchanged, byte for byte\. Also new: a fairer rule for a busy machine/.test(od[1] || '') && /幅圖同之前每個 byte 都一樣。呢版冇變，每個 byte 都一樣。仲有新嘅：忙碌機器有條公道啲嘅規則/.test(od[2] || '') && !/Next: step 110, /.test(od[1] || '') && !/下一步：第 110 步/.test(od[2] || '') &&
+      ok((nw[1] || '').startsWith('Also new: the case for the series past the line put on one page for Hector, nothing new measured, the series still on its side branch, not on this page (step 112)') && (nw[2] || '').startsWith('仲有新嘅：將線以外用級數嘅理據放埋一版畀 Hector') && !/\(step 111\)/.test(nw[1] || '') && !/\(step 110\)/.test(nw[1] || '') && !/\(step 109\)/.test(nw[1] || '') && !/\(step 108\)/.test(nw[1] || '') && !/\(step 107\)/.test(nw[1] || '') && !/\(step 106\)/.test(nw[1] || '') && !/\(step 105\)/.test(nw[1] || '') && !/\(step 104\)/.test(nw[1] || '') && !/\(step 103\)/.test(nw[1] || '') && !/\(step 102\)/.test(nw[1] || '') && !/\(step 101\)/.test(nw[1] || '')
+        && /a twentieth, not a quarter; in the same rounds 0\.3664 \+ 0\.5915i went 33 to 26 ms and the seahorse valley 246 to 254 ms, a small loss this time\. This page is unchanged, byte for byte\. Also new: the seahorse valley's small loss checked again/.test(od[1] || '') && /今次輸少少。呢版冇變，每個 byte 都一樣。仲有新嘅：海馬谷嗰少少輸再驗多次/.test(od[2] || '') && /all views pooled it fails \(8 of 12, p 0\.39\)\. This page is unchanged, byte for byte\.$/.test(od[1] || '') && /呢版冇變，每個 byte 都一樣。$/.test(od[2] || '') && !/Next: step 112, /.test(od[1] || '') && !/下一步：第 112 步/.test(od[2] || '') && !/Next: step 111, /.test(od[1] || '') && !/下一步：第 111 步/.test(od[2] || '') && /its pictures are the same as before, byte for byte\. This page is unchanged, byte for byte\. Also new: a fairer rule for a busy machine/.test(od[1] || '') && /幅圖同之前每個 byte 都一樣。呢版冇變，每個 byte 都一樣。仲有新嘅：忙碌機器有條公道啲嘅規則/.test(od[2] || '') && !/Next: step 110, /.test(od[1] || '') && !/下一步：第 110 步/.test(od[2] || '') &&
         /on the branch a test fails if a view under the line ever takes the series\. Also new: the series' speed on a busy machine settled and its cost where it saves nothing measured, still on its side branch, not on this page \(step 109\)/.test(od[1] || '') && /線以下嘅畫面一用級數就會 fail。仲有新嘅：級數喺忙碌機器上嘅速度有咗定論/.test(od[2] || '') &&
         /fails if a view drops out or repeats an earlier one, the joint line is fitted instead of given, or the verdict moves\. Also new: the line in both zoom and skipped steps checked once more at its edge, and the series built behind it on a side branch, not on this page \(step 108\)/.test(od[1] || '') && /或者結論郁咗就會 fail。仲有新嘅：放大同跳過步數兩樣一齊劃嘅線喺佢嘅邊緣再驗多次/.test(od[2] || '') && !/Next: step 109, /.test(od[1] || '') && !/下一步：第 109 步/.test(od[2] || '') &&
         /fails if a view drops out, the line is fitted instead of given, or the verdict moves\. Also new: the line in both zoom and skipped steps tested on 15 views it was not set from, measured in Node, and it holds \(step 107\)/.test(od[1] || '') && /或者結論郁咗就會 fail。仲有新嘅：喺 Node 用 15 個未用嚟劃線嘅畫面驗放大同跳過步數兩樣一齊劃嘅線/.test(od[2] || '') && /fails if a view drops out, the floor stops moving down, or the line moves\. Also new: the line of 41 skipped steps tested on 16 views it was not set from, measured in Node, and nothing changed \(step 106\)/.test(od[1] || '') && /或者條線郁咗就會 fail。仲有新嘅：喺 Node 用 16 個未用嚟劃線嘅畫面驗跳過 41 步嗰條線/.test(od[2] || '') && /fails if a view drops out or the floor moves by a different number of ulps\. Also new: where the series line for deep views sits, measured on 24 views in Node, and nothing changed \(step 105\)/.test(od[1] || '') && /底線郁嘅 ulp 數唔啱就會 fail。仲有新嘅：喺 Node 用 24 個畫面量深畫面用級數嘅條線/.test(od[2] || '') && /fails if FLIP's colour scale or its blur is lost\. Also new: the series against the one-ulp noise floor on eight deep views, measured in Node, and nothing changed \(step 104\)/.test(od[1] || '') && /FLIP 冇咗色階或者模糊就會 fail。仲有新嘅：喺 Node 將級數同一個 ulp/.test(od[2] || '') && /fails if a starting step or a save is lost\. Also new: the series' moved pixels as the eye sees them at 1x, measured in Node, and nothing changed \(step 103\)/.test(od[1] || '')
@@ -7203,7 +7203,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
         /rung 38 101 MB against 66 with one\. Also new: the chain shown before goes once the new one has landed \(step 66\)/.test(od[1] || '') && /得一條嗰陣係 66。仲有新嘅：新嗰條一到，就放低之前顯示嗰條 chain（第 66 步）/.test(od[2] || '') && !/\(step 66\)/.test(nw[1] || '') && /in a loop\. Also new: a full table lets each chain go once its row is kept \(step 65\)/.test(od[1] || '') && /不停咁再問。仲有新嘅：表一填滿，每行一留低就放低嗰條 chain（第 65 步）/.test(od[2] || '') && !/\(step 65\)/.test(nw[1] || '') &&
         /0 over 40\. Also new: the ladder's tables keep only what they print \(step 64\)/.test(od[1] || '') && /0 下超過 40。仲有新嘅：階梯嘅表只留佢印出嚟嘅嘢（第 64 步）/.test(od[2] || '') &&
         !/\(step 64\)/.test(nw[1] || '') && !/Next:/.test(od[1] || '') && !/下一步：/.test(od[2] || ''),
-        'STATUS: steps 64–110 moved into the older steps (EN + 繁中, their Next dropped), the newest span holds step 111 only');
+        'STATUS: steps 64–111 moved into the older steps (EN + 繁中, their Next dropped), the newest span holds step 112 only');
     }
     {
       // Step 57: what the late layout shapes. The browser's content read (~1.2 s) lays out all text in the page, locked or not, so
@@ -7214,7 +7214,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       const tag = /<span id="statusOlder" data-old-en="([^"]*)" data-old-zh="([^"]*)">/.exec(html) || [];
       ok(iS > 0 && shown.length < 6000 && !/[ℓ∈∝⌈⌉]/.test(shown) && (tag[1] || '').length > 30000 && (tag[2] || '').length > 10000,
         'the text the late layout shapes: STATUS shown + the text after it ' + shown.length + ' characters (was ~39,000), none of ℓ ∈ ∝ ⌈ ⌉; the older steps ' + (tag[1] || '').length + ' characters in attributes');
-      ok(/<details id="statusOld"><summary data-en="Earlier steps — rungs 1–39 and the page's steps up to 110 \(tap to read\)" data-zh="[^"]*到第 110 步為止[^"]*">Earlier steps — rungs 1–39 and the page's steps up to 110 \(tap to read\)<\/summary>/.test(html) && !/<details id="statusOld" open/.test(html) && /\n\.status details\{[^}]*\}\.status summary\{cursor:pointer;padding:12px 0;font-weight:700\}/.test(html),
+      ok(/<details id="statusOld"><summary data-en="Earlier steps — rungs 1–39 and the page's steps up to 111 \(tap to read\)" data-zh="[^"]*到第 111 步為止[^"]*">Earlier steps — rungs 1–39 and the page's steps up to 111 \(tap to read\)<\/summary>/.test(html) && !/<details id="statusOld" open/.test(html) && /\n\.status details\{[^}]*\}\.status summary\{cursor:pointer;padding:12px 0;font-weight:700\}/.test(html),
         'STATUS\'s older steps fold under a closed details whose summary names them (EN + 繁中), a 44 px touch row in an already-open weight (700)');
       const ps = fs.readFileSync(path.join(__dirname, 'scripts', 'parser-slice.mjs'), 'utf8');
       ok(/late layout \(STATUS enters\)/.test(ps) && /id='status'/.test(ps) && /dirtyObjects !== e\.args\?\.beginData\?\.totalObjects/.test(ps) && /quads\?\.\[0\] \? e\.args\.endData\.layoutRoots\[0\]\.quads\[0\]\[2\] > 0 : e\.dur > 1000/.test(ps),
@@ -9769,11 +9769,44 @@ asyncChecks.push((async () => {
   if (cli.status !== 0 || !/faster in 6 of 6 quiet \(sign test p 0\.031\), 8 of 12 loaded \(p 0\.388\)/.test(cli.stdout) || !/paired rule: p 0\.388 ≥ 0\.05, median lower → fail/.test(cli.stdout)) S111.push('formal loaded verdict');
   if (!/node scripts\/view-ab\.mjs <out dir> main sa --paired/.test(fs.readFileSync(path.join(m, 'step111', 'run-quiet.sh'), 'utf8'))) S111.push('run-quiet.sh');
   const h = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), rm = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
-  const st = /<span id="statusNew" data-en="([^"]*)" data-zh="([^"]*)">([^<]*)<\/span>/.exec(h);
-  if (!st || st[3] !== st[1] || !/\(step 111\)/.test(st[1]) || !/faster in 7 of 12 rounds \(sign test p 0\.77\)/.test(st[1]) || !/fails \(8 of 12, p 0\.39\)/.test(st[1]) || !/Next: step 112, /.test(st[1]) || !/第 111 步/.test(st[2]) || !/下一步：第 112 步/.test(st[2]) || /[ℓ∈∝⌈⌉]/.test(st[1] + st[2])) S111.push('STATUS');
-  if (!/- Step 111 \(the seahorse's small loss checked again and the loaded verdict written down/.test(rm) || !rm.split('\n').find((l) => l.startsWith('Status:')).endsWith('none where the inside dominates.') || (rm.match(/Next: step 112, /g) || []).length !== 1) S111.push('README');
+  // step 112: step 111 moved into the older steps, its Next dropped
+  const st = /<span id="statusOlder" data-old-en="([^"]*)" data-old-zh="([^"]*)"/.exec(h);
+  if (!st || !/\(step 111\)/.test(st[1]) || !/faster in 7 of 12 rounds \(sign test p 0\.77\)/.test(st[1]) || !/fails \(8 of 12, p 0\.39\)/.test(st[1]) || /Next: step 112, /.test(st[1]) || !/第 111 步/.test(st[2]) || /下一步：第 112 步/.test(st[2]) || /[ℓ∈∝⌈⌉]/.test(st[1].slice(st[1].indexOf('(step 111)') - 200) + st[2].slice(st[2].indexOf('（第 111 步）') - 100))) S111.push('STATUS');
+  if (!/- Step 111 \(the seahorse's small loss checked again and the loaded verdict written down/.test(rm) || !rm.split('\n').find((l) => l.startsWith('Status:')).includes('not on this page (step 111)') || (rm.match(/Next: step 112, /g) || []).length !== 0) S111.push('README');
   ok(S111.length === 0, 'step 111: the seahorse at 1e8, twelve quiet rounds a side kept (249.7 vs 248.2 ms, 7 of 12, p 0.774, the paired rule fails both ways: noise, no skip); loaded verdict pooled 8 of 12 p 0.388 fail; STATUS / README on step 111' + (S111.length ? ': ' + S111 : ''));
 })().catch((e) => ok(false, 'step 111 threw ' + e.message)));
+
+// Step 112: no page change, nothing new measured. measure/step112/DECISION.md puts steps 101–111's numbers for the series in one
+// table for Hector's yes / no. Fails if a number on that page drifts from the kept step 108–111 verdicts it quotes (the seam:
+// a decision page that no longer matches its evidence), if the yes / no consequences or the formal verdict drop out, if the
+// series reaches main's drawing worker without the yes, or if STATUS / README lose step 112.
+asyncChecks.push((async () => {
+  const S = [], CG = await import(path.join(__dirname, 'scripts', 'count-gate.mjs')), VA = await import(path.join(__dirname, 'scripts', 'view-ab.mjs'));
+  const m = path.join(__dirname, 'measure'), d = fs.readFileSync(path.join(m, 'step112', 'DECISION.md'), 'utf8');
+  const f1 = (x) => String(Math.round(x));
+  // the minibrot / edge quiet numbers (step 110's kept rounds) and the seahorse (step 111's)
+  const q10 = path.join(m, 'step110', 'rotate-quiet'), Q = VA.perView(CG.readLabel(q10, 'main'), CG.readLabel(q10, 'sa'));
+  const q11 = path.join(m, 'step111', 'rotate-quiet'), H = VA.perView(CG.readLabel(q11, 'main'), CG.readLabel(q11, 'sa'))[0];
+  const L = VA.perView(CG.readLabel(path.join(m, 'step109', 'rotate-hogs'), 'main'), CG.readLabel(path.join(m, 'step109', 'rotate-hogs'), 'sa'));
+  const want = [
+    `${Q[0].a.final} → ${Q[0].b.final} ms, ${Q[0].paired.faster} of 6 quiet rounds`,
+    `${f1(Q[2].a.final)} → ${f1(Q[2].b.final)} ms quiet`,
+    `${H.a.final} vs ${H.b.final} ms, ${H.paired.faster} of 12 rounds, sign test p ${H.paired.p}`,
+    `faster in ${L.map((k) => k.paired.faster).sort((a, b) => b - a)[0]} of 12 rounds`,
+    `${L.map((k) => k.paired.faster).sort((a, b) => b - a)[1]} of 12 rounds (step 109)`,
+  ];
+  for (const w of want) if (!d.includes(w)) S.push('DECISION.md lacks ' + w);
+  if (!/pooled over the three views it \*\*fails\*\* \(8 of 12 loaded\s+rounds, p 0\.388\)/.test(d)) S.push('formal verdict');
+  if (!/byte for byte the same as main\*\* \(15 of 15 views\)/.test(d) || !/the line lets 36 through, median 30%/.test(d) || !/FLIP 0\.0051 against 0\.0059 and 0\.0063/.test(d)) S.push('picture claims');
+  if (!/- \*\*Yes\*\* — merge `experiment-step108-series-ship` into main/.test(d) || !/- \*\*No\*\* — STATUS closes the series line; nothing is deleted/.test(d)) S.push('yes / no');
+  if (/[ℓ∈∝⌈⌉]/.test(d)) S.push('DECISION.md holds ℓ ∈ ∝ ⌈ ⌉');
+  if (/function (seriesFor|seriesStart)/.test(fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8'))) S.push('the series reached main without the yes');
+  const h = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), rm = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+  const st = /<span id="statusNew" data-en="([^"]*)" data-zh="([^"]*)">([^<]*)<\/span>/.exec(h);
+  if (!st || st[3] !== st[1] || !/\(step 112\)/.test(st[1]) || !/measure\/step112\/DECISION\.md/.test(st[1]) || !/Next: step 113, /.test(st[1]) || !/第 112 步/.test(st[2]) || !/下一步：第 113 步/.test(st[2]) || /[ℓ∈∝⌈⌉"]/.test(st[1] + st[2])) S.push('STATUS');
+  if (!/- Step 112 \(the case for the series past the joint line put on one page/.test(rm) || !rm.split('\n').find((l) => l.startsWith('Status:')).endsWith('the branch kept.') || (rm.match(/Next: step 113, /g) || []).length !== 1) S.push('README');
+  ok(S.length === 0, 'step 112: DECISION.md quotes the kept verdicts of steps 108–111 exactly (edge views a quarter, minibrot a twentieth, seahorse none), the formal verdict, the picture claims and both answers; the series not on main; STATUS / README on step 112' + (S.length ? ': ' + S : ''));
+})().catch((e) => ok(false, 'step 112 threw ' + e.message)));
 
 Promise.all(asyncChecks).then(() => {
   console.log(`${passed} passed, ${failed} failed`);
