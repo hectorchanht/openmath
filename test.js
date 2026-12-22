@@ -5196,8 +5196,8 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     const xs = (d.match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
     ok(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0b0b10"\/>/.test(svg) && !/<text|font|<style|<foreignObject/i.test(svg) && /^M[^]*Z$/.test(d) && xs.length > 10 && xs.every((v) => v >= 16 && v <= 48),
       'favicon.svg: the dark rounded tile and an amber "M" drawn as one path inside it, no <text> and no font: ' + d);
-    // 2. The Dawn chrome's markup is untouched: its brand still shows /favicon.svg, and the tab icon is the same file.
-    ok(/<a class="dawn-header__brand" href="\/" aria-label="OpenMath home"><img src="\/favicon\.svg" alt="" width="32" height="32"><span>OpenMath<\/span><\/a>/.test(raw) && /<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg">/.test(raw),
+    // 2. The Dawn chrome's markup is untouched: its brand still shows /favicon.svg, and the tab icon is the same file. Its size is the chrome's own (scripts/dawn-chrome.mjs check holds it).
+    ok(/<a class="dawn-header__brand" href="\/" aria-label="OpenMath home"><img src="\/favicon\.svg" alt="" width="(\d+)" height="\1"><span>OpenMath<\/span><\/a>/.test(raw) && /<link rel="icon" type="image\/svg\+xml" href="\/favicon\.svg">/.test(raw),
       'the Dawn header\'s brand and the tab icon still load /favicon.svg (the chrome\'s markup unchanged)');
     // 3. The tracer can keep the raw trace for a look of one's own (step 58 found the open inside SVGImage::DataChanged that way).
     const ps = fs.readFileSync(path.join(__dirname, 'scripts', 'parser-slice.mjs'), 'utf8');
