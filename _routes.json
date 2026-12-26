@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "include": [
+    "/*"
+  ],
+  "exclude": [
+    "/",
+    "/404",
+    "/both-worker.js",
+    "/dawn-chrome.json",
+    "/draw-worker.js",
+    "/explorer.js",
+    "/favicon.svg",
+    "/mandel.js",
+    "/og.png",
+    "/rule.js"
+  ]
+}
