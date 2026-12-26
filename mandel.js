@@ -4744,8 +4744,7 @@
   // --- Touch / mouse / keyboard, shared by every exhibit canvas ----------------------
   // One finger drags, two fingers pinch, a quick tap zooms in 2x where you tapped, wheel zooms
   // at the cursor, arrows / + / - / 0 work from the keyboard. o: { view(), dims() -> [W, H],
-  // visible-twin: index.html "juliaBtn" (what the long press does, as a button on the stage)
-  // set(view, settle), zoomAt, pan, home(view), longPress(x, y) -> handled?, key(k) -> handled?,
+  // set(view, settle), zoomAt, pan, home(view), longPress (called with x, y; says if it took the press), key(k) -> handled?,
   // tap(x, y) -> handled? (optional: take a quick tap instead of the 2x zoom) }.
   function bindGestures(canvas, o) {
     var pts = {}, gesture = null, settleTimer = 0, pressTimer = 0;
@@ -4755,6 +4754,7 @@
     function W() { return o.dims()[0]; }
     function H() { return o.dims()[1]; }
 
+    // visible-twin: index.html "juliaBtn" (what the long press does, as a button on the stage)
     canvas.addEventListener('pointerdown', function (e) {
       canvas.setPointerCapture(e.pointerId);
       pts[e.pointerId] = local(e);
