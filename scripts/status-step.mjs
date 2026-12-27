@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Step 81: STATUS's turn of a step, the same every step. The newest step's paragraph (#statusNew: data-en, data-zh and the
 // span's own text) moves to the end of #statusOlder's data-old-en / data-old-zh with its Next sentence dropped, the new step's
-// paragraph takes its place, the older steps' summary counts one step more, and README's Status line drops the old Next and
+// paragraph takes its place, the older steps' summary counts one step more, and README.en.md's Status line drops the old Next and
 // ends with the new English paragraph. Nothing else in either file changes.
 //   node scripts/status-step.mjs <step> <new en.txt> <new zh.txt> [--root=<dir>]
 //     <step>: the new step's number (the summary then reads "up to <step − 1>"); the two files hold the new paragraphs
@@ -27,7 +27,7 @@ export function statusStep(html, readme, step, en, zh) {
   if ((h.match(new RegExp(`steps up to ${was} \\(tap to read\\)`, 'g')) || []).length !== 2 || (h.match(new RegExp(`到第 ${was} 步為止`, 'g')) || []).length !== 1) fail(`the summary does not read "up to ${was}"`);
   h = h.split(`steps up to ${was} (tap to read)`).join(`steps up to ${now} (tap to read)`).split(`到第 ${was} 步為止`).join(`到第 ${now} 步為止`);
   const lines = readme.split('\n'), i = lines.findIndex((l) => l.startsWith('Status:'));
-  if (i < 0 || !lines[i].endsWith(oldEn.match(EN_NEXT)[0])) fail("README's Status line does not end with the newest paragraph's Next");
+  if (i < 0 || !lines[i].endsWith(oldEn.match(EN_NEXT)[0])) fail("README.en.md's Status line does not end with the newest paragraph's Next");
   lines[i] = lines[i].slice(0, lines[i].length - oldEn.match(EN_NEXT)[0].length) + ' ' + en;
   return { html: h, readme: lines.join('\n') };
 }
@@ -37,8 +37,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   if (pos.length !== 3 || !(+pos[0] > 2)) { console.error('usage: node scripts/status-step.mjs <step> <new en.txt> <new zh.txt> [--root=<dir>]'); process.exit(2); }
   const rd = (f) => fs.readFileSync(f, 'utf8'), one = (f) => rd(f).trim();
   try {
-    const r = statusStep(rd(path.join(root, 'index.html')), rd(path.join(root, 'README.md')), +pos[0], one(pos[1]), one(pos[2]));
-    fs.writeFileSync(path.join(root, 'index.html'), r.html); fs.writeFileSync(path.join(root, 'README.md'), r.readme);
-    console.log(`STATUS: step ${pos[0]} is the newest; step ${pos[0] - 1} moved into the older steps, its Next dropped; README's Status line follows`);
+    const r = statusStep(rd(path.join(root, 'index.html')), rd(path.join(root, 'README.en.md')), +pos[0], one(pos[1]), one(pos[2]));
+    fs.writeFileSync(path.join(root, 'index.html'), r.html); fs.writeFileSync(path.join(root, 'README.en.md'), r.readme);
+    console.log(`STATUS: step ${pos[0]} is the newest; step ${pos[0] - 1} moved into the older steps, its Next dropped; README.en.md's Status line follows`);
   } catch (e) { console.error('status-step: ' + e.message); process.exit(1); }
 }

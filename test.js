@@ -6357,7 +6357,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
   const all20 = M.COPY_LIST.flatMap((c) => M.FORK_LIST.map((f) => M.wiggleRate(c, f)));
   ok(sg(R37.decades[0].jgap) === '9.56' && sg(R37.decades[4].jgap) === '0.0011' && sg(R37.decades[0].mgap) === '20.13' && sg(R37.decades[4].mgap) === '0.0076' && R37.jslope.toFixed(2) === '1.00' && R37.mslope.toFixed(2) === '0.86' && R37.about === 7 &&
     Math.min(...all20.map((q) => q.jslope)).toFixed(2) === '0.98' && Math.max(...all20.map((q) => q.jslope)).toFixed(2) === '1.03' && Math.min(...all20.map((q) => q.mslope)).toFixed(2) === '0.85' && Math.max(...all20.map((q) => q.mslope)).toFixed(2) === '0.88', 'STATUS\'s numbers hold: 3/7 · 4/7\'s 1/3 fork Julia 9.56° → 0.0011° slope 1.00, Mandelbrot 20.13° → 0.0076° slope 0.86; all 12: Julia 0.98–1.03, Mandelbrot 0.85–0.88');
-  const readme = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+  const readme = fs.readFileSync(path.join(__dirname, 'README.en.md'), 'utf8');
   ok(/How fast the wiggle dies \(rung 20\)/.test(readme) && !/Next: how fast the wiggle dies/.test(readme), 'README status names rung 20 shipped');
   // Rung 29: where the series leaves, predicted.
   {
@@ -7245,7 +7245,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
         'STATUS\'s older steps: empty while closed, filled on open in the language shown, switched with it, emptied on close (' + trail.join() + ')');
     }
     {
-      const rd = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8'), sl = rd.split('\n').find((l) => l.startsWith('Status:')) || '';
+      const rd = fs.readFileSync(path.join(__dirname, 'README.en.md'), 'utf8'), sl = rd.split('\n').find((l) => l.startsWith('Status:')) || '';
       const en52 = st ? st[1].slice(st[1].indexOf("Also new: the first screen's fonts opened ahead of time")) : '?';
       ok(en52.length > 500 && rd.indexOf(en52) > 0 && !/Next: a first screen that lays out less/.test(rd), "README's Status mirrors STATUS's step-52 paragraph word for word (" + en52.length + ' characters)');
       const en53 = st ? st[1].slice(st[1].indexOf("Also new: the explorer's start-up split")) : '?';
@@ -8855,17 +8855,23 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
     ok(/<script src="\/mandel\.js"><\/script>/.test(html) && /^importScripts\('\/mandel\.js'\);$/m.test(dw) && /self\.postMessage\(\{ ready: 1 \}\);\s*$/.test(dw) && /self\.postMessage\(b, \[b\.buf\.buffer\]\)/.test(dw),
       'step 83: draw-worker.js ships beside the page, loads the same mandel.js, says ready once loaded and transfers each band\'s buffer');
   }
+  // README.md is the Traditional Chinese default (agent-board lint R5); the English record, its Status line included, is README.en.md.
+  {
+    const zh = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8'), en = fs.readFileSync(path.join(__dirname, 'README.en.md'), 'utf8'), sw = '**[繁體中文](README.md) | [English](README.en.md)**';
+    const han = (zh.match(/[\u4e00-\u9fff]/g) || []).length;
+    ok(zh.split('\n')[2] === sw && en.split('\n')[2] === sw && han > 800 && !/^Status:/m.test(zh) && /^Status:/m.test(en), `README.md is Traditional Chinese (${han} characters), README.en.md holds the English Status line, both carry the language switcher`);
+  }
   // Step 81: scripts/status-step.mjs, STATUS's turn of a step: the newest paragraph to the older steps (its Next dropped), the
   // new one in #statusNew (data-en, data-zh, its text), the summary one step on, README's Status line ends with the new one.
   {
     const cp = require('child_process'), os = require('os'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'om-status-'));
     const page = (n, en, zh, oe, oz) => `<details id="statusOld"><summary data-en="Earlier steps — rungs 1–39 and the page's steps up to ${n} (tap to read)" data-zh="較早嘅步數 — 第 1–39 級同頁面到第 ${n} 步為止（撳開睇）">Earlier steps — rungs 1–39 and the page's steps up to ${n} (tap to read)</summary><span id="statusOlder" data-old-en="${oe}" data-old-zh="${oz}"></span></details><span id="statusNew" data-en="${en}" data-zh="${zh}">${en}</span>`;
     fs.writeFileSync(path.join(dir, 'index.html'), page(8, 'Also new: B (step 9). Next: C.', '仲有：B。下一步：C。', 'A.', '甲。'));
-    fs.writeFileSync(path.join(dir, 'README.md'), 'x\nStatus: A. Also new: B (step 9). Next: C.\ny');
+    fs.writeFileSync(path.join(dir, 'README.en.md'), 'x\nStatus: A. Also new: B (step 9). Next: C.\ny');
     fs.writeFileSync(path.join(dir, 'en.txt'), 'Also new: C (step 10). Next: D.\n'); fs.writeFileSync(path.join(dir, 'zh.txt'), '仲有：C。下一步：D。\n'); fs.writeFileSync(path.join(dir, 'bad.txt'), 'Also new: ℓ (step 10). Next: D.');
     const run = (...a) => cp.spawnSync(process.execPath, [path.join(__dirname, 'scripts', 'status-step.mjs'), ...a.map((x) => (/\.txt$/.test(x) ? path.join(dir, x) : x)), '--root=' + dir], { encoding: 'utf8' }).status;
     const bad = run('10', 'bad.txt', 'zh.txt'), same = fs.readFileSync(path.join(dir, 'index.html'), 'utf8') === page(8, 'Also new: B (step 9). Next: C.', '仲有：B。下一步：C。', 'A.', '甲。');
-    const good = run('10', 'en.txt', 'zh.txt'), h = fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), rd = fs.readFileSync(path.join(dir, 'README.md'), 'utf8'), again = run('10', 'en.txt', 'zh.txt');
+    const good = run('10', 'en.txt', 'zh.txt'), h = fs.readFileSync(path.join(dir, 'index.html'), 'utf8'), rd = fs.readFileSync(path.join(dir, 'README.en.md'), 'utf8'), again = run('10', 'en.txt', 'zh.txt');
     fs.rmSync(dir, { recursive: true, force: true });
     ok(bad === 1 && same && good === 0 && h === page(9, 'Also new: C (step 10). Next: D.', '仲有：C。下一步：D。', 'A. Also new: B (step 9).', '甲。仲有：B。') && rd === 'x\nStatus: A. Also new: B (step 9). Also new: C (step 10). Next: D.\ny' && again === 1 && run() === 2,
       `step 81: scripts/status-step.mjs turns STATUS one step (the newest to the older steps without its Next, the new one shown, the summary one on, README's Status line following), refuses ℓ ∈ ∝ ⌈ ⌉ with nothing written (exit ${bad}, untouched ${same}), and a second turn of the same step (exit ${again})`);
@@ -9025,7 +9031,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
 {
   const csp = path.join(__dirname, 'scripts', 'canvas-sha.mjs'), src = fs.readFileSync(csp, 'utf8');
   const r = require('child_process').spawnSync(process.execPath, [csp], { encoding: 'utf8' }), bad = require('child_process').spawnSync(process.execPath, [csp, 'not-a-url'], { encoding: 'utf8' });
-  const readme = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+  const readme = fs.readFileSync(path.join(__dirname, 'README.en.md'), 'utf8');
   ok(r.status === 2 && /usage: node scripts\/canvas-sha\.mjs/.test(r.stderr) && bad.status === 2 &&
     /crypto\.subtle\.digest\('SHA-1'/.test(src) && /getImageData\(0,0,c\.width,c\.height\)/.test(src) && /key:'\+'/.test(src) &&
     /if \(errs\.length\) failed = true;/.test(src) && /if \(failed\) process\.exitCode = 1;/.test(src) && /aria-busy/.test(src) &&
@@ -9664,7 +9670,7 @@ asyncChecks.push((async () => {
   if (sm.length !== 17 || sb.length !== 17 || same.length !== 15 || diff.length !== 2 || [...sm, ...sb].some((o) => o.errors.length) || !diff.every((o) => /z=1(0+)&/.test(o.url) && /0\.743643887037151|0\.36636298342276435/.test(o.url))) s108m.push('canvas-sha main vs branch');
   for (const d of ['rotate-quiet', 'rotate-hogs']) { const L = JSON.parse(fs.readFileSync(path.join(__dirname, 'measure', 'step108', d, 'load.json'), 'utf8')); if (L.length !== 12 || L.filter((x) => x.label === 'sa').length !== 6) s108m.push(d); }
   if (!/m\[0\] === '\?' \? m : Number\(m\)/.test(fs.readFileSync(path.join(__dirname, 'scripts', 'final-split.mjs'), 'utf8'))) s108m.push('final-split ?search');
-  const st108 = /<span id="statusNew" data-en="([^"]*)" data-zh="([^"]*)"/.exec(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')), rm108 = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+  const st108 = /<span id="statusNew" data-en="([^"]*)" data-zh="([^"]*)"/.exec(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8')), rm108 = fs.readFileSync(path.join(__dirname, 'README.en.md'), 'utf8');
   const od108 = /<span id="statusOlder" data-old-en="([^"]*)" data-old-zh="([^"]*)"/.exec(fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'));  // step 109: step 108 moved into the older steps
   if (!st108 || !od108 || !/not on this page \(step 108\)\. Twelve fresh views/.test(od108[1]) || /Next: step 109, /.test(od108[1]) || !/第 108 步/.test(od108[2]) || /[ℓ∈∝⌈⌉]/.test(od108[1].slice(od108[1].indexOf('(step 108)') - 200) + od108[2].slice(od108[2].indexOf('（第 108 步）') - 100)) || !/- Step 108 \(the joint line checked at its edge/.test(rm108) || !/experiment-step108-series-ship/.test(rm108)) s108m.push('STATUS / README');
   ok(s108m.length === 0, 'step 108: the joint line z ≥ 1e7 and N ≥ 41 at its edge, 12 fresh views with N 41–45 (all through, all hold, median 32%; all 67: 36 through, all hold, median 30%)' + (s108m.length ? ': ' + s108m : ''));
@@ -9698,7 +9704,7 @@ asyncChecks.push((async () => {
   if (C.length !== 3 || !/z=100000000$/.test(C[0].search) || C[0].N !== 41 || C[0].rows !== 812 || C[0].back !== 0 || !(C[0].seriesForMs < 1) || !(C[0].saved > 0) || C.some((c) => c.back !== 0 || typeof c.load !== 'number')) S109.push('series-cost ' + JSON.stringify(C[0]));
   const sb = fs.readFileSync(path.join(__dirname, 'measure', 'step109', 'sha', 'branch.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l)), s8 = fs.readFileSync(path.join(__dirname, 'measure', 'step108', 'sha', 'branch.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
   if (sb.length !== 17 || sb.some((o, i) => o.sha1 !== s8[i].sha1 || o.errors.length)) S109.push('canvas-sha branch moved');
-  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), rm = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), rm = fs.readFileSync(path.join(__dirname, 'README.en.md'), 'utf8');
   // step 110: step 109 moved into the older steps, its Next dropped
   const st = /<span id="statusOlder" data-old-en="([^"]*)" data-old-zh="([^"]*)"/.exec(html);
   if (!st || !/\(step 109\)/.test(st[1]) || !/faster in 11 of 12 rounds/.test(st[1]) || !/0 of 812/.test(st[1]) || /Next: step 110, /.test(st[1]) || !/第 109 步/.test(st[2]) || /下一步：第 110 步/.test(st[2]) || /[ℓ∈∝⌈⌉]/.test(st[1].slice(st[1].indexOf('(step 109)') - 200) + st[2].slice(st[2].indexOf('（第 109 步）') - 100))) S109.push('STATUS');
@@ -9744,7 +9750,7 @@ asyncChecks.push((async () => {
   if (Q.length !== 3 || !/^\?x=-0\.7436450294784605&y=0\.1318257612738192&z=100000000/.test(Q[0].md) || Q.some((k, i) => k.a.final !== qw[i][0] || k.b.final !== qw[i][1] || k.paired.faster !== qw[i][2] || k.pairedGate.pass !== qw[i][3] || k.verdict.beyond)) S110.push('kept quiet verdict ' + JSON.stringify(Q.map((k) => [k.a.final, k.b.final, k.paired.faster, k.pairedGate.pass, k.verdict.beyond])));
   const C10 = JSON.parse(fs.readFileSync(path.join(m, 'step110', 'series-cost.jsonl'), 'utf8').trim());
   if (C10.N !== 71 || C10.back !== 0 || C10.rows !== 812 || !(C10.saved > 0 && C10.saved < 0.1) || typeof C10.load !== 'number') S110.push('series-cost ' + JSON.stringify(C10));
-  const h10 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), rm10 = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+  const h10 = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), rm10 = fs.readFileSync(path.join(__dirname, 'README.en.md'), 'utf8');
   // step 111: step 110 moved into the older steps, its Next dropped
   const st10 = /<span id="statusOlder" data-old-en="([^"]*)" data-old-zh="([^"]*)"/.exec(h10);
   if (!st10 || !/\(step 110\)/.test(st10[1]) || !/faster in 6 of 6 quiet rounds/.test(st10[1]) || /Next: step 111, /.test(st10[1]) || !/第 110 步/.test(st10[2]) || /下一步：第 111 步/.test(st10[2]) || /[ℓ∈∝⌈⌉]/.test(st10[1].slice(st10[1].indexOf('(step 110)') - 200) + st10[2].slice(st10[2].indexOf('（第 110 步）') - 100))) S110.push('STATUS');
@@ -9768,7 +9774,7 @@ asyncChecks.push((async () => {
   const cli = cp.spawnSync(process.execPath, [path.join(__dirname, 'scripts', 'count-gate.mjs'), path.join(m, 'step108', 'rotate-quiet'), path.join(m, 'step109', 'rotate-hogs'), 'main', 'sa', '--paired'], { encoding: 'utf8' });
   if (cli.status !== 0 || !/faster in 6 of 6 quiet \(sign test p 0\.031\), 8 of 12 loaded \(p 0\.388\)/.test(cli.stdout) || !/paired rule: p 0\.388 ≥ 0\.05, median lower → fail/.test(cli.stdout)) S111.push('formal loaded verdict');
   if (!/node scripts\/view-ab\.mjs <out dir> main sa --paired/.test(fs.readFileSync(path.join(m, 'step111', 'run-quiet.sh'), 'utf8'))) S111.push('run-quiet.sh');
-  const h = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), rm = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+  const h = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), rm = fs.readFileSync(path.join(__dirname, 'README.en.md'), 'utf8');
   // step 112: step 111 moved into the older steps, its Next dropped
   const st = /<span id="statusOlder" data-old-en="([^"]*)" data-old-zh="([^"]*)"/.exec(h);
   if (!st || !/\(step 111\)/.test(st[1]) || !/faster in 7 of 12 rounds \(sign test p 0\.77\)/.test(st[1]) || !/fails \(8 of 12, p 0\.39\)/.test(st[1]) || /Next: step 112, /.test(st[1]) || !/第 111 步/.test(st[2]) || /下一步：第 112 步/.test(st[2]) || /[ℓ∈∝⌈⌉]/.test(st[1].slice(st[1].indexOf('(step 111)') - 200) + st[2].slice(st[2].indexOf('（第 111 步）') - 100))) S111.push('STATUS');
@@ -9801,7 +9807,7 @@ asyncChecks.push((async () => {
   if (!/- \*\*Yes\*\* — merge `experiment-step108-series-ship` into main/.test(d) || !/- \*\*No\*\* — STATUS closes the series line; nothing is deleted/.test(d)) S.push('yes / no');
   if (/[ℓ∈∝⌈⌉]/.test(d)) S.push('DECISION.md holds ℓ ∈ ∝ ⌈ ⌉');
   if (/function (seriesFor|seriesStart)/.test(fs.readFileSync(path.join(__dirname, 'mandel.js'), 'utf8'))) S.push('the series reached main without the yes');
-  const h = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), rm = fs.readFileSync(path.join(__dirname, 'README.md'), 'utf8');
+  const h = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8'), rm = fs.readFileSync(path.join(__dirname, 'README.en.md'), 'utf8');
   const st = /<span id="statusNew" data-en="([^"]*)" data-zh="([^"]*)">([^<]*)<\/span>/.exec(h);
   if (!st || st[3] !== st[1] || !/\(step 112\)/.test(st[1]) || !/measure\/step112\/DECISION\.md/.test(st[1]) || !/Next: step 113, /.test(st[1]) || !/第 112 步/.test(st[2]) || !/下一步：第 113 步/.test(st[2]) || /[ℓ∈∝⌈⌉"]/.test(st[1] + st[2])) S.push('STATUS');
   if (!/- Step 112 \(the case for the series past the joint line put on one page/.test(rm) || !rm.split('\n').find((l) => l.startsWith('Status:')).endsWith('the branch kept.') || (rm.match(/Next: step 113, /g) || []).length !== 1) S.push('README');
