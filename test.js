@@ -10034,6 +10034,157 @@ asyncChecks.push((async () => {
   ok(T.length === 0, 'mounts: every URL written keeps the path and the #hash: ' + T);
 }
 
+// --- Coverage: what the site publishes, and what the page's analytics may send --------------------------------------------
+// functions/_middleware.js (Cloudflare Pages serves the whole repo; this file answers 404 for all but _routes.json's list) and
+// index.html's inline analytics module, each run as shipped on stubs. No request leaves the test. Before, neither was run here.
+{
+  const src = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8'), json = (f) => JSON.parse(src(f));
+  const check = (cond, name) => ok(cond, 'publish: ' + name);
+  // The module as Pages bundles it: its two JSON imports put in by name, its exports returned.
+  const load = (routes, config) => {
+    const body = src('functions/_middleware.js').replace(/^import (routes|config) from '[^']+';$/gm, '').replace(/^export /gm, '');
+    return new Function('routes', 'config', 'Response', 'URL', body + '\nreturn { isPublic, publish, onRequest };')(routes, config, Response, URL);
+  };
+  const routes = json('_routes.json'), config = json('dawn-publish.json'), G = load(routes, config);
+  // ask(gate, path, method): the reply, whether the site was asked for the path itself, and which assets the gate fetched.
+  const ask = async (g, p, method = 'GET') => {
+    let passed = 0; const assets = [], request = new Request('https://openmath.test' + p, { method });
+    const res = await g.onRequest({ request, next: () => { passed++; return new Response('the file'); },
+      env: { ASSETS: { fetch: async (u) => { assets.push(new URL(u).pathname); return new Response('not here', { status: 200 }); } } } });
+    return { passed, assets, status: res.status, body: await res.text(), h: res.headers };
+  };
+  // Every same-origin file the two pages and the workers load is on the list; the rest of the repo is not.
+  {
+    const html = src('index.html'), used = [...(html + src('404.html')).matchAll(/ (?:src|href)="(\/[^"\/][^"]*|\/)"/g)].map((m) => m[1])
+      .concat([...(src('both-worker.js') + src('draw-worker.js')).matchAll(/^importScripts\('([^']+)'\)/gm)].map((m) => m[1]))
+      .concat([...src('mandel.js').matchAll(/'(\/[a-z-]+-worker\.js)'/g)].map((m) => m[1]));
+    const names = [...new Set(used)], shut = names.filter((p) => !G.isPublic(p.replace(/[?#].*$/, '')));
+    check(['/mandel.js', '/explorer.js', '/rule.js', '/both-worker.js', '/draw-worker.js', '/favicon.svg'].every((p) => names.includes(p)) && shut.length === 0,
+      'every file the pages and the workers load is on the list: ' + shut);
+    const gone = routes.exclude.filter((p) => p !== '/' && p !== '/404' && !fs.existsSync(path.join(__dirname, p)));
+    check(gone.length === 0 && routes.include.join() === '/*', 'every path on the list is a file here, and all the others reach the gate: ' + gone);
+  }
+  const spelt = ['/', '/index', '/index.html', '/404', '/404.html', '/404/', '/mandel.js'].filter((p) => !G.isPublic(p));
+  check(spelt.length === 0, 'the spellings Pages redirects to a published page pass: ' + spelt);
+  const priv = ['/test.js', '/README.md', '/README.en.md', '/_routes.json', '/dawn-publish.json', '/functions/_middleware.js', '/scripts/series-gate.cjs', '/measure/', '/measure/step112/DECISION.md',
+    '/.git/config', '/.github/workflows/test.yml', '/.planning/', '/.env', '/mandel.js.map', '/mandel', '/MANDEL.JS', '/x/mandel.js', '/x/../test.js', '//mandel.js', '/%74est.js', '/test.js?/mandel.js', '/test.js#/'];
+  asyncChecks.push((async () => {
+    const open = [];
+    for (const p of priv) { const r = await ask(G, p); if (r.passed || r.status !== 404 || r.body !== 'not here' || r.assets.join() !== '/404') open.push(p); }
+    check(open.length === 0, `${priv.length} paths off the list (tests, notes, tools, dot files, look-alikes) answer 404 with the site's own page, the file itself never asked for: ` + open);
+    const yes = await ask(G, '/mandel.js?v=2'), head = await ask(G, '/test.js', 'HEAD'), post = await ask(G, '/test.js', 'POST');
+    check(yes.passed === 1 && yes.status === 200 && yes.body === 'the file' && yes.assets.length === 0, 'a path on the list is handed on untouched, its query too');
+    check(head.status === 404 && head.body === '' && head.h.get('cache-control') === 'no-store' && head.h.get('x-content-type-options') === 'nosniff' && /^text\/html/.test(head.h.get('content-type')) && post.status === 404 && !post.passed,
+      'HEAD gets the 404 with no body, never cached; POST is no way in');
+    // Rules this repo does not use yet, but the shared file promises: a trailing * and the config's own functions.
+    const W = load({ exclude: ['/img/*'] }, { functions: ['/api/*', '/hook'] }), got = [];
+    for (const p of ['/img/a.png', '/api/x', '/hook', '/hook2', '/apix', '/image', '/']) got.push((await ask(W, p)).passed);
+    check(got.join() === '1,1,1,0,0,0,0', 'a rule ending in * takes what is under it, any other rule takes its own path only: ' + got);
+  })().catch((e) => check(false, 'the gate ran: ' + e.stack)));
+}
+{
+  const vm = require('vm'), html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const check = (cond, name) => ok(cond, 'analytics: ' + name);
+  const known = (cond, name) => { if (cond) check(true, name); else console.warn('KNOWN BUG analytics: ' + name); };  // as in the mounts' block above
+  const code = (/<script>\n(\/\* Dawn Game Analytics[^]*?)<\/script>/.exec(html) || [])[1] || '', cut = code.indexOf('/* Dawn Analytics — landing/site');
+  check(cut > 0 && code.indexOf('window.DA = {') < cut, 'the module and the page\'s own calls are found in index.html');
+  // page(o): a visit. o.store: localStorage (shared by two visits or tabs); o.dnt; o.beacon: 'no' refuses, 'none' is absent;
+  // o.alone: the module without the page's own calls. sent: every event that left, as [event, properties, distinct_id].
+  const page = (o = {}) => {
+    const store = o.store || new Map(), on = {}, sent = [], posts = [], timers = [];
+    let now = o.now || 1.8e12, id = o.id || 0;
+    const add = (t, f) => { (on[t] = on[t] || []).push(f); }, fire = (t, e) => (on[t] || []).forEach((f) => f(e));
+    const take = (url, body, via) => { const b = JSON.parse(body); posts.push({ url, via, key: b.api_key, n: b.batch.length }); b.batch.forEach((e) => sent.push([e.event, e.properties, e.distinct_id])); };
+    class D extends Date { constructor(...a) { super(...(a.length ? a : [now])); } static now() { return now; } }
+    const document = { documentElement: { lang: 'en' }, visibilityState: 'visible', addEventListener: add };
+    const location = { href: 'https://openmath.test/?x=0.1&token=abc', origin: 'https://openmath.test', host: 'openmath.test', pathname: '/' };
+    const dead = () => { throw new Error('SecurityError'); };
+    const c = { document, location, URL, Date: D, innerWidth: 320, console, addEventListener: add, Blob: function (parts) { this.text = parts.join(''); },
+      crypto: { randomUUID: () => 'id-' + (++id) }, setInterval: (f, ms) => { timers.push({ f, ms }); return timers.length; }, clearInterval: (i) => { timers[i - 1] = null; },
+      localStorage: o.noStore ? { getItem: dead, setItem: dead, removeItem: dead } : { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); }, removeItem: (k) => { store.delete(k); } },
+      navigator: { doNotTrack: o.dnt ? '1' : null }, fetch: (url, r) => { take(url, r.body, 'fetch'); return Promise.resolve(); } };
+    if (o.beacon !== 'none') c.navigator.sendBeacon = (url, b) => { if (o.beacon === 'no') return false; take(url, b.text, 'beacon'); return true; };
+    c.window = c; vm.createContext(c); vm.runInContext(o.alone ? code.slice(0, cut) : code, c);
+    const DA = c.DA; return { DA, store, sent, posts, timers, fire, document, wait: (ms) => { now += ms; }, names: () => sent.map((e) => e[0]).join(), listens: () => Object.keys(on).sort().join() };
+  };
+  const el = (a, up) => ({ getAttribute: (k) => (k in a ? a[k] : null), parentNode: up || null, closest() { for (let e = this; e; e = e.parentNode) if (e.href) return e; return null; }, href: a.href });
+  // A visit: what is sent and under which guardrails.
+  {
+    const P = page(), before = P.sent.length; P.DA.flush();
+    const p = P.sent[1][1], guard = P.sent.every(([, q]) => q.$ip === '0.0.0.0' && q.$geoip_disable === true && q.$process_person_profile === false);
+    check(before === 0 && P.names() === 'session_start,pageview' && p.game === 'openmath' && p.product_type === 'site' && p.page === '/' && p.platform === 'mobile' && p.is_returning === false && guard,
+      'a first visit sends session_start and pageview, no IP, no place, no person profile: ' + P.names());
+    check(P.posts.length === 1 && P.posts[0].via === 'beacon' && /^https:\/\/[^/]+\/batch\/$/.test(P.posts[0].url) && P.sent.every((e) => e[2] === P.store.get('dawn-anon-id')) && !/token|0\.1/.test(JSON.stringify(P.sent)),
+      'one beacon, under the random id kept in localStorage; the page\'s query is not in it');
+    P.DA.track('x', { $ip: '1.2.3.4', $set: { email: 'a@b.co' }, a: 1 }); P.DA.flush(); const x = P.sent[2][1];
+    check(x.a === 1 && x.$ip === '0.0.0.0' && !('$set' in x), 'a caller cannot send a $ property (an IP, a person)');
+    P.DA.init({ game: 'other' }); P.DA.flush(); check(P.sent.length === 3 && P.DA._state.game === 'openmath', 'a second init does nothing');
+    const Q = page({ store: P.store, now: 1.8e12 + 3 * 86400000 + 5, id: 50 }); Q.DA.flush();
+    check(Q.names() === 'session_start,return_visit,pageview' && Q.sent[1][1].days_since_last === 3 && Q.sent[0][2] === P.sent[0][2] && Q.sent[0][1].is_returning === true, 'three days on: the same id, a return visit of 3 days');
+  }
+  // Collection off: nothing is sent, stored or listened for.
+  {
+    const off = (P) => { P.DA.track('x'); P.fire('pagehide'); P.fire('error', { message: 'boom' }); P.DA.flush(); return P.sent.length; };
+    const D = page({ dnt: true }), O = page({ store: new Map([['dawn-analytics-off', '1']]) });
+    check(off(D) === 0 && D.store.size === 0 && D.timers.length === 0 && D.listens() === 'click', 'Do-Not-Track: nothing sent, no id made, no timer');
+    check(off(O) === 0 && !O.store.has('dawn-anon-id') && O.DA.resetId() === '', 'an earlier opt-out holds on the next visit; resetId makes no id');
+    const P = page(); P.DA.setOptOut(true); const n = P.sent.length;
+    check(P.names() === 'session_start,pageview,analytics_optout' && off(P) === n && !P.store.has('dawn-anon-id') && P.store.get('dawn-analytics-off') === '1' && P.timers[0] === null,
+      'opting out sends its own last event, then nothing; the id is deleted and the timer stopped');
+    P.DA.setOptOut(false); const Q = page({ store: P.store, id: 50 }); Q.DA.flush();
+    check(Q.names() === 'session_start,pageview' && Q.sent[0][2] !== P.sent[0][2], 'opting back in starts at the next visit, as a new person');
+    // KNOWN BUG (found 2026-12-28): endSession and flush do not look at the opt-out, only track does. A tab open while another tab
+    // opts out still sends its queue and session_end when it closes. The fix belongs in the shared module (dawn-analytics).
+    const store = new Map(), A = page({ store }), B = page({ store, id: 50 }); A.DA.flush(); const a0 = A.sent.length; B.DA.setOptOut(true); A.fire('pagehide');
+    known(A.sent.length === a0, 'opting out in one tab stops the other: it still sent ' + A.sent.slice(a0).map((e) => e[0]));
+    const C = page({ store: new Map(), id: 90 }); C.DA.flush(); const c0 = C.sent.length; C.store.set('dawn-analytics-off', '1'); C.DA.track('x'); C.fire('pagehide');
+    check(C.sent.length === c0, 'a tab that tracks after another opted out stops there');
+  }
+  // Leaving, the queue, and browsers with less.
+  {
+    const P = page({ alone: true }); P.DA.init({ game: 'g' }); P.DA.track('run_start'); P.wait(61000); P.DA.track('run_end'); P.DA.track('run_end', { duration_s: 'mine' }); P.wait(300000); P.fire('pagehide'); P.fire('pagehide'); P.DA.track('late'); P.DA.flush();
+    const d = (n) => P.sent.filter((e) => e[0] === n).map((e) => e[1].duration_s).join();
+    check(P.names() === 'session_start,run_start,run_end,run_end,session_end' && d('run_end') === '60-300,mine' && d('session_end') === '300-900', 'leaving sends the queue and one session_end, its length a coarse range: ' + P.names() + ' ' + d('run_end') + ' ' + d('session_end'));
+    const H = page(); H.document.visibilityState = 'hidden'; H.fire('visibilitychange'); check(H.sent.length === 2, 'hiding the tab sends the queue');
+    const B = page({ alone: true }); B.DA.init({ game: 'g' }); for (let i = 0; i < 8; i++) B.DA.track('x'); const nine = B.sent.length; B.DA.track('x');
+    check(nine === 0 && B.sent.length === 10 && B.posts.length === 1, 'ten events make one post at once');
+    B.DA.track('y'); B.timers[0].f(); check(B.sent.length === 11 && B.timers[0].ms === 5000, 'fewer go on the 5 s timer');
+    const via = ['no', 'none'].map((beacon) => { const F = page({ beacon }); F.DA.flush(); return F.posts.map((p) => p.via + p.n).join(); });
+    check(via.join('|') === 'fetch2|fetch2', 'a refused or missing beacon falls back to fetch, once: ' + via);
+    let err = null, N; try { N = page({ noStore: true }); N.DA.flush(); N.DA.resetId(); N.DA.setOptOut(true); } catch (e) { err = e.message; }
+    check(err === null && N.names() === 'session_start,pageview,analytics_optout', 'localStorage that throws (blocked cookies) breaks nothing: ' + err);
+    const K = page({ alone: true }); K.DA.track('early'); K.DA.init({ key: '' }); K.DA.track('x'); K.DA.flush(); check(K.sent.length === 0 && K.store.size === 0, 'with no key, or before init, nothing is queued or stored');
+    const Z = page({ alone: true }); Z.DA.init({ host: 'https://h.test//', batchSize: 0, flushIntervalMs: 'x', errorLimit: -1, storagePrefix: 'zz' }); Z.DA.flush();
+    check(Z.posts[0].url === 'https://h.test/batch/' && Z.DA._state.batchSize === 10 && Z.DA._state.flushIntervalMs === 5000 && Z.DA._state.errorLimit === 5 && Z.store.has('zz-anon-id'), 'a bad option keeps its default');
+    const R = page(); const old = R.store.get('dawn-anon-id'), id = R.DA.resetId(); R.DA.track('x'); R.DA.flush();
+    check(id !== old && R.store.get('dawn-anon-id') === id && R.sent.map((e) => e[2] === old).join() === 'true,true,false' && R.sent[2][1].session_id !== R.sent[0][1].session_id, 'resetId: what was queued goes under the old id, what follows under a new one and a new session');
+  }
+  // Errors: what a visitor typed, and any address or token, is taken out before it is sent.
+  {
+    const one = (e, type = 'error') => { const P = page({ alone: true }); P.DA.init({ game: 'g' }); P.fire(type, e); return P.sent.filter((x) => x[0] === 'error').map((x) => x[1])[0]; };
+    const msg = (m) => (one({ message: m }) || {}).message;
+    const cases = [['Uncaught TypeError: x is not a function', 'TypeError: x is not a function'], ['Unexpected token in "my secret"', 'Unexpected token in "..."'], ['mail ann.lee+1@mail.example.com now', 'mail [email] now'],
+      ['card 4111111111111111', 'card #'], ['got https://a.test/p?token=abc#frag end', 'got https://a.test/p end'], ['x'.repeat(500), 'x'.repeat(200)]];
+    const bad = cases.filter(([m, w]) => msg(m) !== w).map(([m]) => m.slice(0, 30) + ' → ' + msg(m)); check(bad.length === 0, 'quoted text, e-mails, long numbers, URL queries and the tail past 200 characters are taken out: ' + bad);
+    // KNOWN BUG (found 2026-12-28): an apostrophe in the message ("Can't", "doesn't") pairs with the next opening quote, so what
+    // was quoted after it is sent as it is. The fix belongs in the shared module (dawn-analytics), scrub().
+    known(!/ann lee/.test(msg('Can\'t find user \'ann lee\'')), 'quoted text after an apostrophe is taken out: "' + msg('Can\'t find user \'ann lee\'') + '"');
+    const at = one({ message: 'm', filename: 'https://openmath.test/mandel.js?v=1#t', lineno: 7, colno: 9 }), cdn = one({ message: 'm', filename: 'https://cdn.test/a.js?key=1' });
+    check(at.source === '/mandel.js' && at.line === 7 && at.col === 9 && at.page_path === '/' && cdn.source === 'https://cdn.test/a.js', 'the file is named without its query');
+    const rej = [new Error('boom'), 'text', { secret: 1 }, undefined].map((reason) => one({ reason }, 'unhandledrejection').message);
+    check(rej.join('|') === 'Error: boom|text|non-error rejection|non-error rejection', 'a rejected promise: an error or a string by its text, anything else only as "non-error rejection": ' + rej);
+    const trap = { get name() { throw new Error('no'); }, message: 'x' }; check(one({ reason: trap }, 'unhandledrejection').message === 'unreadable rejection' && one({ type: 'error' }) === undefined, 'an unreadable reason is still counted; a resource that failed to load is not a script error');
+    const P = page({ alone: true }), errs = () => P.sent.filter((e) => e[0] === 'error').length; P.DA.init({ game: 'g' }); for (let i = 0; i < 4; i++) P.fire('error', { message: 'same' }); const same = errs(); for (let i = 0; i < 20; i++) P.fire('error', { message: 'e' + i });
+    check(same === 1 && errs() === 5, 'the same error once, five a page at most: ' + same + ', ' + errs());
+    const Q = page({ alone: true }); Q.DA.init({ game: 'g', errors: false }); check(Q.listens() === 'pagehide,visibilitychange', 'errors: false listens for none');
+  }
+  // The page's own clicks.
+  {
+    const P = page(), a = el({ href: 'https://github.com/x?y=1', 'data-cta': 'src' }); P.fire('click', { target: el({}, a) }); P.fire('click', { target: el({ href: 'https://openmath.test/#a' }) }); P.fire('click', { target: el({}) }); P.fire('click', { target: P.document }); P.DA.flush();
+    check(P.names() === 'session_start,pageview,cta_click,outbound' && P.sent[2][1].cta_id === 'src' && P.sent[3][1].dest === 'github.com', 'a click inside a marked link is one cta_click and, off the site, one outbound with the host alone; other clicks send nothing: ' + P.names());
+  }
+}
+
 Promise.all(asyncChecks).then(() => {
   console.log(`${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
