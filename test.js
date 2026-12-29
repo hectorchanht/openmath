@@ -10185,6 +10185,12 @@ asyncChecks.push((async () => {
   }
 }
 
+// --- Coverage: the explorer's page run whole, and the CI gates shown to go red ---------------------------------------------
+// Kept in files of their own, each runnable alone in seconds; a check counts here like any other.
+for (const f of ['explorer-page', 'gates']) {
+  try { require('./tests/' + f + '.test.js')(ok); } catch (e) { ok(false, f + '.test.js threw: ' + e.stack); }
+}
+
 Promise.all(asyncChecks).then(() => {
   console.log(`${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
