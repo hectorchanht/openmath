@@ -13,7 +13,7 @@ module.exports = function gates(ok) {
     const run = (repo) => { const r = spawnSync('python3', [path.join(ROOT, '.smoke', 'check-site.py'), '--repo', repo, '--no-live', '--json'], { encoding: 'utf8', env: Object.assign({}, process.env, { CHECK_SITE_CHROME: 'none' }) });
       let red = null; try { red = JSON.parse(r.stdout).targets[0].checks.filter((c) => !c.pass).map((c) => c.check).join(); } catch (e) { red = 'no report: ' + (r.stderr || r.error); } return r.status + ' ' + red; };
     try {
-      const site = ['mandel.js', 'explorer.js', 'rule.js', 'favicon.svg', 'og.png'], put = (h) => fs.writeFileSync(path.join(dir, 'index.html'), h);
+      const site = ['mandel.js', 'explorer.js', 'rule.js', 'favicon.svg', 'og.png', 'site.webmanifest', 'apple-touch-icon.png'], put = (h) => fs.writeFileSync(path.join(dir, 'index.html'), h);
       site.forEach((f) => fs.copyFileSync(path.join(ROOT, f), path.join(dir, f)));
       const real = run(ROOT); put(html); const copy = run(dir);
       check(real === '0 ' && copy === '0 ', 'check-site passes this repo\'s own page: ' + real + ' / ' + copy);
