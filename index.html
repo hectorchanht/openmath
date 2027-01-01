@@ -585,6 +585,7 @@ footer.dawn-footer[data-dawn-chrome]{margin-top:48px;padding-top:26px;padding-bo
   }, true);
 })();
 </script>
+<script src="https://dawnstudio.app/lib/dawn-lang/v1/dawn-lang.js" data-langs="en,zh" data-click="#langBtn"></script>
 </head><body>
 <!--dawn-chrome:header-->
 <header class="dawn-header" data-dawn-chrome="header" style="--dawn-accent:var(--ink-gold);--dawn-max:920px;--dawn-line:var(--line)">
@@ -1897,7 +1898,7 @@ let zh=false;const b=document.getElementById('langBtn');
 const so=document.getElementById('statusOld'),sl=document.getElementById('statusOlder');
 function older(){sl.textContent=so.open?(zh?sl.dataset.oldZh:sl.dataset.oldEn):'';}
 so.addEventListener('toggle',older);
-b.addEventListener('click',()=>{zh=!zh;window.__zh=zh;b.textContent=zh?'EN':'繁中';document.querySelectorAll('[data-en]').forEach(e=>{e.textContent=zh?e.dataset.zh:e.dataset.en;});older();});
+b.addEventListener('click',()=>{zh=!zh;window.__zh=zh;document.documentElement.lang=zh?'zh-Hant':'en';b.textContent=zh?'EN':'繁中';document.querySelectorAll('[data-en]').forEach(e=>{e.textContent=zh?e.dataset.zh:e.dataset.en;});older();});
 </script>
 
 </body></html>
