@@ -13,6 +13,7 @@
     "/favicon.svg",
     "/mandel.js",
     "/og.png",
-    "/rule.js"
+    "/rule.js",
+    "/sw.js"
   ]
 }

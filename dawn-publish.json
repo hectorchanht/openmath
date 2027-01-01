@@ -2,5 +2,6 @@
   "host": "openmath.dawnstudio.app",
   "functions": [],
   "private": [],
-  "public": {}
+  "public": {},
+  "offline": true
 }
