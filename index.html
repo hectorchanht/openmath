@@ -177,6 +177,7 @@ footer.dawn-footer[data-dawn-chrome]{margin-top:48px;padding-top:26px;padding-bo
 .dawn-footer[data-dawn-chrome] .dawn-footer__legal{opacity:.6}
 </style>
 <!--/dawn-chrome:style-->
+<script src="https://dawnstudio.app/lib/dawn-lang/v1/dawn-lang.js" data-langs="en,zh" data-click="#langBtn"></script>
 <!-- Step 51: Dawn Analytics sits at the end of <head>: DA.init reads window.innerWidth, which forces a layout; at the end of <body> that was the whole page's first layout (~22 ms on a 4× slower CPU) inside the parser's task, here the body is not parsed yet and it costs nothing. The module block is byte-for-byte the shared one. -->
 <!-- Dawn Analytics (PostHog, anonymous, opt-out in footer/settings) -->
 <script>
@@ -585,7 +586,6 @@ footer.dawn-footer[data-dawn-chrome]{margin-top:48px;padding-top:26px;padding-bo
   }, true);
 })();
 </script>
-<script src="https://dawnstudio.app/lib/dawn-lang/v1/dawn-lang.js" data-langs="en,zh" data-click="#langBtn"></script>
 </head><body>
 <!--dawn-chrome:header-->
 <header class="dawn-header" data-dawn-chrome="header" style="--dawn-accent:var(--ink-gold);--dawn-max:920px;--dawn-line:var(--line)">

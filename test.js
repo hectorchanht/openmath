@@ -7233,7 +7233,7 @@ for (const [w, h] of [[320, 400], [375, 469], [390, 488], [768, 480], [960, 600]
       const src = (/<script>\n(let zh=false;const b=document\.getElementById\('langBtn'\);[^]*?)<\/script>/.exec(html) || [])[1] || '';
       const mk = (ds) => { const h = {}; return { dataset: ds, textContent: '', open: false, addEventListener: (t, f) => { h[t] = f; }, fire: (t) => h[t] && h[t]() }; };
       const lang = mk({}), old = mk({}), older = mk({ oldEn: 'OLD-EN', oldZh: 'OLD-ZH' }), shown = mk({ en: 'NEW-EN', zh: 'NEW-ZH' });
-      const doc = { getElementById: (id) => ({ langBtn: lang, statusOld: old, statusOlder: older })[id], querySelectorAll: () => [shown] }, win = {};
+      const doc = { getElementById: (id) => ({ langBtn: lang, statusOld: old, statusOlder: older })[id], querySelectorAll: () => [shown], documentElement: {} }, win = {};
       let trail = [];
       try {
         require('vm').runInNewContext(src, { document: doc, window: win });
