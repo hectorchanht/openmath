@@ -76,7 +76,7 @@ function makeDom(W, H, log) {
 }
 
 // open(search, o): index.html at that address, booted as a visitor's browser does it: mandel.js, explorer.js, and the page's
-// language script. o.worker: 'silent' (default) loads and never answers, so a panel shows what it shows while waiting;
+// theme and language scripts. o.worker: 'silent' (default) loads and never answers, so a panel shows what it shows while waiting;
 // 'none': the browser has no Worker, so the page works the ladder out itself; or a class of your own.
 function open(search, o = {}) {
   const W = o.width || 320, H = o.height || 300, canvas = [], errors = [], warnings = [], win = {}, entries = [search || ''], dom = makeDom(W, H, canvas);
@@ -95,6 +95,9 @@ function open(search, o = {}) {
   c.document = { getElementById: (i) => byId[i] || null, querySelectorAll: (s) => dom.root.querySelectorAll(s), querySelector: (s) => dom.root.querySelector(s), createElement: (t) => new dom.El(t),
     documentElement: html, body: dom.root.querySelector('body'), hidden: false, visibilityState: 'visible', addEventListener: (t, f) => dom.root.addEventListener(t, f) };
   if (o.worker !== 'none') c.Worker = typeof o.worker === 'function' ? o.worker : class { postMessage() {} terminate() {} };
+  // o.store: what this device has saved (a Map two visits can share); 'blocked': a browser that refuses storage.
+  const store = o.store || new Map(), refuse = () => { throw new Error('SecurityError'); };
+  c.localStorage = store === 'blocked' ? { getItem: refuse, setItem: refuse } : { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => { store.set(k, String(v)); } };
   if (o.onClock) o.onClock(c.setTimeout);  // for a Worker of the test's own: its messages run on this page's clock
   c.window = c; c.self = c; vm.createContext(c);
   // step(ms): the clock moves on, and every timer and frame that comes due runs, in order.
@@ -104,6 +107,7 @@ function open(search, o = {}) {
       const due = timers.filter((t) => t.at <= end).sort((a, b) => a.at - b.at || a.id - b.id)[0]; if (!due) break;
       timers = timers.filter((t) => t !== due); now = Math.max(now, due.at); due.fn(now); }
     now = end; };
+  vm.runInContext(dom.root.querySelector('script[data-dawn-theme]').textContent, c, { filename: 'index.html (theme)' });  // in <head>, so first
   vm.runInContext(src('mandel.js'), c, { filename: 'mandel.js' });
   // The page's mount, kept so a test can ask the explorer what it holds.
   const M = c.OpenMathMandel, mount = M.mount; let ex = null; M.mount = (opts) => (ex = mount(opts));
