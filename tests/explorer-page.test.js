@@ -108,8 +108,4 @@ module.exports = function explorerPage(ok) {
   }
 };
 
-if (require.main === module) {
-  let passed = 0, failed = 0; const t = Date.now();
-  module.exports((cond, name) => { if (cond) passed++; else { failed++; console.error('FAIL ' + name); } });
-  console.log(`${passed} passed, ${failed} failed (${((Date.now() - t) / 1000).toFixed(1)} s)`); process.exit(failed ? 1 : 0);
-}
+if (require.main === module) require('./alone.js')(module.exports);

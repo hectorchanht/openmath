@@ -93,8 +93,4 @@ module.exports = function siteShell(ok) {
 // The page's own <style>, comments out.
 function cssOf(html) { return [...html.matchAll(/<style>([^]*?)<\/style>/g)].map((m) => m[1]).join('\n').replace(/\/\*[^]*?\*\//g, ''); }
 
-if (require.main === module) {
-  let passed = 0, failed = 0;
-  module.exports((cond, name) => { if (cond) passed++; else { failed++; console.error('FAIL ' + name); } });
-  console.log(`${passed} passed, ${failed} failed`); process.exit(failed ? 1 : 0);
-}
+if (require.main === module) require('./alone.js')(module.exports);
